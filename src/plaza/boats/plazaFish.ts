@@ -596,7 +596,11 @@ export function tickFish(dt: number, cam: THREE.Camera) {
     stepWorld(dt, len0, troll);
     if (jerkQ && sm.lure && gfx) C.splash(lw.on ? lw.x : castX, lw.on ? lw.z : castZ, sm.item === 'popper' ? 0.3 : 0.12);
     jerkQ = false;
-    reelFeel?.tick();
+    // 收線狀態以 feel 為準：pointerup 漏掉時 feel 會被 window 備援清掉，這裡跟著放掉，避免「自動收線」
+    if (reelFeel) {
+      if (reelHeld && !reelFeel.held()) reelHeld = false;
+      reelFeel.tick();
+    }
     if (ev === 'sink') { C.sfx('warn'); C.splash(lw.on ? lw.x : castX, lw.on ? lw.z : castZ, 0.2); }
     else if (ev === 'missed') void doReel();
     else if (ev === 'back') { void C.net()?.fish('FishReel', sm.sid); sm.reset(); }
@@ -619,7 +623,9 @@ async function roll() {
   const lureOk = !!sm.lure?.follow;
   const a = act; act = false;
   const sid = sm.sid;
-  const r = await n.fish('FishRoll', sid, a, lureOk).finally(() => { rollBusy = false; }); dbgLast.FishRoll = r;
+  // 即時餌位（浮標／假魚）：伺服器用來判定蚵棚／深水；每 2 秒一次，舊伺服器多兩個參數也無妨
+  const bx = lw.on ? lw.x : castX, bz = lw.on ? lw.z : castZ;
+  const r = await n.fish('FishRoll', sid, a, lureOk, bx, bz).finally(() => { rollBusy = false; }); dbgLast.FishRoll = r;
   if (!C || sm.sid !== sid || sm.phase !== 'wait') return;
   if (!r?.ok) {
     if (r?.err === 'moving') { sm.reset(); toast('開船了，自動收線', '#9fe0ff', 1.4); }

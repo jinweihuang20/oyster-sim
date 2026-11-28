@@ -1,6 +1,9 @@
 /**
  * 收線鈕的按壓手感：多指互不搶、明確 pressed 狀態、張力外圈、震動、棘輪音。
  * 左邊搖桿／方向鍵按著時，收線鈕自己的 pointerId 仍能按下去並立刻有回饋。
+ *
+ * 離手一定要穩：iOS／多指常吃掉按鈕上的 pointerup，或 document capture 擋掉事件，
+ * 會變成「看起來沒按、實際上一直在收線」。所以真正放開以 window capture 為準。
  */
 export const REEL_PRESSED = 'pressed';
 const SPACE_PTR = -2;
@@ -113,8 +116,8 @@ export type ReelBtnEl = {
   classList: { toggle(name: string, force?: boolean): unknown; contains(name: string): boolean; add(...name: string[]): unknown; remove(...name: string[]): unknown };
   style: { setProperty(k: string, v: string): void; removeProperty(k: string): void };
   querySelector(sel: string): { textContent: string | null } | null;
-  addEventListener(type: string, fn: (e: PointerEvent) => void): void;
-  removeEventListener(type: string, fn: (e: PointerEvent) => void): void;
+  addEventListener(type: string, fn: (e: any) => void): void;
+  removeEventListener(type: string, fn: (e: any) => void): void;
   setPointerCapture?(id: number): void;
   releasePointerCapture?(id: number): void;
 };
@@ -148,8 +151,11 @@ const DEF_RING = '#7ad7ff';
 export function bindReelFeel(btn: ReelBtnEl, opts: ReelFeelOpts): ReelFeel {
   let ptr = -1;
   let baseLabel = '';
+  let winWatch = false;
 
   const lbl = () => btn.querySelector('.lbl');
+  const win = typeof window !== 'undefined' ? window : undefined;
+  const doc = typeof document !== 'undefined' ? document : undefined;
 
   function applyRing() {
     const ten = opts.getTension?.();
@@ -188,6 +194,27 @@ export function bindReelFeel(btn: ReelBtnEl, opts: ReelFeelOpts): ReelFeel {
     }
   }
 
+  function onWinPtr(e: PointerEvent) {
+    if (ptr < 0 || ptr === SPACE_PTR) return;
+    if (e.pointerId !== ptr) return;
+    up(e.pointerId);
+  }
+
+  function armWinWatch() {
+    if (winWatch || !win) return;
+    winWatch = true;
+    // capture 掛在 window：比 document 上的 inputGuard／swallow 更早，放開一定收得到
+    win.addEventListener('pointerup', onWinPtr, true);
+    win.addEventListener('pointercancel', onWinPtr, true);
+  }
+
+  function disarmWinWatch() {
+    if (!winWatch || !win) return;
+    winWatch = false;
+    win.removeEventListener('pointerup', onWinPtr, true);
+    win.removeEventListener('pointercancel', onWinPtr, true);
+  }
+
   function down(id: number): boolean {
     if (ptr !== -1 && ptr !== id) return false;
     const first = ptr === -1;
@@ -196,6 +223,7 @@ export function bindReelFeel(btn: ReelBtnEl, opts: ReelFeelOpts): ReelFeel {
       opts.onDown();
       paint(true);
       try { opts.haptic?.(); } catch { /* 不支援震動 */ }
+      if (id !== SPACE_PTR) armWinWatch();
     }
     return true;
   }
@@ -203,6 +231,7 @@ export function bindReelFeel(btn: ReelBtnEl, opts: ReelFeelOpts): ReelFeel {
   function up(id: number): boolean {
     if (ptr !== id) return false;
     ptr = -1;
+    disarmWinWatch();
     opts.onUp();
     paint(false);
     return true;
@@ -214,6 +243,7 @@ export function bindReelFeel(btn: ReelBtnEl, opts: ReelFeelOpts): ReelFeel {
     e.preventDefault();
     e.stopPropagation();
     down(e.pointerId);
+    // capture 仍試著設：手指滑出按鈕時事件還會回來；失敗也沒關係，window 備援會接手
     try { btn.setPointerCapture?.(e.pointerId); } catch { /* 舊瀏覽器 */ }
   };
   const onUp = (e: PointerEvent) => {
@@ -221,14 +251,28 @@ export function bindReelFeel(btn: ReelBtnEl, opts: ReelFeelOpts): ReelFeel {
     try { btn.releasePointerCapture?.(e.pointerId); } catch { /* */ }
     up(e.pointerId);
   };
+  // 被別元件搶走 capture、或系統收回：不要以為還按著；真手指還在會再 pointerdown
+  const onLost = (e: PointerEvent) => {
+    if (ptr !== e.pointerId) return;
+    up(e.pointerId);
+  };
   const onBlur = () => { release(); };
+  const onHide = () => { if (doc?.hidden) release(); };
 
   btn.addEventListener('pointerdown', onDown);
   btn.addEventListener('pointerup', onUp);
   btn.addEventListener('pointercancel', onUp);
-  btn.addEventListener('lostpointercapture', onUp);
-  const win = typeof window !== 'undefined' ? window : undefined;
+  btn.addEventListener('lostpointercapture', onLost);
+  // iOS 偶爾吃掉 pointerup：跟 stealBtn／傘一樣，touchend／touchcancel 也當離手
+  const onTouchEnd = () => {
+    if (ptr < 0 || ptr === SPACE_PTR) return;
+    up(ptr);
+  };
+  btn.addEventListener('touchend', onTouchEnd);
+  btn.addEventListener('touchcancel', onTouchEnd);
   win?.addEventListener('blur', onBlur);
+  doc?.addEventListener('visibilitychange', onHide);
+  win?.addEventListener('pagehide', onBlur);
 
   return {
     down, up,
@@ -241,11 +285,16 @@ export function bindReelFeel(btn: ReelBtnEl, opts: ReelFeelOpts): ReelFeel {
     dispose() {
       release();
       opts.sfx?.stop();
+      disarmWinWatch();
       btn.removeEventListener('pointerdown', onDown);
       btn.removeEventListener('pointerup', onUp);
       btn.removeEventListener('pointercancel', onUp);
-      btn.removeEventListener('lostpointercapture', onUp);
+      btn.removeEventListener('lostpointercapture', onLost);
+      btn.removeEventListener('touchend', onTouchEnd);
+      btn.removeEventListener('touchcancel', onTouchEnd);
       win?.removeEventListener('blur', onBlur);
+      doc?.removeEventListener('visibilitychange', onHide);
+      win?.removeEventListener('pagehide', onBlur);
     },
   };
 }

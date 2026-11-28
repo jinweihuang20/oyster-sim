@@ -1,9 +1,55 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterAll } from 'vitest';
 import { newFight, stepFight } from './fishLogic';
 import {
   REEL_PRESSED, bindReelFeel, makeReelClickSfx, reelPressLabel, reelTensionColor, steerDirFromPad,
   type ReelBtnEl, type ReelClickSfx, type ReelFeel,
 } from './fishReelFeel';
+
+/** node 環境沒有 window：給收線備援監聽一個最小假 window／document */
+function installFakeWindow() {
+  const g = globalThis as typeof globalThis & { window?: Window; document?: Document; PointerEvent?: typeof PointerEvent };
+  if (g.window?.addEventListener) return () => {};
+  type Fn = EventListenerOrEventListenerObject;
+  const bag = new Map<string, Set<Fn>>();
+  const on = (type: string, fn: Fn) => { const s = bag.get(type) ?? new Set(); s.add(fn); bag.set(type, s); };
+  const off = (type: string, fn: Fn) => bag.get(type)?.delete(fn);
+  const emit = (type: string, ev: Event) => {
+    for (const fn of bag.get(type) ?? []) {
+      if (typeof fn === 'function') fn(ev);
+      else fn.handleEvent(ev);
+    }
+    return true;
+  };
+  const win = {
+    addEventListener: (type: string, fn: Fn) => on(type, fn),
+    removeEventListener: (type: string, fn: Fn) => off(type, fn),
+    dispatchEvent: (ev: Event) => emit(ev.type, ev),
+  };
+  const doc = {
+    hidden: false,
+    addEventListener: (type: string, fn: Fn) => on(`doc:${type}`, fn),
+    removeEventListener: (type: string, fn: Fn) => off(`doc:${type}`, fn),
+  };
+  class FakePointerEvent extends Event {
+    pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 0;
+    }
+  }
+  const prev = { window: g.window, document: g.document, PointerEvent: g.PointerEvent };
+  g.window = win as unknown as Window;
+  g.document = doc as unknown as Document;
+  g.PointerEvent = FakePointerEvent as unknown as typeof PointerEvent;
+  return () => {
+    g.window = prev.window;
+    g.document = prev.document;
+    g.PointerEvent = prev.PointerEvent;
+  };
+}
+
+const uninstallWindow = installFakeWindow();
+afterAll(() => uninstallWindow());
 
 function fakeBtn(label = '收線') {
   const listeners = new Map<string, Array<(e: PointerEvent) => void>>();
@@ -27,7 +73,7 @@ function fakeBtn(label = '收線') {
       removeProperty(k) { props.delete(k); },
     },
     querySelector: (sel) => sel === '.lbl' ? lbl : null,
-    addEventListener(type, fn) { const a = listeners.get(type) ?? []; a.push(fn); listeners.set(type, a); },
+    addEventListener(type, fn) { const a = listeners.get(type) ?? []; a.push(fn as (e: PointerEvent) => void); listeners.set(type, a); },
     removeEventListener(type, fn) { listeners.set(type, (listeners.get(type) ?? []).filter(f => f !== fn)); },
     setPointerCapture(id) { captured.push(id); },
     releasePointerCapture() {},
@@ -126,6 +172,33 @@ describe('收線鈕：左邊方向有輸入時仍能按、有回饋', () => {
     fire('pointerup', 4);
     expect(feel.held()).toBe(true);
     expect(feel.keyUp()).toBe(true);
+    expect(feel.held()).toBe(false);
+  });
+
+  it('按鈕上的 pointerup 被擋掉時，window capture 仍能放開（避免一直自動收線）', () => {
+    const { feel, fire, btn } = bind();
+    fire('pointerdown', 9);
+    expect(feel.held()).toBe(true);
+    // 模擬 document／別層吞掉按鈕 pointerup：只從 window 送
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, bubbles: true }));
+    expect(feel.held()).toBe(false);
+    expect(btn.cls.has(REEL_PRESSED)).toBe(false);
+  });
+
+  it('別根手指的 window pointerup 不會誤放收線', () => {
+    const { feel, fire } = bind();
+    fire('pointerdown', 3);
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }));
+    expect(feel.held()).toBe(true);
+    window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 3, bubbles: true }));
+    expect(feel.held()).toBe(false);
+  });
+
+  it('切到背景／blur 會強制放開', () => {
+    const { feel, fire } = bind();
+    fire('pointerdown', 8);
+    expect(feel.held()).toBe(true);
+    window.dispatchEvent(new Event('blur'));
     expect(feel.held()).toBe(false);
   });
 });
