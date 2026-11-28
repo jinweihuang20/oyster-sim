@@ -27,6 +27,7 @@ import { rpPlaceOf, newRpPlace, rpPlaceBoat, newRigStash, rigStage, rigPlace, ri
 import { RF, RF_STRIDE, RP_PHASE, RFISH, REPLAY_TAIL_S, newReplayRec, recStart, recStop, recReset, recTick, recPush, recSplash, recClip, clipSample, clipSplashes, newReplayPlay, playStep, playSeek, playToggle, playRestart, playSpeed, fmtReplayT, orbitStart, orbitDist, orbitDrag, orbitZoom, orbitPos, rpPhaseCode, type ReplayClip, type ReplayMeta, type ReplayPlay, type Orbit } from './fishReplay';
 import { newLineW, lineWStart, lineWDist, lineWYaw, takeSlack, stepLineW, dragLure, newFightW, fightWStart, stepFightW, FW } from './fishWorld';
 import { bindReelFeel, makeReelClickSfx, reelPressLabel, steerDirFromPad, type ReelFeel, type ReelSfxOut } from './fishReelFeel';
+import { loadFishPick, saveFishPick, fishPickSnapshot } from './fishPickMem';
 
 export type FishBoat = { id: number; x: number; z: number; h: number; v: number; /** 船身高度／傾斜（有就記進回放） */ y?: number; rx?: number; rz?: number };
 export type FishCtx = {
@@ -103,6 +104,16 @@ let C: FishCtx | null = null;
 const sm = new FishSM();
 let rod: Gear = 'float';
 let pick: Record<Gear, ItemKey> = { float: 'oyster', lure: 'minnow' };
+/** 把目前竿／餌寫進本機（換竿換餌、進釣魚、fixPick 之後） */
+function rememberPick() {
+  try { saveFishPick(typeof localStorage !== 'undefined' ? localStorage : null, fishPickSnapshot(rod, pick)); } catch { /* */ }
+}
+/** 開場／進釣魚前：還原上次配置（之後 fixPick 會把用完的換成還有的） */
+function restorePick() {
+  const m = loadFishPick((() => { try { return localStorage; } catch { return null; } })());
+  rod = m.rod;
+  pick = { float: m.float, lure: m.lure };
+}
 let ok = false, oldServer = false, busy = false, fetchT = 0, fetchTries = 0;
 /** 伺服器那邊可能還掛著上一竿（收魚／收竿的回應在斷線時丟了）：下次拋竿前先放棄它 */
 let staleLine = false;
@@ -173,18 +184,22 @@ function useItem(k: ItemKey) {
   const it = isLure(k) ? FISH.lures.find(x => x.k === k) : FISH.baits.find(x => x.k === k);
   if (it?.id) C?.addGear?.(it.id, -1);
 }
-/** 目前選的餌／假魚沒了：自動換成還有的 */
+/** 目前選的餌／假魚沒了：自動換成還有的；有改就記住 */
 function fixPick() {
+  const r0 = rod, i0 = pick[rod];
   if (!owns(rod) && owns(rod === 'float' ? 'lure' : 'float')) rod = rod === 'float' ? 'lure' : 'float';
   const list: ItemKey[] = rod === 'float' ? FISH.baits.map(b => b.k) : FISH.lures.map(l => l.k);
-  if (countOf(pick[rod]) > 0) return;
-  const k = list.find(x => countOf(x) > 0); if (k) pick[rod] = k;
+  if (countOf(pick[rod]) <= 0) {
+    const k = list.find(x => countOf(x) > 0); if (k) pick[rod] = k;
+  }
+  if (rod !== r0 || pick[rod] !== i0) rememberPick();
 }
 
 // ---------------- 開／關 ----------------
 export function openFish(ctx: FishCtx, root: HTMLElement) {
   closeFish();
   C = ctx; ok = false; oldServer = false; busy = false; fetchT = 2; fetchTries = 0; staleLine = false; hold = []; holdN = holdVal = 0; sm.exit(); hooked = null; panelOn = false; noRodHint = newNoRodHint();
+  restorePick();
   const mk = (id: string, ic: string, label: string, key = '', cls = '') => {
     const b = document.createElement('button'); b.id = id; b.type = 'button'; b.className = 'boatBtn fishBtn ' + cls;
     b.innerHTML = `<i class="boatIc">${ic}</i><span class="lbl">${label}</span>${key ? `<span class="key"> (${key})</span>` : ''}`;
@@ -532,8 +547,8 @@ function renderPanel() {
   ui.panel.querySelector('.fpX')?.addEventListener('pointerdown', e => { e.preventDefault(); closePanel(); });
   ui.panel.querySelector('.fpLb')?.addEventListener('pointerdown', e => { e.preventDefault(); closePanel(); void import('../../meta/social').then(m => m.openFishBoard()); });
   ui.panel.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); panelTab = b.dataset.tab as 'gear' | 'dex'; renderPanel(); }));
-  ui.panel.querySelectorAll<HTMLButtonElement>('[data-rod]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); if (b.disabled || sm.lineOut || sm.phase === 'fight') return; rod = b.dataset.rod as Gear; fixPick(); sm.gear = rod; sm.item = pick[rod]; renderPanel(); }));
-  ui.panel.querySelectorAll<HTMLButtonElement>('[data-item]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); if (b.disabled || sm.lineOut || sm.phase === 'fight') return; pick[rod] = b.dataset.item as ItemKey; sm.item = pick[rod]; renderPanel(); }));
+  ui.panel.querySelectorAll<HTMLButtonElement>('[data-rod]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); if (b.disabled || sm.lineOut || sm.phase === 'fight') return; rod = b.dataset.rod as Gear; fixPick(); sm.gear = rod; sm.item = pick[rod]; rememberPick(); renderPanel(); }));
+  ui.panel.querySelectorAll<HTMLButtonElement>('[data-item]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); if (b.disabled || sm.lineOut || sm.phase === 'fight') return; pick[rod] = b.dataset.item as ItemKey; sm.item = pick[rod]; rememberPick(); renderPanel(); }));
 }
 
 // ---------------- 鍵盤 ----------------
