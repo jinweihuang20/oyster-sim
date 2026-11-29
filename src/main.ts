@@ -4459,11 +4459,12 @@ function syncPlazaCardUi() {
   const sub = document.getElementById('oPlazaSub');
   if (sub) { const t = plazaCardSubTxt(); if (sub.textContent !== t) sub.textContent = t; }
 }
-/** 主按鈕固定「開始上工」：出發到目前選的上工地點（廣場→進廣場；工寮→開始剝蚵；未解鎖→按了提示） */
+/** 主按鈕：選廣場顯示「進入廣場」，其他地點「開始上工」；出發到目前選的上工地點（廣場→進廣場；工寮→開始剝蚵；未解鎖→按了提示） */
 function syncStartUi() {
   const start = $('start') as HTMLButtonElement;
   const temp = $('tempRow');
-  if (start.textContent !== '開始上工') start.textContent = '開始上工';
+  const label = isPlazaPicked() ? '進入廣場' : '開始上工';
+  if (start.textContent !== label) start.textContent = label;
   start.disabled = false;
   start.classList.toggle('plazaGo', isPlazaPicked());
   start.classList.toggle('locked', !isPlazaPicked() && locPickedLocked());
@@ -5933,6 +5934,14 @@ function showMenuLoading(show = true) {
   }
 }
 /** 任意場景回主畫面：先秀轉場，再打開主選單（至少約 0.9 秒） */
+/** 等瀏覽器把目前的 DOM 畫出來（兩個 rAF；分頁在背景時 rAF 不跑，最多等 120ms） */
+function nextPaint(): Promise<void> {
+  return new Promise(res => {
+    let done = false; const fin = () => { if (!done) { done = true; res(); } };
+    requestAnimationFrame(() => requestAnimationFrame(fin));
+    setTimeout(fin, 120);
+  });
+}
 function returnToMainMenu(work?: () => void | Promise<void>, opts?: { then?: () => void }) {
   clearPendingFlyers();
   const gen = ++menuLoadGen;
@@ -5941,7 +5950,8 @@ function returnToMainMenu(work?: () => void | Promise<void>, opts?: { then?: () 
   showMenuLoading(true);
   for (const id of ['result', 'backMenu']) $(id).classList.remove('show');
   void (async () => {
-    try { await work?.(); }
+    // 轉場畫面先真的畫出來（等兩幀），再拆廣場／工寮場景，避免中間閃一幀空場景＋舊 HUD
+    try { await nextPaint(); await work?.(); }
     finally {
       state = 'menu'; syncShiftUi();
       renderLocs({ forcePlazaOnline: true });
@@ -6055,6 +6065,7 @@ async function leavePlazaForShed(trip: { loc: string; len: number }) {
   closeShedDoorPanel();
   showShedLoading(true);
   for (const id of ['result', 'backMenu']) $(id).classList.remove('show');
+  await nextPaint();
   await plazaPayWait?.catch(() => 0);
   bowlStock = 0;
   clearPendingFlyers();
@@ -8752,7 +8763,7 @@ installBackGuard(() => {
 // ── 主畫面導覽（新玩家第一次看到主畫面時；阿婆逐一介紹按鈕）──
 const HG: [string, string][] = [
   ['calBtn', '每天先點這個日曆簽到領上工費，有錢才好買工具喔。'],
-  ['start', '選好上工地點，準備好了就按這裡開始上工。'],
+  ['start', '選好上工地點，準備好了就按這裡出發（選廣場就是進入廣場）。'],
   ['oShop', '雜貨店可以買刀子、手套跟各種好用的東西。'],
   ['oDex', '剝到的珍珠和稀奇東西，都會記在圖鑑裡。'],
   ['oRank', '排行榜看看今天誰最會剝，也可以幫人按讚。'],

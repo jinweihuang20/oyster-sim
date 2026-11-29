@@ -5035,3 +5035,5 @@ html body #overlay.gate.panel.show #locPick .loc.cur:not(.locPlaza) .lm{color:#8
   html body #overlay.gate.panel.show .gMain,
   html body #overlay.gate.panel.show .gSide{gap:6px!important}
 }
+/* 回主畫面／進工寮的轉場要蓋過廣場所有 UI（釣具面板等最高到 14000），拆場景時才不會露出來 */
+#menuLoad.on,#shedLoad.on{z-index:15000!important}

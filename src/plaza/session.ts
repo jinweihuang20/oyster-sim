@@ -3088,8 +3088,11 @@ function plazaAskLeave() {
   ui.querySelector('#pzLeaveAsk')?.classList.add('open');
 }
 function plazaLeaveNow() {
-  if (shiftStarted) deps?.onExit();
-  else { const exit = deps?.onExit; void closePlaza(true).then(() => exit?.()); }
+  // 一律交給 onExit：先蓋上「正在回主畫面」再 closePlaza。
+  // 以前沒開班時先 closePlaza 再 onExit：拆場景（船、海、遠端角色）＋等伺服器離座／斷線的那段時間，
+  // 畫面還沒有轉場、HUD 也還在，就會看到只剩自己站在空藍天裡。
+  ui?.querySelector('#pzLeaveAsk')?.classList.remove('open');
+  deps?.onExit();
 }
 export function plazaCloseMap() {
   ui?.querySelector('#pzMap')?.classList.remove('open');
