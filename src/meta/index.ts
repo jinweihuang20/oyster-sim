@@ -9,7 +9,7 @@ export {
 export { initFeedback, openFb, fbShow } from './feedback';
 export {
   initAchievements, achS, AS, ACHS, achTitle, achAdd, achBump, achShiftGot, clearAchShiftGot,
-  achCheck, achDot, achOpen, achShift, type AchSave,
+  achCheck, achDot, achHasAlert, achOpen, achShift, type AchSave,
 } from './achievements';
 export type { EvCfg, EvOdd } from './eventsTypes';
 export {
@@ -25,9 +25,9 @@ export {
 
 export { initPersist, persist } from './persist';
 export {
-  initDaily, renderDaily, openDaily, claimDaily, checkReturn, stampRow, type DailyDeps,
+  initDaily, renderDaily, openDaily, claimDaily, checkReturn, stampRow, dailyIsDue, type DailyDeps,
 } from './daily';
 export {
-  initGifts, checkGifts, giftAlert, giftBadge, giftMsg, giftLabel, applyGift, renderGifts,
+  initGifts, checkGifts, giftAlert, giftBadge, giftHasPending, giftMsg, giftLabel, applyGift, renderGifts,
   type GiftsDeps,
 } from './gifts';

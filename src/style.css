@@ -2224,10 +2224,11 @@ body button.loc.locPlaza{
 #overlay .sysGrid > #oAch,
 #overlay .sysGrid > #oShop,
 #overlay .sysGrid > #oGift,
-#result .sysGrid > #shopBtn2{
+#result .sysGrid > #shopBtn2,
+#result .sysGrid > #rAch{
   position:relative!important;overflow:visible!important;
 }
-:is(#menuTop .calDot,#menuTop .noticeDot,#oFriends .frDot,#overlay #oShop .newDot,#overlay .sysGrid .newDot,#oAch.achNew::after,#achTabs button.achNew::after){
+:is(#menuTop .calDot,#menuTop .noticeDot,#oFriends .frDot,#overlay #oShop .newDot,#overlay .sysGrid .newDot,#oAch.achNew::after,#rAch.achNew::after,#achTabs button.achNew::after){
   position:absolute!important;
   top:-3px!important;right:-3px!important;left:auto!important;bottom:auto!important;
   z-index:6!important;
@@ -2243,7 +2244,11 @@ body button.loc.locPlaza{
   transform:none!important;opacity:1!important;
 }
 #oAch.achNew::after,
+#rAch.achNew::after,
 #achTabs button.achNew::after{content:""!important;display:block!important}
+#rAch{position:relative;overflow:visible}
+/* 主畫面右側直欄 overflow 會裁掉凸出的紅點，改放在按鈕內側，看起來才跟廣場一致 */
+body.menuOn #overlay.panel.show .sysGrid>#oAch.achNew::after{top:2px!important;right:2px!important}
 #menuTop .calBtn.due .calDot,
 #menuTop .noticeBtn.unread .noticeDot,
 #oFriends.hasReq .frDot,

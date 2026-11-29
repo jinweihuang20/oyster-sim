@@ -1,6 +1,7 @@
 import * as SocialNS from './social';
 import type { EvCfg } from './eventsTypes';
 import { COOK_TITLES } from '../cook/combo';
+import { achFreshAfterTabSeen } from '../ui/menuAlerts';
 
 export type AchSave = { got: Record<string, number>; st: Record<string, number>; locs: string[]; seats: string[]; radio: string[]; sets: string[]; fresh: string[]; title: string; pts: number };
 
@@ -38,6 +39,10 @@ let H: AchHost;
 type AchDef = { id: string; cat: string; n: string; d: string; t: number[]; v: () => number; hint?: string; unit?: string };
 const ACH_CATS = [{ id: 'shuck', s: '剝蚵', n: '剝蚵職人', ic: 'ic-knife' }, { id: 'steal', s: '偷蚵', n: '偷蚵高手', ic: 'ic-hand' }, { id: 'war', s: '戰爭', n: '阿婆們的戰爭', ic: 'ic-umb' }, { id: 'travel', s: '跑透透', n: '跑遍蚵寮', ic: 'ic-pin' }, { id: 'collect', s: '收藏', n: '收藏家', ic: 'ic-pearl' }, { id: 'veteran', s: '老蚵仔', n: '老蚵仔', ic: 'ic-flag' }];
 export const achS = (): AchSave => (H.save.ach ??= { got: {}, st: {}, locs: [], seats: [], radio: [], sets: [], fresh: [], title: '', pts: 0 });
+/** 主畫面／結算／廣場選單共用：有還沒看過的新成就 */
+export function achHasAlert(): boolean {
+  try { return !!H && achS().fresh.length > 0; } catch { return false; }
+}
 export const AS = (k: string) => achS().st[k] ?? 0;
 // 上工中把這一工的即時數字加進去，剝到就跳成就，不用等收工
 const L_ = () => { const L = H.save.life; if (H.state !== 'play' || H.tut) return L; return { ...L, inBowl: L.inBowl + H.count, opened: L.opened + H.opened, perfects: L.perfects + H.perfects, steals: L.steals + H.steals, caught: L.caught + H.caught, meatHits: L.meatHits + H.meatHits, blocks: L.blocks + H.blocks, reflects: L.reflects + H.reflects, shellHits: L.shellHits + H.shellHits }; };
@@ -155,8 +160,8 @@ export function achCheck(retro = false) {
   achDot(); if (H.$('ach').classList.contains('show')) achRender();
 }
 export function achDot() {
-  const b = document.getElementById('oAch');
-  if (b) b.classList.toggle('achNew', achS().fresh.length > 0);
+  const on = achHasAlert();
+  for (const id of ['oAch', 'rAch']) document.getElementById(id)?.classList.toggle('achNew', on);
   void import('./friends').then(m => m.syncFriendDots()).catch(() => { /* */ });
 }
 let achTab = 'shuck';
@@ -181,7 +186,7 @@ export function achRender() {
   }
 }
 export function achOpen(focus?: string) { if (document.pointerLockElement) document.exitPointerLock(); achCheck(); achRender(); H.$('ach').classList.add('show'); const pb = H.$('ach').querySelector('.pb') as HTMLElement | null; pb?.scrollTo(0, 0); if (focus) { const c = H.$('achList').querySelector<HTMLElement>(`[data-a="${focus}"]`); if (c && pb) { pb.scrollTo(0, c.offsetTop - 120); c.classList.add('achHi'); setTimeout(() => c.classList.remove('achHi'), 1600); } } }
-function achTabSeen() { const A = achS(); const before = A.fresh.length; A.fresh = A.fresh.filter(id => ACHS.find(a => a.id === id)?.cat !== achTab); if (A.fresh.length !== before) { H.persist(); achDot(); } }
+function achTabSeen() { const A = achS(); const before = A.fresh.length; A.fresh = achFreshAfterTabSeen(A.fresh, achTab, ACHS); if (A.fresh.length !== before) { H.persist(); } achDot(); }
 // 一工結束：記錄原本沒有的統計
 export function achShift(o: { worked: boolean; temp: boolean; waste: number; cracked: number; steals: number; caught: number; hitsTaken: number; thrown: number; ev: EvCfg | null; evDone: boolean; evEarly: boolean; cnt: number }) {
   const s = achS().st, inc = (k: string) => s[k] = (s[k] ?? 0) + 1;

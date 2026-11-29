@@ -46,6 +46,8 @@ export async function checkGifts(force = false) {
   giftAlert();
 }
 
+export function giftHasPending(): boolean { return giftList.length > 0; }
+
 function giftNew() { return giftList.filter(g => !giftSeen.includes(String(g.id))); }
 
 export function giftAlert() {

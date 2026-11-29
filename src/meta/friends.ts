@@ -3,6 +3,12 @@
  */
 import { $ } from '../ui';
 import { myTag } from './social';
+import { achHasAlert } from './achievements';
+import { dailyIsDue } from './daily';
+import { giftHasPending } from './gifts';
+import { hasUnreadNotices } from './notices';
+import { menuRedDotOn } from '../ui/menuAlerts';
+import { syncHudMenuDots } from '../ui/hudMenu';
 
 const API = import.meta.env.DEV ? 'http://127.0.0.1:8787/s' : 'https://game-status.gwtech.org/s';
 /** 私訊本版實作但隱藏入口 */
@@ -126,15 +132,20 @@ export function incomingCount() { return cache?.incoming.length ?? 0; }
 /** 有待接受邀請，或剛被對方接受（還沒打開好友面板看過） */
 export function friendHasAlert() { return incomingCount() > 0 || acceptedPing; }
 
+function menuAlerts() {
+  return {
+    friends: friendHasAlert(),
+    notice: hasUnreadNotices(),
+    daily: dailyIsDue(),
+    ach: achHasAlert(),
+    gift: giftHasPending(),
+  };
+}
+
 function menuBtnPing() {
   // 右上選單 ICON：好友／公告／簽到／成就／禮物 任一有事就亮（雜貨「新」另用 newDot）
-  if (friendHasAlert()) return true;
-  if (document.getElementById('oNotice')?.classList.contains('unread')) return true;
-  if (document.getElementById('calBtn')?.classList.contains('due')) return true;
-  if (document.getElementById('oAch')?.classList.contains('achNew')) return true;
-  const gift = document.getElementById('oGift') as HTMLElement | null;
-  if (gift && !gift.hidden && gift.style.display !== 'none') return true;
-  return false;
+  // 跟選單格子同一套函式，不看主畫面按鈕的 DOM class（會過期或被排版裁掉）
+  return menuRedDotOn(menuAlerts());
 }
 
 /** 好友／右上選單紅點（公告、簽到、成就、禮物變動時也可呼叫） */
@@ -157,13 +168,8 @@ function syncDot() {
     if (!menuBtn.querySelector('.frDot')) menuBtn.insertAdjacentHTML('beforeend', '<span class="frDot" aria-hidden="true"></span>');
     else (menuBtn.querySelector('.frDot') as HTMLElement).removeAttribute('style');
   }
-  // 選單開著時，好友那格也同步
-  const tile = document.querySelector('#hudMenu .hmTile[data-k="friends"]');
-  if (tile) {
-    const d = tile.querySelector('.hmDot');
-    if (fr && !d) tile.insertAdjacentHTML('beforeend', '<i class="hmDot hmFr" aria-hidden="true"></i>');
-    else if (!fr && d) d.remove();
-  }
+  // 選單開著時，每一格都跟 ≡ 同一套旗標立刻更新
+  syncHudMenuDots();
 }
 
 function clearFriendDot() {

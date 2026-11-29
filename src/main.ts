@@ -57,14 +57,14 @@ import { seatedGroundPetSpot, ownPetAnchorVisible } from './shop/petSeat';
 import {
   Social, initAnnounce, featAnnounce, featDots, initNotices, refreshNotices, hasUnreadNotices, initAdminTools, syncAdminBtn, initFriends, openFriends, friendHasAlert, initFeedback, openFb, fbShow,
   initAchievements, achS, AS, ACHS, achTitle, achAdd, achBump, achShiftGot, clearAchShiftGot,
-  achCheck, achDot, achOpen, achShift, type AchSave,
+  achCheck, achDot, achHasAlert, achOpen, achShift, type AchSave,
   type EvCfg, type EvOdd,
   initEvents, setEvShown, evMeat, evHud, evFinish, evLeft, evRender, evFetch, evFetchFrom,
   evStart, evAgain, evLbOpen, evCfg, evSkew, evShown,
   initSurvey, setSvPrompted, svFetch, svAlert, svRender, svOpen, svList, svPrompted,
   initTutorial, tut, TUT, tutMeat, tutGo, tutStart, tutEnd,
-  initPersist, persist, initDaily, renderDaily, openDaily, claimDaily, checkReturn,
-  initGifts, checkGifts, giftAlert, giftBadge, giftMsg, giftLabel, applyGift, renderGifts,
+  initPersist, persist, initDaily, renderDaily, openDaily, claimDaily, checkReturn, dailyIsDue,
+  initGifts, checkGifts, giftAlert, giftBadge, giftHasPending, giftMsg, giftLabel, applyGift, renderGifts,
 } from './meta';
 import { ROOM_ENABLED, bindRoom, openRoomCreate, openRoomJoin, closeRoom, isRoomActive, roomSyncScore, roomRemainSec, currentRoomSnap, roomTick, roomTrySit, roomStandWalk, roomNearPrompt, roomSeated, roomWalkBodies } from './room';
 import {
@@ -8092,9 +8092,10 @@ syncCookDexOnce(Object.keys(save.cookDex ?? {}).map(Number));
 initHudMenu({
   shopNew: () => !!document.querySelector('#shopBtn .newDot'),
   friendAlert: () => friendHasAlert(),
-  achAlert: () => achS().fresh.length > 0,
+  achAlert: () => achHasAlert(),
   noticeAlert: () => hasUnreadNotices(),
-  dailyAlert: () => !!document.getElementById('calBtn')?.classList.contains('due'),
+  dailyAlert: () => dailyIsDue(),
+  giftAlert: () => giftHasPending(),
   openFriends: () => void openFriends(),
   openCookDex: () => openCookDex(),
   openFood: () => openFood(),

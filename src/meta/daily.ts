@@ -41,10 +41,15 @@ const nextStreak = () => {
 
 export const stampRow = (got: number) => `<span class="stamps">${[1, 2, 3, 4, 5, 6, 7].map(i => `<span class="stp${i <= got ? ' on' : ''}${i === 7 ? ' big' : ''}">${i <= got ? '<i class="ic ic-check"></i>' : i === 7 ? '<i class="ic ic-gift"></i>' : i}</span>`).join('')}</span>`;
 
+export function dailyIsDue(): boolean {
+  if (!D) return !!document.getElementById('calBtn')?.classList.contains('due');
+  return D.getSave().bonusDay !== todayKey();
+}
+
 export function renderDaily() {
   const save = D.getSave();
   const done = save.bonusDay === todayKey();
-  document.getElementById('calBtn')?.classList.toggle('due', !done);
+  document.getElementById('calBtn')?.classList.toggle('due', dailyIsDue());
   void import('./friends').then(m => m.syncFriendDots()).catch(() => { /* */ });
   const box = document.getElementById('dailyMsg'); if (!box) return;
   const got = done ? (save.streakDay ?? 1) : nextStreak() - 1, today = done ? got : got + 1;

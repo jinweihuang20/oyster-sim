@@ -2,6 +2,7 @@
  * 遊戲中（廣場／工寮）上方的「選單」：
  * 主畫面 sysGrid／頂列按鈕功能都收進來（排除單挑競速、多人休閒房、煎蚵仔煎、死鬥）。
  */
+import { menuItemDot, type MenuAlertFlags } from './menuAlerts';
 
 export type HudMenuDeps = {
   /** 雜貨店新品 */
@@ -14,6 +15,8 @@ export type HudMenuDeps = {
   noticeAlert: () => boolean;
   /** 每日簽到可領 */
   dailyAlert: () => boolean;
+  /** 有待領禮物 */
+  giftAlert: () => boolean;
   openFriends: () => void;
   openCookDex: () => void;
   openFood: () => void;
@@ -54,6 +57,33 @@ function btnShown(id: string) {
   return true;
 }
 
+export function hudMenuFlags(): MenuAlertFlags {
+  return {
+    friends: !!D?.friendAlert(),
+    notice: !!D?.noticeAlert(),
+    daily: !!D?.dailyAlert(),
+    ach: !!D?.achAlert(),
+    gift: !!D?.giftAlert(),
+    shop: !!D?.shopNew(),
+  };
+}
+
+/** 選單開著時立刻更新各格紅點，與 ≡ 同一套旗標 */
+export function syncHudMenuDots(flags?: MenuAlertFlags) {
+  if (!box) return;
+  const f = flags ?? hudMenuFlags();
+  for (const k of ['shop', 'ach', 'friends', 'notice', 'daily', 'gift'] as const) {
+    const tile = box.querySelector(`.hmTile[data-k="${k}"]`);
+    if (!tile) continue;
+    const want = menuItemDot(k, f);
+    const el = tile.querySelector('.hmDot');
+    if (want && !el) {
+      tile.insertAdjacentHTML('beforeend', want === 'new' ? '<i class="hmDot">新</i>' : '<i class="hmDot hmFr" aria-hidden="true"></i>');
+    } else if (!want && el) el.remove();
+  }
+}
+
+
 /** 有畫面蓋在遊戲上（選單、圖鑑、雜貨店、設定…）：body 加 uiCovered，廣場／工寮的浮動按鈕先藏起來 */
 const COVER_SKIP = new Set(['overlay', 'npcTip']);
 export function syncUiCovered() {
@@ -79,21 +109,22 @@ export function openHudMenu() {
   if (!D) return;
   closeHudMenu();
   if (document.pointerLockElement) document.exitPointerLock();
+  const flags = hudMenuFlags();
   type Dot = 'new' | 'fr';
   type Tile = { k: string; n: string; ic: string; dot?: Dot; go: () => void };
   const tiles: Tile[] = [
     { k: 'food', n: '食材', ic: ICON.food, go: () => D.openFood() },
     { k: 'equip', n: '裝備', ic: ICON.equip, go: () => click('eqBtn') },
-    { k: 'shop', n: '雜貨店', ic: ICON.shop, dot: D.shopNew() ? 'new' : undefined, go: () => click('shopBtn') },
-    { k: 'ach', n: '成就', ic: ICON.ach, dot: D.achAlert() ? 'fr' : undefined, go: () => click('oAch') },
+    { k: 'shop', n: '雜貨店', ic: ICON.shop, dot: menuItemDot('shop', flags), go: () => click('shopBtn') },
+    { k: 'ach', n: '成就', ic: ICON.ach, dot: menuItemDot('ach', flags), go: () => click('oAch') },
     { k: 'dex', n: '圖鑑', ic: ICON.dex, go: () => click('dexBtn') },
     { k: 'cook', n: '蚵仔煎圖鑑', ic: ICON.cook, go: () => D.openCookDex() },
-    { k: 'friends', n: '好友', ic: ICON.friends, dot: D.friendAlert() ? 'fr' : undefined, go: () => D.openFriends() },
+    { k: 'friends', n: '好友', ic: ICON.friends, dot: menuItemDot('friends', flags), go: () => D.openFriends() },
     { k: 'rank', n: '排行榜', ic: ICON.rank, go: () => click('oRank') },
     { k: 'tut', n: '教學', ic: ICON.tut, go: () => click('oTut') },
-    { k: 'notice', n: '公告', ic: ICON.notice, dot: D.noticeAlert() ? 'fr' : undefined, go: () => click('oNotice') },
-    { k: 'daily', n: '每日簽到', ic: ICON.daily, dot: D.dailyAlert() ? 'fr' : undefined, go: () => click('calBtn') },
-    ...(btnShown('oGift') ? [{ k: 'gift', n: '禮物', ic: ICON.gift, dot: 'fr' as Dot, go: () => click('oGift') }] : []),
+    { k: 'notice', n: '公告', ic: ICON.notice, dot: menuItemDot('notice', flags), go: () => click('oNotice') },
+    { k: 'daily', n: '每日簽到', ic: ICON.daily, dot: menuItemDot('daily', flags), go: () => click('calBtn') },
+    ...(btnShown('oGift') || flags.gift ? [{ k: 'gift', n: '禮物', ic: ICON.gift, dot: menuItemDot('gift', flags), go: () => click('oGift') }] : []),
     { k: 'discord', n: 'Discord', ic: ICON.discord, go: () => click('discordStart') },
     ...(btnShown('oInstall') ? [{ k: 'install', n: '安裝 App', ic: ICON.install, go: () => click('oInstall') }] : []),
     ...(btnShown('oAdmin') ? [{ k: 'admin', n: '後台', ic: ICON.admin, go: () => click('oAdmin') }] : []),
