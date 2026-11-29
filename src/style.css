@@ -4884,10 +4884,8 @@ html body #overlay.gate.panel.show #start{
   background:#3a9a44!important;color:#fff!important;border:1.5px solid #2c7a34!important;text-shadow:0 1px 0 rgba(0,0,0,.25)!important;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 0 #2a6e30,0 8px 18px rgba(30,70,30,.25)!important;
 }
-html body #overlay.gate.panel.show #start.plazaGo{
-  background:#2a5a86!important;border-color:#1f4669!important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 4px 0 #1b3d5c,0 8px 18px rgba(20,45,70,.28)!important;
-}
+html body #overlay.gate.panel.show #start.plazaGo{background:#3a9a44!important;border-color:#2c7a34!important}
+html body #overlay.gate.panel.show #start.locked{background:#9aa1a8!important;border-color:#8a9198!important;box-shadow:0 3px 0 #7a8188!important}
 html body #overlay.gate.panel.show #start:disabled{background:#9aa1a8!important;border-color:#8a9198!important;box-shadow:0 3px 0 #7a8188!important}
 html body #overlay.gate.panel.show #start:active{transform:translateY(2px)!important}
 html body #overlay.gate.panel.show #tempRow{margin:0!important;justify-content:center!important;gap:8px!important;flex-wrap:wrap!important}
@@ -4920,16 +4918,19 @@ html body #overlay.gate.panel.show .gRace{--gm:#2f8a3a}
 html body #overlay.gate.panel.show .gParty{--gm:#2a5a86}
 html body #overlay.gate.panel.show .gCook{--gm:#b8741a}
 html body #overlay.gate.panel.show .gDm{--gm:#a8402e;padding-right:6px!important}
-/* 釣魚：橫跨兩欄的大卡（深藍實底、白字） */
-html body #overlay.gate.panel.show .gFish{
-  grid-column:1/-1;min-height:62px!important;padding:10px 14px!important;
+/* 廣場／釣魚：並排兩張大卡（深色實底、白字） */
+html body #overlay.gate.panel.show .gBig{
+  min-height:66px!important;padding:10px 12px!important;gap:10px!important;
   background:#24506f!important;color:#fff!important;border-color:#1b3d55!important;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 3px 0 #183850,0 6px 14px rgba(20,45,70,.22)!important;
 }
-html body #overlay.gate.panel.show .gFish>svg{width:32px!important;height:32px!important;color:#ffe2a0!important}
-html body #overlay.gate.panel.show .gFish .gmTx b{font-size:18px;letter-spacing:.12em}
-html body #overlay.gate.panel.show .gFish .gmTx small{color:#cfe0ee}
-html body #overlay.gate.panel.show .gFish .gmGo{margin-left:auto;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff}
+html body #overlay.gate.panel.show .gPlaza{
+  background:#2f6a4a!important;border-color:#235238!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 3px 0 #1e4a32,0 6px 14px rgba(25,60,40,.22)!important;
+}
+html body #overlay.gate.panel.show .gBig>svg{width:30px!important;height:30px!important;color:#ffe2a0!important}
+html body #overlay.gate.panel.show .gBig .gmTx b{font-size:18px;letter-spacing:.12em}
+html body #overlay.gate.panel.show .gBig .gmTx small{color:#d8e6ee}
 /* 死鬥：一張卡兩顆小鈕（混戰／圍毆） */
 html body #overlay.gate.panel.show .gDm .gDmBtns{margin-left:auto;display:flex;flex-direction:column;gap:4px;flex:none}
 html body #overlay.gate.panel.show .gDm .gDmBtns>button{
@@ -4987,7 +4988,7 @@ html body #overlay.gate.panel.show #locPick .loc.cur:not(.locPlaza) .lm{color:#8
   html body #overlay.gate.panel.show #locPick .loc .ld{display:none!important}
   html body #overlay.gate.panel.show #start{min-height:54px!important;font-size:22px!important}
   html body #overlay.gate.panel.show .gMode{min-height:50px!important}
-  html body #overlay.gate.panel.show .gFish{min-height:54px!important}
+  html body #overlay.gate.panel.show .gBig{min-height:56px!important}
   html body #overlay.gate.panel.show .gDock>button,
   html body #overlay.gate.panel.show .gDock>a{min-height:46px!important}
 }
@@ -5020,7 +5021,7 @@ html body #overlay.gate.panel.show #locPick .loc.cur:not(.locPlaza) .lm{color:#8
   html body #overlay.gate.panel.show #locPick .locHead small{display:none!important}
   html body #overlay.gate.panel.show #start{min-height:48px!important;font-size:20px!important}
   html body #overlay.gate.panel.show .gMode{min-height:44px!important;padding:6px 8px!important}
-  html body #overlay.gate.panel.show .gFish{min-height:48px!important}
+  html body #overlay.gate.panel.show .gBig{min-height:48px!important}
   html body #overlay.gate.panel.show .gMode .gmTx small{display:none}
   html body #overlay.gate.panel.show .gMain,
   html body #overlay.gate.panel.show .gSide{justify-content:flex-start!important}

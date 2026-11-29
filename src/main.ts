@@ -4450,19 +4450,25 @@ const locPickedLocked = () => {
   const l = locPicked();
   return !!(l && l.need > 0 && !(save.locs ?? []).includes(l.id));
 };
+/** 主選單「其他玩法」的「廣場」卡副標：人數（有抓到才顯示）＋公開廣場工錢倍率 */
+function plazaCardSubTxt() {
+  const m = `工錢 ×${plazaPayMult().toFixed(1)}`;
+  return plazaOnlineN != null && plazaOnlineN > 0 ? `${plazaOnlineN} 人在線・${m}` : `休閒多人・${m}`;
+}
+function syncPlazaCardUi() {
+  const sub = document.getElementById('oPlazaSub');
+  if (sub) { const t = plazaCardSubTxt(); if (sub.textContent !== t) sub.textContent = t; }
+}
+/** 主按鈕固定「開始上工」：出發到目前選的上工地點（廣場→進廣場；工寮→開始剝蚵；未解鎖→按了提示） */
 function syncStartUi() {
   const start = $('start') as HTMLButtonElement;
   const temp = $('tempRow');
-  if (isPlazaPicked()) {
-    start.innerHTML = '進入廣場'; start.classList.add('plazaGo'); start.disabled = false;
-    if (temp) temp.style.display = 'none';
-  } else if (locPickedLocked()) {
-    start.innerHTML = '尚未解鎖'; start.classList.remove('plazaGo'); start.disabled = true;
-    if (temp) temp.style.display = 'none';
-  } else {
-    start.innerHTML = '開始剝蚵'; start.classList.remove('plazaGo'); start.disabled = false;
-    if (temp) temp.style.display = 'flex';
-  }
+  if (start.textContent !== '開始上工') start.textContent = '開始上工';
+  start.disabled = false;
+  start.classList.toggle('plazaGo', isPlazaPicked());
+  start.classList.toggle('locked', !isPlazaPicked() && locPickedLocked());
+  if (temp) temp.style.display = isPlazaPicked() || locPickedLocked() ? 'none' : 'flex';
+  syncPlazaCardUi();
 }
 let plazaOnlineN: number | null = null;
 let plazaOnlineAt = 0;
@@ -4506,6 +4512,7 @@ function paintPlazaOnlineUi() {
   if (online) online.innerHTML = `<i class="pzDot" aria-hidden="true"></i>${n} 人在線`;
   if (ld) ld.innerHTML = plazaCountLabel();
   if (isPlazaPicked() && head) head.textContent = plazaHeadCountTxt();
+  syncPlazaCardUi();
 }
 async function syncPlazaOnlineUi(force = false) {
   const n = await refreshPlazaOnline(force);
@@ -8179,7 +8186,7 @@ function goFoodStall() {
   launchPlaza();
 }
 $('oFood').onclick = () => openFood();
-/** 主選單「釣魚」：跟「進入廣場」同一條路進公開廣場，入場直接站在碼頭棧橋端、面向大海 */
+/** 主選單「釣魚」：跟「廣場」卡同一條路進公開廣場，入場直接站在碼頭棧橋端、面向大海 */
 function goFishDock() {
   if (plazaMode || state === 'play' || isDeathmatchActive() || isPlazaActive()) { toast('收工回主選單後再去碼頭', '#ffd76a'); return; }
   if (!$('overlay').classList.contains('show')) { toast('回到主選單後再去碼頭', '#ffd76a'); return; }
@@ -8188,10 +8195,17 @@ function goFishDock() {
   audio();
   plazaDockEnter = true;
   launchPlaza();
-  // 取名字等流程沒進場就不要留著，免得下次按「進入廣場」也被送到碼頭
+  // 取名字等流程沒進場就不要留著，免得下次按「廣場」也被送到碼頭
   if (!isPlazaActive()) plazaDockEnter = false;
 }
 $('oFish').onclick = () => goFishDock();
+/** 主選單「廣場」：不管選哪個上工地點，直接進公開廣場（跟以前的「進入廣場」同一條路） */
+$('oPlaza').onclick = () => {
+  if (plazaMode || state === 'play' || isDeathmatchActive() || isPlazaActive()) { toast('收工回主選單後再去廣場', '#ffd76a'); return; }
+  if (!$('overlay').classList.contains('show')) return;
+  audio();
+  launchPlaza();
+};
 
 // 第一次教學開始前取名字（只出現一次）；關面板後再進工寮／教學
 let nameAfter: (() => void) | null = null;
@@ -8738,7 +8752,7 @@ installBackGuard(() => {
 // ── 主畫面導覽（新玩家第一次看到主畫面時；阿婆逐一介紹按鈕）──
 const HG: [string, string][] = [
   ['calBtn', '每天先點這個日曆簽到領上工費，有錢才好買工具喔。'],
-  ['start', '準備好了就按這裡開始剝蚵。'],
+  ['start', '選好上工地點，準備好了就按這裡開始上工。'],
   ['oShop', '雜貨店可以買刀子、手套跟各種好用的東西。'],
   ['oDex', '剝到的珍珠和稀奇東西，都會記在圖鑑裡。'],
   ['oRank', '排行榜看看今天誰最會剝，也可以幫人按讚。'],
