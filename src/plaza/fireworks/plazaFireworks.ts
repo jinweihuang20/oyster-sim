@@ -11,7 +11,7 @@ import { noise, tone } from '../../audio';
 import { makeFwView, type FwView } from './fwView';
 import {
   normFwShow, fwLocalStart, fwBurstsBetween, fwErrText, isFwType, isFwColor,
-  FW_TYPES, FW_TYPE_LABEL, FW_COLORS, FW_COLOR_LABEL, FW_COLOR_HUE, hsl,
+  FW_TYPES, FW_TYPE_LABEL, fwIcon, FW_COLORS, FW_COLOR_LABEL, FW_COLOR_HUE, hsl,
   type FwShow, type FwType, type FwColor,
 } from './fwShow';
 
@@ -27,17 +27,6 @@ const CALL_TIMEOUT_MS = 10_000;
 const SOUND_DELAY_S = 0.45;
 const PICK_KEY = 'oyFwPick';
 
-const SVG = (body: string, size = 20) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-export const FW_ICON = {
-  btn: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
-  peony: '<circle cx="12" cy="12" r="2.2"/><path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21M5.6 5.6l2.4 2.4M16 16l2.4 2.4M5.6 18.4 8 16M16 8l2.4-2.4"/>',
-  willow: '<path d="M12 4c-4 2-6 6-6 13M12 4c4 2 6 6 6 13M12 4c-1.6 3-2.2 7-2.2 14M12 4c1.6 3 2.2 7 2.2 14"/>',
-  ring: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.4"/>',
-  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4 4 0 0 1 12 7.6 4 4 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
-  salvo: '<path d="M6 20V10M12 20V5M18 20v-8"/><path d="M4.4 11.6 6 10l1.6 1.6M10.4 6.6 12 5l1.6 1.6M16.4 13.6 18 12l1.6 1.6"/>',
-  random: '<path d="M4 7h3.5l9 10H20M4 17h3.5l9-10H20"/><path d="M18 5l2 2-2 2M18 15l2 2-2 2"/>',
-  close: '<path d="M6 6l12 12M18 6 6 18"/>',
-} as const;
 
 let D: PlazaFireworksDeps | null = null;
 let view: FwView | null = null;
@@ -157,7 +146,7 @@ function ensureBtn() {
   if (document.getElementById('fwBtn')) return;
   const b = document.createElement('button');
   b.id = 'fwBtn'; b.type = 'button';
-  b.innerHTML = `${SVG(FW_ICON.btn, 16)}<span>煙火</span>`;
+  b.innerHTML = `${fwIcon('btn')}<span>煙火</span>`;
   b.addEventListener('click', e => { e.stopPropagation(); togglePick(); });
   (document.getElementById('btns') || document.body).appendChild(b);
 }
@@ -169,17 +158,17 @@ function ensurePick(): HTMLElement {
   el.id = 'fwPick';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', '外海煙火');
-  const types = FW_TYPES.map(t => `<button type="button" class="fwType" data-t="${t}" aria-pressed="false">${SVG(FW_ICON[t], 22)}<span>${FW_TYPE_LABEL[t]}</span></button>`).join('');
+  const types = FW_TYPES.map(t => `<button type="button" class="fwType" data-t="${t}" aria-pressed="false">${fwIcon(t)}<span>${FW_TYPE_LABEL[t]}</span></button>`).join('');
   const colors = FW_COLORS.map(c => {
     const inner = c === 'random'
-      ? SVG(FW_ICON.random, 16)
+      ? fwIcon('random')
       : (() => { const [r, g, b] = hsl(FW_COLOR_HUE[c], 0.85, 0.58); return `<i class="fwSw" style="background:rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})"></i>`; })();
     return `<button type="button" class="fwCol" data-c="${c}" aria-pressed="false" title="${FW_COLOR_LABEL[c]}">${inner}<span>${FW_COLOR_LABEL[c]}</span></button>`;
   }).join('');
-  el.innerHTML = `<div class="fwHd"><b>外海煙火</b><button type="button" class="fwX" aria-label="關閉">${SVG(FW_ICON.close, 18)}</button></div>`
+  el.innerHTML = `<div class="fwHd"><b>外海煙火</b><button type="button" class="fwX" aria-label="關閉">${fwIcon('close')}</button></div>`
     + `<div class="fwLbl">種類</div><div class="fwTypes">${types}</div>`
     + `<div class="fwLbl">顏色</div><div class="fwCols">${colors}</div>`
-    + `<button type="button" class="fwGo">${SVG(FW_ICON.btn, 18)}<span>施放</span></button>`
+    + `<button type="button" class="fwGo" data-key="primary">${fwIcon('btn')}<span>施放</span></button>`
     + `<div class="fwNote">全廣場的人都看得到</div>`;
   el.addEventListener('pointerdown', e => e.stopPropagation());
   el.addEventListener('click', e => {

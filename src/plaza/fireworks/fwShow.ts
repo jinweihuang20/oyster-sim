@@ -53,6 +53,12 @@ export const FW_COLORS = ['random', 'red', 'gold', 'green', 'blue', 'purple', 'p
 export type FwColor = typeof FW_COLORS[number];
 export const FW_COLOR_HUE: Record<Exclude<FwColor, 'random'>, number> = { red: 355, gold: 42, green: 135, blue: 205, purple: 280, pink: 325 };
 export const FW_COLOR_LABEL: Record<FwColor, string> = { random: '隨機', red: '紅', gold: '金', green: '綠', blue: '藍', purple: '紫', pink: '粉' };
+/** 圖示：icons.css 的 .ic-* 遮罩圖示（全站 .ic 是 background＋mask，不能直接放 <svg class="ic">，會變實心方塊） */
+export const FW_ICON_IDS = {
+  btn: 'fw', peony: 'fwPeony', willow: 'fwWillow', ring: 'fwRing', heart: 'fwHeart', salvo: 'fwSalvo', random: 'fwRandom', close: 'fwClose',
+} as const satisfies Record<FwType | 'btn' | 'random' | 'close', string>;
+export const fwIcon = (k: keyof typeof FW_ICON_IDS) => `<i class="ic ic-${FW_ICON_IDS[k]}" aria-hidden="true"></i>`;
+
 export const isFwType = (t: unknown): t is FwType => typeof t === 'string' && (FW_TYPES as readonly string[]).includes(t);
 export const isFwColor = (c: unknown): c is FwColor => typeof c === 'string' && (FW_COLORS as readonly string[]).includes(c);
 
