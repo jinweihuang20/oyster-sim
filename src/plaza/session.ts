@@ -527,6 +527,11 @@ export function plazaMyPileOrigin(out = _pileOrigin) {
 export function plazaConnId() { return client?.connectionId ?? ''; }
 /** 廣場海面用：一般廣場的連線（休閒房／單挑沒有海） */
 export function plazaBoatClient() { return raceMode || partyMode ? null : client; }
+/** 休閒房房主增刪阿婆 */
+export async function plazaSetNpcCount(count: number) {
+  if (!partyMode || !client?.connected) return { ok: false as const, err: 'not_joined' };
+  return client.setNpcCount(count);
+}
 export function plazaWorldView() { return view; }
 export function plazaMyNick() { return deps?.nick() ?? ''; }
 
@@ -664,6 +669,11 @@ export function plazaOnMg() {
 /** 遠端丟殼甩臂 */
 export function plazaPlayThrowFx(connId: string) {
   view?.playThrowFx(connId);
+}
+
+/** 阿婆被殼砸中（抱頭／貼布；對齊工寮） */
+export function plazaNpcHurt(connId: string, gore = true) {
+  view?.playNpcHurt(connId, { gore });
 }
 
 /** 吸菸區抽一口同步；離線／未連線不送；舊伺服器無方法時 invoke catch 略過 */
@@ -1449,6 +1459,7 @@ function normPlayer(p: any): PlazaPlayer {
   const seated = rawSeated && !carriedBy;
   const pid = p?.pid ?? p?.Pid ?? '';
   const isNpc = !!(p?.isNpc ?? p?.IsNpc) || String(pid).startsWith('npc-');
+  const grudge = Number(p?.grudge ?? p?.Grudge);
   return {
     connId: p?.connId ?? p?.ConnId ?? '',
     pid,
@@ -1476,6 +1487,7 @@ function normPlayer(p: any): PlazaPlayer {
     cosmetics: (p?.cosmetics ?? p?.Cosmetics) == null ? undefined : String(p.cosmetics ?? p.Cosmetics ?? ''),
     isNpc,
     carriedBy,
+    grudge: Number.isFinite(grudge) ? Math.max(0, Math.min(100, Math.round(grudge))) : 0,
   };
 }
 function normChat(m: any): PlazaChat {
@@ -2112,13 +2124,19 @@ async function paintPlayersDrop() {
   } else {
     const friends = data?.friends ?? [];
     const plazaByTag = new Map(humans.map(p => [String(p.tag || ''), p]));
-    body = friends.length ? friends.map(f => {
+    const row = (f: (typeof friends)[number]) => {
       const inPz = plazaByTag.get(String(f.tag || ''));
       const meat = inPz ? (inPz.count | 0) : null;
       const loc = f.online ? (inPz ? '廣場中' : (f.whereZh || '線上')) : '離線';
       return `<div class="pzPRow"><span class="pzPWho"><span class="frDotLive${f.online ? ' on' : ''}" title="${f.online ? '上線' : '離線'}"></span><span class="pzPName">${escHtml(f.nick)} <small>#${escHtml(f.tag)}</small></span></span>
         <span class="pzPLoc">${escHtml(loc)}${meat != null ? ` · <i class="ic ic-oyster"></i> ${meat}` : ''}</span></div>`;
-    }).join('') : '<div class="pzPEmpty">還沒有好友</div>';
+    };
+    if (!friends.length) body = '<div class="pzPEmpty">還沒有好友</div>';
+    else {
+      const on = friends.filter(f => f.online);
+      const off = friends.filter(f => !f.online);
+      body = `${on.length ? `<div class="pzPSec">上線中（${on.length}）</div>${on.map(row).join('')}` : ''}${off.length ? `<div class="pzPSec">離線（${off.length}）</div>${off.map(row).join('')}` : ''}`;
+    }
   }
 
   drop.innerHTML = tabs + body;

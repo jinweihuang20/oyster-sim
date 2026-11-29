@@ -1431,7 +1431,7 @@ body:is(.plazaMode,.plazaRoam,.shedShift) #top #lookBtn.hudLook .ic,
 body:is(.plazaMode,.plazaRoam,.shedShift) #top #camBtn.hudCam svg,
 body.shedShift #top #quitBtn.hudQuit .ic{width:18px;height:18px;flex:none}
 body.shedShift #top #quitBtn.hudQuit .ic{background-color:#f2f4f7}
-body:is(.plazaMode,.plazaRoam,.shedShift) #top #hudMenuBtn>span:not(.newDot),
+body:is(.plazaMode,.plazaRoam,.shedShift) #top #hudMenuBtn>span:not(.newDot):not(.frDot),
 body:is(.plazaMode,.plazaRoam) #top #pzPlayersBtn .key{display:none!important}
 body:is(.plazaMode,.plazaRoam,.shedShift) #top #camBtn.hudCam.on{display:inline-flex!important}
 body:is(.plazaMode,.plazaRoam,.shedShift) #top #camBtn.hudCam.tpOn{background:rgba(42,90,134,.92)!important;border-color:rgba(255,215,106,.55)!important}
@@ -1635,6 +1635,7 @@ body.pzPlayersOpen > #pzPlayersDrop{display:block}
 }
 #pzPlayersDrop .pzPMeat .ic{width:14px;height:14px;flex:none}
 #pzPlayersDrop .pzPEmpty{padding:12px 10px;opacity:.7;font-size:13px;text-align:center}
+#pzPlayersDrop .pzPSec{padding:8px 8px 2px;font-size:11px;font-weight:800;letter-spacing:.04em;color:#9fe0ff;opacity:.9}
 #stats #camBtn.hudCam{margin-left:0}
 #top #camBtn.hudCam{margin-left:0!important}
 @media (pointer:coarse) and (orientation:landscape){
@@ -3035,64 +3036,96 @@ input[type=range]#rmEdSeats,input[type=range]#rmEdDur,input[type=range]#rmEdGoal
 #partyModal .ptFrRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.04)}
 #partyModal .ptFrRow button{flex:none;min-height:36px;padding:4px 12px}
 #partyModal .ptEmpty{opacity:.75;font-size:13px;padding:8px 0}
-/* 休閒房 HUD：掛在 #top／#stats 下方精簡列，不擋頂部雜貨／裝備／設定 */
+/* 休閒房 HUD：緊貼 #top 底緣（廣場已併成一列，不再為舊 #stats 留空） */
 #partyHud{
   position:fixed;z-index:9050;
-  /* 預設對齊手機：#stats 約在 sa-top+58 */
-  top:calc(var(--sa-top) + 96px);left:50%;transform:translateX(-50%);
-  width:auto;max-width:min(96vw,400px);display:none;pointer-events:none
+  top:var(--party-hud-top, calc(var(--sa-top) + 52px));left:50%;transform:translateX(-50%);
+  width:max-content;max-width:min(96vw,400px);display:none;pointer-events:none;box-sizing:border-box
 }
 #partyHud.on{display:block;pointer-events:auto}
 #partyHud .ptHudIn{
-  display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:nowrap;
+  display:inline-flex;align-items:center;justify-content:flex-start;gap:8px;flex-wrap:nowrap;
+  width:max-content;max-width:100%;box-sizing:border-box;
   padding:3px 6px 3px 8px;border-radius:10px;
-  background:rgba(22,28,36,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  background:rgba(22,28,36,.32);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
   border:1px solid rgba(255,255,255,.18);color:#f2f4f7;
   box-shadow:0 4px 14px rgba(0,0,0,.22);font-size:12px;font-weight:800;line-height:1.2
 }
-#partyHud .ptMeta{display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+#partyHud .ptMeta{display:inline-flex;align-items:center;gap:6px;flex:none;min-width:0;white-space:nowrap}
 #partyHud .ptBadge{
   flex:none;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:900;letter-spacing:.04em;
   background:rgba(42,90,134,.55);border:1px solid rgba(154,200,240,.35);color:#cfe8ff
 }
 #partyHud .ptCode{color:#9be37a;letter-spacing:.1em;font-variant-numeric:tabular-nums;font-size:13px}
 #partyHud .ptCount{opacity:.85;font-variant-numeric:tabular-nums;font-size:11px;color:#d7e2ec}
-#partyHud .ptActsHud{display:inline-flex;gap:4px;flex:none}
+#partyHud .ptActsHud{display:inline-flex;gap:4px;flex:none;margin-left:0}
 #partyHud .ptActsHud button{
   pointer-events:auto;min-height:28px;padding:2px 8px;border-radius:7px;
   border:1px solid rgba(255,255,255,.22);background:rgba(36,52,72,.72);
   color:#e8edf2;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap
 }
 #partyHud .ptActsHud button.ptLeave{background:rgba(90,40,36,.55);border-color:rgba(255,160,140,.35);color:#ffd0c4}
+#partyHud .ptNpc{
+  display:inline-flex;align-items:center;gap:3px;flex:none;
+  padding:1px 4px 1px 6px;border-radius:7px;
+  background:rgba(42,90,134,.28);border:1px solid rgba(154,200,240,.28)
+}
+#partyHud .ptNpcLab,#partyHud .ptNpcReadonly{font-size:11px;color:#cfe8ff;opacity:.95}
+#partyHud .ptNpcN{min-width:1.1em;text-align:center;font-variant-numeric:tabular-nums;font-size:12px;color:#e8f4ff}
+#partyHud .ptNpc button{
+  pointer-events:auto;min-width:26px;min-height:26px;padding:0;border-radius:6px;
+  border:1px solid rgba(255,255,255,.22);background:rgba(36,52,72,.65);
+  color:#e8edf2;font-weight:900;font-size:14px;line-height:1;cursor:pointer
+}
+#partyHud .ptNpc button:disabled{opacity:.35;cursor:default}
 body.partyMode #partyHud.on{display:block}
 /* 頂部狀態列永遠蓋過休閒房列（點擊／視線優先） */
 body.partyMode #top,body.partyMode #stats{z-index:9100}
 /* 休閒房改走 #partyHud 離開／邀請；藏廣場左上地圖＋離開，避免再擋頂列 */
 /* 休閒房有自己的離開／邀請；地圖／離開藏起，聊天鈕仍留在左上 */
 body.partyMode #pzX,body.partyMode #pzMapFab{display:none!important}
-/* 休閒房：提示／toast 再往下，避開精簡列 */
+/* 休閒房：提示／toast 跟在休閒房列下方（JS 會覆寫 --party-hud-top／--plaza-toast-top） */
 body.partyMode{
-  --plaza-toast-top:calc(var(--sa-top,0px) + 138px);
+  --plaza-toast-top:calc(var(--party-hud-top, calc(var(--sa-top,0px) + 52px)) + 40px);
 }
-body.partyMode #hint{top:calc(var(--sa-top) + 132px)!important}
+body.partyMode #hint{top:calc(var(--party-hud-top, calc(var(--sa-top) + 52px)) + 36px)!important}
 @media (pointer:coarse){
   #partyHud .ptHudIn{gap:6px;padding:3px 5px 3px 7px}
   #partyHud .ptActsHud button{min-height:32px;padding:3px 9px;font-size:12px}
+  #partyHud .ptNpc button{min-width:32px;min-height:32px}
+}
+/* 手機直向：撐滿寬度、兩列避免按鈕被裁切 */
+@media (pointer:coarse) and (orientation:portrait){
+  #partyHud{
+    left:calc(var(--sa-left) + 8px);right:calc(var(--sa-right) + 8px);
+    transform:none;width:auto;max-width:none;
+  }
+  #partyHud .ptHudIn{
+    display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;
+    width:100%;max-width:none;justify-content:flex-start;
+    padding:4px 6px;box-sizing:border-box;
+  }
+  #partyHud .ptMeta{
+    flex:1 1 auto;min-width:0;flex-wrap:wrap;gap:4px;row-gap:2px;
+  }
+  #partyHud .ptBadge{display:none}
+  #partyHud .ptCode{font-size:12px;letter-spacing:.06em}
+  #partyHud .ptNpc{padding:0 2px 0 4px}
+  #partyHud .ptNpcLab{font-size:10px}
+  #partyHud .ptNpc button{min-width:28px;min-height:28px;font-size:13px}
+  #partyHud .ptActsHud{
+    flex:1 1 100%;margin-left:0;width:100%;
+    display:flex;gap:4px;
+  }
+  #partyHud .ptActsHud button{
+    flex:1 1 0;min-width:0;min-height:34px;padding:4px 6px;font-size:12px;
+  }
 }
 @media (pointer:coarse) and (orientation:landscape) and (max-height:500px){
-  /* 矮橫向：#stats 常藏，列貼在 #top 下即可 */
-  #partyHud{top:calc(var(--sa-top) + 46px);max-width:min(70vw,360px)}
+  #partyHud{max-width:min(70vw,360px)}
   #partyHud .ptBadge{display:none}
   #partyHud .ptCode{font-size:12px}
   #partyHud .ptActsHud button{min-height:28px;font-size:11px;padding:2px 7px}
-  body.partyMode{--plaza-toast-top:calc(var(--sa-top,0px) + 84px)}
-  body.partyMode #hint{top:calc(var(--sa-top) + 78px)!important}
-}
-@media (pointer:fine){
-  /* 桌面 #stats 在 top:86px，休閒房列要再往下 */
-  #partyHud{top:calc(var(--sa-top) + 130px)}
-  body.partyMode{--plaza-toast-top:calc(var(--sa-top,0px) + 172px)}
-  body.partyMode #hint{top:calc(var(--sa-top) + 166px)!important}
 }
 
 /* 1v1 單挑競速 */
@@ -4182,6 +4215,10 @@ body.menuOn #overlay .sysGrid>#oFood{
 #top #hudMenuBtn{position:relative;z-index:2;flex-shrink:0;margin-left:auto;display:inline-flex!important;align-items:center;justify-content:center;gap:5px;min-width:44px!important;min-height:36px!important;height:36px;padding:0 12px!important;border:1px solid #c7d5e3!important;border-radius:10px!important;background:#fff!important;color:#2a5a86!important;font-size:14px!important;font-weight:800;box-shadow:0 1px 4px rgba(20,40,60,.18)!important;text-shadow:none!important;transform:none!important;overflow:visible!important}
 #top #hudMenuBtn svg{flex:0 0 auto}
 #top #hudMenuBtn .newDot{top:-7px!important;right:-7px!important}
+/* 好友紅點：跟主畫面 oFriends 一樣；若同時有雜貨「新」則往左讓一點 */
+#top #hudMenuBtn .frDot{display:none;position:absolute;top:-3px;right:-3px;z-index:6;width:10px;height:10px;border-radius:50%;background:#e2382c;border:1.5px solid #fff;box-shadow:0 1px 2px rgba(20,30,45,.28);pointer-events:none}
+#top #hudMenuBtn.hasReq .frDot{display:block}
+#top #hudMenuBtn.hasReq:has(.newDot) .frDot{right:14px}
 @media (max-width:360px){#top #hudMenuBtn{padding:0 9px!important;font-size:13px!important}}
 #hudMenu{position:fixed;inset:0;z-index:12550;display:flex;align-items:flex-start;justify-content:flex-end;padding:calc(var(--sa-top,0px) + 52px) calc(var(--sa-right,0px) + 10px) 10px 10px;box-sizing:border-box;background:rgba(15,25,35,.25)}
 #hudMenu .hmCard{width:min(340px,100%);background:#fff;border:1px solid #d6e0ea;border-radius:14px;box-shadow:0 8px 28px rgba(20,40,60,.22);overflow:hidden;color:#1d2731;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
@@ -4193,6 +4230,7 @@ body.menuOn #overlay .sysGrid>#oFood{
 #hudMenu .hmTile:active{background:#eef4fa!important}
 #hudMenu .hmTile span{color:#1d2731;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #hudMenu .hmDot{position:absolute;top:6px;right:6px;padding:0 5px;border-radius:999px;background:#c2412d;color:#fff;font-size:10.5px;font-style:normal;line-height:16px}
+#hudMenu .hmDot.hmFr{width:10px;height:10px;min-width:10px;padding:0;font-size:0;line-height:0;border:1.5px solid #fff;box-shadow:0 1px 2px rgba(20,30,45,.28)}
 @media (max-width:340px){#hudMenu .hmGrid{gap:6px;padding:10px}#hudMenu .hmTile{min-height:76px!important;font-size:12px!important}}
 /* 手機橫向：「選單」固定在上方狀態列最右邊，視角鈕緊貼在它左邊；面板對齊按鈕、不超出畫面 */
 @media (pointer:coarse) and (orientation:landscape){
@@ -4681,7 +4719,7 @@ body.plazaMode *,body.plazaMode *::before,body.plazaMode *::after,#seaRoot *,#to
 /* 原本靠模糊撐可讀性的半透明底：改成幾乎不透明 */
 body.plazaMode #top{background:rgba(22,28,36,.88)!important}
 body.plazaMode #btns button,body.plazaMode #btnsL button,body.plazaMode #btnsCorner button,body.plazaMode .mb,body.plazaMode #camBtn,#seaRoot .mb{background:rgba(22,28,36,.86)!important}
-body.plazaMode #partyHud .ptHudIn{background:rgba(22,28,36,.88)}
+body.plazaMode #partyHud .ptHudIn{background:rgba(22,28,36,.32)}
 body.plazaMode #rotTip .rtTxt,body.plazaMode #rotTipL .rtTxt,body.plazaMode #lookTip .ltTxt{background:rgba(22,28,36,.9)}
 #boatNote{background:#142231;border:1px solid #2a5a86;color:#fff}
 /* 上方提示條（toastTop）：跟獎勵提示一樣的實心深底 */

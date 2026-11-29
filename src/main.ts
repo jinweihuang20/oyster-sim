@@ -55,7 +55,7 @@ import {
 } from './shop';
 import { seatedGroundPetSpot, ownPetAnchorVisible } from './shop/petSeat';
 import {
-  Social, initAnnounce, featAnnounce, featDots, initNotices, refreshNotices, initAdminTools, syncAdminBtn, initFriends, initFeedback, openFb, fbShow,
+  Social, initAnnounce, featAnnounce, featDots, initNotices, refreshNotices, hasUnreadNotices, initAdminTools, syncAdminBtn, initFriends, openFriends, friendHasAlert, initFeedback, openFb, fbShow,
   initAchievements, achS, AS, ACHS, achTitle, achAdd, achBump, achShiftGot, clearAchShiftGot,
   achCheck, achDot, achOpen, achShift, type AchSave,
   type EvCfg, type EvOdd,
@@ -96,7 +96,7 @@ import {
   plazaWalkBound, plazaWalkRect, plazaWalkClamp, plazaPileObs, plazaWalkBodies, plazaHeadObjects, plazaResolveEnterSpawn, plazaNearSeat, plazaNearPrompt, plazaFeedTarget, plazaFeedStillNear, plazaNpcEat, plazaFeedRelay, plazaCarrying, plazaTrySit, plazaStandWalk, plazaSeated, plazaSittingBusy, plazaGroundY,
   plazaHitPile, plazaMyPileOrigin, pileIsGrill, isSmokePile, isMgPile,
   MG_MAG_PRICE, MG_MAG_AMMO, MG_AMMO_MAX, MG_SIT_MS,
-  plazaConnId, plazaAimTargets, plazaRemoteHead, plazaRemoteIsNpc, plazaRttMs, plazaThrowAt, plazaShellFx, plazaShellReflect, plazaShellBlocked, plazaShellHit, plazaMoonNpc, plazaPlayThrowFx, plazaSendPuff, plazaPetSay, plazaPetPunch, plazaStealFrom, plazaZhErr,
+  plazaConnId, plazaAimTargets, plazaRemoteHead, plazaRemoteIsNpc, plazaRttMs, plazaThrowAt, plazaShellFx, plazaShellReflect, plazaShellBlocked, plazaShellHit, plazaMoonNpc, plazaPlayThrowFx, plazaNpcHurt, plazaSendPuff, plazaPetSay, plazaPetPunch, plazaStealFrom, plazaZhErr, plazaSetNpcCount,
   plazaMgFire, plazaMgReload, plazaMgFx, plazaMgMount, plazaAimMg, plazaOnMg,
   plazaGrillPlace, plazaGrillFlip, plazaGrillTake, plazaGrillNearest, plazaGrillUpsertLocal, plazaGrillRemoveLocal,
   plazaEndCleanup, plazaHideChrome, plazaFocusChat, plazaCloseChat, plazaChatIsOpen,
@@ -2708,12 +2708,32 @@ const plazaStealPairCd = new Map<string, number>();
 function plazaStealCanTarget(t: PlazaAimTarget): string | null {
   const mine = plazaMySeat();
   if (!mine || t.pileId !== mine.pileId) return '只能偷同一堆的人';
-  if (t.count < eco.plazaStealMinCount) return '對方碗裡太少，先別偷';
+  // 廣場／休閒房阿婆＝工寮：碗裡有肉就能偷，不卡人數／撬殼忙
+  const yardNpc = isYardNpcTarget(t);
+  if (yardNpc) {
+    if (t.count < 1) return '對方碗裡太少，先別偷';
+  } else if (t.count < eco.plazaStealMinCount) {
+    return '對方碗裡太少，先別偷';
+  }
   if (t.umb) return '對方撐著傘，偷不到';
-  if (PLAZA_BUSY_PHASE.test(t.phase || '')) return '對方正在撬殼，下手不了';
-  const cd = plazaStealPairCd.get(t.connId) ?? 0;
-  if (performance.now() < cd) return '同一個目標要隔一下再偷';
+  if (!yardNpc && PLAZA_BUSY_PHASE.test(t.phase || '')) return '對方正在撬殼，下手不了';
+  if (!yardNpc) {
+    const cd = plazaStealPairCd.get(t.connId) ?? 0;
+    if (performance.now() < cd) return '同一個目標要隔一下再偷';
+  }
   return null;
+}
+/** 廣場／休閒房工作座阿婆：走工寮偷規則（競速除外） */
+function isYardNpcTarget(t: PlazaAimTarget) {
+  return !!t.isNpc && !isPlazaRaceMode();
+}
+/** 準心對阿婆：是否正轉頭（工寮 distract） */
+function plazaNpcDistract(t: PlazaAimTarget) {
+  return !!t.isNpc && Math.abs(t.lookYaw ?? 0) >= 0.75;
+}
+/** 阿婆被砸抱頭（工寮 stunned）→ 可偷、不被視線擋 */
+function plazaNpcClutch(t: PlazaAimTarget) {
+  return !!t.isNpc && (t.phase || '').toLowerCase() === 'clutch';
 }
 /** 準心是否對準碗（工寮／廣場共用同一套投影判定） */
 const _stealBowl = new THREE.Vector3();
@@ -2819,6 +2839,7 @@ function warmStealHintsForNames(names: string[]) {
   for (const n of names) {
     if (!n) continue;
     warmStealHint(`${n}在看，不要偷…`);
+    warmStealHint(`${n}抱頭了！${e}可以偷`);
     warmStealHint(`${n}轉頭在聊天！${e}偷對方的肉`);
     warmStealHint(`${n}沒注意！${e}偷對方的肉`);
     for (const w of PLAZA_STEAL_WHYS) warmStealHint(`${n}：${w}`);
@@ -2877,6 +2898,8 @@ function plazaGazeCos(t: PlazaAimTarget, tx: number, tz: number) {
  * 對方視野沒碗、也沒看你 → 可偷
  */
 function plazaWatchingMe(t: PlazaAimTarget) {
+  // 工寮式阿婆：抱頭／轉頭聊天空檔＝可偷（不靠視線錐）
+  if (isYardNpcTarget(t) && (plazaNpcClutch(t) || plazaNpcDistract(t))) return false;
   // 自己的碗還在視野（±45°；distract lookYaw≥0.85 時會離開）
   if (t.count >= 1 && Number.isFinite(t.bowl.x + t.bowl.z) && plazaGazeCos(t, t.bowl.x, t.bowl.z) > 0.7) return true;
   // 正看著我（座位），被看的不能偷
@@ -2918,7 +2941,8 @@ function plazaWarnStart(e: PlazaShellEvent) {
   const fly = plazaEventFlyTime(e);
   const npc = plazaRemoteIsNpc(e.fromConnId) === true;
   let left: number;
-  if (npc) left = PLAZA_NPC_WINDUP;
+  // 休閒房阿婆：伺服器已蓄力再丟，客戶端只留一點緩衝
+  if (npc) left = isPlazaPartyMode() ? 0.12 : PLAZA_NPC_WINDUP;
   else {
     const { k0, remain } = plazaCatchUp(fly, plazaLatNow());
     left = remain;
@@ -3326,7 +3350,8 @@ function startPlazaSteal() {
 function stopPlazaSteal() { plazaStealTgt = null; stealT = 0; on('prog', phase === 'twist' || phase === 'crab' || phase === 'scoop'); }
 async function finishPlazaSteal(t: PlazaAimTarget) {
   stopPlazaSteal();
-  if (t.count < eco.plazaStealMinCount) { toast('對方碗裡太少，先別偷', '#ffb08a'); return; }
+  const yardNpc = isYardNpcTarget(t);
+  if (t.count < (yardNpc ? 1 : eco.plazaStealMinCount)) { toast('對方碗裡太少，先別偷', '#ffb08a'); return; }
   const r = await plazaStealFrom(t.connId, false);
   if (!r.ok || !r.steal) { toast(plazaZhErr(r.err), '#ffb08a'); return; }
   if (r.steal.caught) {
@@ -3336,7 +3361,7 @@ async function finishPlazaSteal(t: PlazaAimTarget) {
   // 本機累加，勿用伺服器總數覆蓋（換位／延遲會把已入碗的肉重算掉）
   count++; bowlStock++;
   meatPay += eco.dpay[eco.yardStealDiff] ?? eco.dpay[1]; steals++; evMeat();
-  plazaStealPairCd.set(t.connId, performance.now() + PLAZA_STEAL_PAIR_MS);
+  if (!yardNpc) plazaStealPairCd.set(t.connId, performance.now() + PLAZA_STEAL_PAIR_MS);
   const m = new THREE.Mesh(meatGeo, meatMat);
   const from = new THREE.Vector3(t.bowl.x, t.bowl.y, t.bowl.z);
   fly(m, from, BOWL.clone().add(new THREE.Vector3(rnd(-0.08, 0.08), 0.06, rnd(-0.08, 0.08))), 0.5, 0.3, () => bowlMeat.push(m));
@@ -3369,7 +3394,25 @@ function throwShell() {
         // 照現實：一按就放手，殼以固定速度飛（距離÷速度）；ThrowAt 同時送出，對方收到時殼已飛了延遲那麼久。
         // 丟阿婆由伺服器當下結算，維持快飛。
         const flyDur = pt.isNpc ? PLAZA_NPC_FLY : plazaFlyTime(from, to);
-        fly(sh, from, toNow, flyDur, pt.isNpc ? 0.3 : 0.35, () => { try { scene.remove(sh); shellHits++; SFX.hitNpc(); toast(`丟向 ${pt.nick}！`, '#ffb070'); updHud(); if (pt.isNpc && !isPlazaAber(pt)) rollAma(); } catch { /* */ } });
+        fly(sh, from, toNow, flyDur, pt.isNpc ? 0.3 : 0.35, () => {
+          try {
+            scene.remove(sh); shellHits++; SFX.hitNpc();
+            if (pt.isNpc && !isPlazaAber(pt)) {
+              toast(`丟中${pt.nick}！`, '#ffb070');
+              plazaNpcHurt(pt.connId, mix.gore);
+              try { SFX.aia(); } catch { /* */ }
+              later(0.15, () => tone(380, 0.6, 0.12, 'sawtooth', 0, 220));
+              if (mix.gore) {
+                const h = plazaRemoteHead(pt.connId);
+                if (h) bleed(18, new THREE.Vector3(h.x, h.y + 0.1, h.z), false);
+              }
+              rollAma();
+            } else {
+              toast(`丟向 ${pt.nick}！`, '#ffb070');
+            }
+            updHud();
+          } catch { /* */ }
+        });
         stampPlazaNet();
         void plazaThrowAt(pt.connId, from, to);
       } else {
@@ -3987,9 +4030,14 @@ canvas.addEventListener('pointerdown', e => {
   if (skipFindShow()) { findShowSkipPtr = e.pointerId; return; }
   if (moonAimOn) { down = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: false, yaw: tYaw, pitch: tPitch, tp: tpPitch, rotMode: false, lx: e.clientX, lt: performance.now() }; return; }
   if (swipePhase()) { pry(e.timeStamp); if (e.pointerType === 'mouse' && document.pointerLockElement !== canvas) canvas.requestPointerLock(); return; }
-  if (!walking && !plazaMode && e.button === 0) {
-    const tipNpc = hitNpcTag(e.clientX, e.clientY);
-    if (tipNpc) { npcTip(tipNpc); return; }
+  if (!walking && e.button === 0) {
+    if (!plazaMode) {
+      const tipNpc = hitNpcTag(e.clientX, e.clientY);
+      if (tipNpc) { npcTip(tipNpc); return; }
+    } else if (isPlazaPartyMode()) {
+      const tip = plazaWorldView()?.hitNpcTag(e.clientX, e.clientY, viewCam());
+      if (tip) { plazaNpcTip(tip.nick, tip.grudge); return; }
+    }
   }
   if (e.pointerType === 'mouse' && document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; }
   // 按住環視鈕時：這根或另一根手指只轉鏡頭，不轉角色、也不當剝殼點選
@@ -6196,7 +6244,16 @@ function launchPlaza(opts?: RaceMatched | { party?: { code?: string; create?: bo
         }
         const { k0 } = plazaCatchUp(fly, plazaLatNow());
         plazaPlayThrowFx(e.fromConnId);
-        plazaFlyShell(e, undefined, fly, undefined, k0);
+        // 別人丟中阿婆：落地時播工寮同款受擊（丟的人自己已在本機落地處理）
+        const hitNpc = !!e.toConnId && plazaRemoteIsNpc(e.toConnId) === true;
+        plazaFlyShell(e, hitNpc ? () => {
+          try {
+            plazaNpcHurt(e.toConnId, mix.gore);
+            SFX.aia();
+            later(0.15, () => tone(380, 0.6, 0.12, 'sawtooth', 0, 220));
+            if (mix.gore) bleed(18, new THREE.Vector3(e.toX, e.toY + 0.1, e.toZ), false);
+          } catch { /* */ }
+        } : undefined, fly, undefined, k0);
       } catch (err) { console.error('plaza shell throw', err); }
     },
     onShellInbound: (e) => {
@@ -6951,6 +7008,7 @@ let pauseAt = 0;
 const panelOpen = () => { for (const p of Array.from(document.querySelectorAll('.panel.show'))) if ((p as HTMLElement).getClientRects().length) return true; return false; };
 // 廣場開道具／藥品不暫停（休閒場別人還在動）；工寮仍暫停避免邊開選單邊剝
 const isPaused = () => state === 'play' && (document.hidden || panelOpen() || (!plazaMode && $('medList').classList.contains('show')) || !!document.getElementById('npcTip')?.classList.contains('show'));
+// npcTip 在休閒房也可開，同樣算暫停操作
 let frameErr = 0;
 let frameSleeping = false;
 let lastDrawAt = 0;
@@ -7132,13 +7190,18 @@ function frameBody(ts?: number) {
       } else if (banned && phase !== 'busy') {
         setStealHint(`偷被抓太多次，${Math.ceil((plazaStealBanUntil - performance.now()) / 1000)} 秒後才能再偷`);
       } else if (aim && !plazaStealTgt && phase !== 'busy') {
-        // 提示句式對齊工寮（在看／可偷）
+        // 休閒房阿婆提示對齊工寮（轉頭聊天／在看）
         const why = plazaStealCanTarget(aim);
+        const yardNpc = isYardNpcTarget(aim);
         setStealHint(plazaWatchingMe(aim)
           ? `${aim.nick}在看，不要偷…`
           : why
             ? `${aim.nick}：${why}`
-            : `${aim.nick}沒注意！${COARSE ? '按住「偷」' : '按住 E／「偷」'}偷對方的肉`);
+            : yardNpc && plazaNpcClutch(aim)
+              ? `${aim.nick}抱頭了！${COARSE ? '按住「偷」' : '按住 E／「偷」'}可以偷`
+              : yardNpc && plazaNpcDistract(aim)
+                ? `${aim.nick}轉頭在聊天！${COARSE ? '按住「偷」' : '按住 E／「偷」'}偷對方的肉`
+                : `${aim.nick}沒注意！${COARSE ? '按住「偷」' : '按住 E／「偷」'}偷對方的肉`);
       }
       if (stealUi && plazaStealTgt) {
         const live = plazaAimTargetsFrame().find(t => t.connId === plazaStealTgt!.connId);
@@ -7156,9 +7219,10 @@ function frameBody(ts?: number) {
           } else if (why) toast(why, '#ffb08a');
         } else {
           if (live) plazaStealTgt = live;
-          const plazaHold = stealHoldSeconds(fxAll(), 'plaza');
-          stealT += dt; on('prog', true); ($('progFill') as HTMLElement).style.width = `${stealT / plazaHold * 100}%`;
-          if (stealT >= plazaHold) { const t = plazaStealTgt; stealT = 0; void finishPlazaSteal(t); }
+          const yardNpc = isYardNpcTarget(plazaStealTgt);
+          const hold = stealHoldSeconds(fxAll(), yardNpc ? 'yard' : 'plaza');
+          stealT += dt; on('prog', true); ($('progFill') as HTMLElement).style.width = `${stealT / hold * 100}%`;
+          if (stealT >= hold) { const t = plazaStealTgt; stealT = 0; void finishPlazaSteal(t); }
         }
       }
     } else {
@@ -7169,7 +7233,12 @@ function frameBody(ts?: number) {
     else {
       if (!tgt) stopSteal();
       if (tgt && !stealNpc && phase !== 'busy') {
-        setStealHint(tgt.distract > 0 ? `${tgt.name}轉頭在聊天！${COARSE ? '按住「偷」' : '按住 E／「偷」'}偷對方的肉` : `${tgt.name}在看，不要偷…`);
+        const e = COARSE ? '按住「偷」' : '按住 E／「偷」';
+        setStealHint(stunned(tgt)
+          ? `${tgt.name}抱頭了！${e}可以偷`
+          : tgt.distract > 0
+            ? `${tgt.name}轉頭在聊天！${e}偷對方的肉`
+            : `${tgt.name}在看，不要偷…`);
       }
       if (stealNpc) { if (!freeToSteal(stealNpc)) caughtBy(stealNpc); else { const yardHold = stealHoldSeconds(fxAll(), 'yard'); stealT += dt; on('prog', true); ($('progFill') as HTMLElement).style.width = `${stealT / yardHold * 100}%`; if (stealT >= yardHold) { stealT = 0; stealOne(stealNpc); } } }
     }
@@ -7640,6 +7709,7 @@ bindParty({
   busyToast: () => toastTop('請先離開目前場景再進休閒房', TOP_SEC.info),
   enterParty: (opts) => { launchPlaza({ party: opts }); },
   leaveParty: () => { leaveRaceToMenu(); },
+  setNpcCount: (n) => plazaSetNpcCount(n),
 });
 {
   const deep = consumePartyDeepLink();
@@ -7875,15 +7945,32 @@ const NPC_TIP: Record<string, string> = {
   '講話阿春': '很愛聊天，常常轉頭跟別人講話，是最好偷肉的對象；但偷太多次她會記仇。',
   '好奇阿嬌': '很好奇，常常偷看你在做什麼，偷她的肉比較容易被抓到，要等她確實轉頭再動手。',
 };
-function npcTip(n: Npc) {
-  const g = Math.round(n.grudge ?? 0), lv = g >= 60 ? '😡 很生氣' : g >= 25 ? '😠 有點生氣' : '🙂 心情還好';
-  let el = document.getElementById('npcTip'); if (!el) { el = document.createElement('div'); el.id = 'npcTip'; el.className = 'panel'; document.body.appendChild(el); el.addEventListener('pointerdown', e => { e.stopPropagation(); el!.classList.remove('show'); }); }
-  el.innerHTML = `<h3>${n.name}</h3><p>${NPC_TIP[n.name] ?? ''}</p><p>怒氣：<b>${g}</b> / 100（${lv}）</p><ul>
-<li><b>會讓她生氣</b>：用殼丟中她（+35，丟歪打中 +30）、偷她的肉（+12，被抓到再 +20）。</li>
+function npcTipHtml(name: string, g: number) {
+  const lv = g >= 60 ? '😡 很生氣' : g >= 25 ? '😠 有點生氣' : '🙂 心情還好';
+  return `<h3>${name}</h3><p>${NPC_TIP[name] ?? '跟工寮一樣會剝蚵、轉頭聊天；轉頭時才好偷。'}</p><p>怒氣：<b>${g}</b> / 100（${lv}）</p><ul>
+<li><b>會讓她生氣</b>：用殼丟中她（+35）、偷她的肉（+12，被抓到再 +20）。</li>
 <li><b>越生氣越常丟你</b>：怒氣越高，她丟殼的頻率越高、準備時間越短；怒氣到 90 會連丟 3 顆殼。</li>
-<li><b>怎麼讓她消氣</b>：8 秒內不要再丟她或偷她，之後怒氣每秒降 2.5。<b>起來走動</b>時氣消得快：只要 2 秒、之後每秒降 7.5。</li>
-<li><b>被丟的時候</b>：看到 ⚠ 就趕快按住「雨傘」擋（電腦可按住 R；放開就收起來）；撐傘時仍可剝蚵、偷肉等，只是一手忙擋殼。</li>
-<li><b>真的被盯上</b>：可以按「換位置」（電腦按 G），換到比較不容易被丟中的位子。</li></ul><p style="opacity:.7;font-size:12px">點這裡關閉</p>`;
+<li><b>怎麼讓她消氣</b>：8 秒內不要再丟她或偷她，之後怒氣每秒降 2.5。<b>起來走動</b>時氣消得快。</li>
+<li><b>被丟的時候</b>：看到 ⚠ 就趕快按住「雨傘」擋（電腦可按住 R；放開就收起來）。</li>
+<li><b>真的被盯上</b>：可以換位子，躲遠一點。</li></ul><p style="opacity:.7;font-size:12px">點這裡關閉</p>`;
+}
+function ensureNpcTipEl() {
+  let el = document.getElementById('npcTip');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'npcTip'; el.className = 'panel';
+    document.body.appendChild(el);
+    el.addEventListener('pointerdown', e => { e.stopPropagation(); el!.classList.remove('show'); });
+  }
+  return el;
+}
+function npcTip(n: Npc) {
+  const el = ensureNpcTipEl();
+  el.innerHTML = npcTipHtml(n.name, Math.round(n.grudge ?? 0));
+  el.classList.add('show');
+}
+function plazaNpcTip(nick: string, grudge: number) {
+  const el = ensureNpcTipEl();
+  el.innerHTML = npcTipHtml(nick, Math.round(grudge ?? 0));
   el.classList.add('show');
 }
 
@@ -7970,8 +8057,12 @@ initFood({
 initCookBroadcast();
 syncCookDexOnce(Object.keys(save.cookDex ?? {}).map(Number));
 initHudMenu({
-  inPlaza: () => plazaMode,
   shopNew: () => !!document.querySelector('#shopBtn .newDot'),
+  friendAlert: () => friendHasAlert(),
+  achAlert: () => achS().fresh.length > 0,
+  noticeAlert: () => hasUnreadNotices(),
+  dailyAlert: () => !!document.getElementById('calBtn')?.classList.contains('due'),
+  openFriends: () => void openFriends(),
   openCookDex: () => openCookDex(),
   openFood: () => openFood(),
 });

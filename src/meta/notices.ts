@@ -40,6 +40,7 @@ export function noticeDot() {
   const btn = document.getElementById('oNotice');
   if (!btn) return;
   btn.classList.toggle('unread', hasUnreadNotices());
+  void import('./friends').then(m => m.syncFriendDots()).catch(() => { /* */ });
 }
 
 function fmtWhen(ts: number) {

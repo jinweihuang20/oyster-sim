@@ -45,6 +45,7 @@ export function renderDaily() {
   const save = D.getSave();
   const done = save.bonusDay === todayKey();
   document.getElementById('calBtn')?.classList.toggle('due', !done);
+  void import('./friends').then(m => m.syncFriendDots()).catch(() => { /* */ });
   const box = document.getElementById('dailyMsg'); if (!box) return;
   const got = done ? (save.streakDay ?? 1) : nextStreak() - 1, today = done ? got : got + 1;
   box.querySelector('.dcGrid')!.innerHTML = [1, 2, 3, 4, 5, 6, 7].map(i => `<div class="dcCell${i <= got ? ' got' : ''}${i === today && !done ? ' now' : ''}${i === 7 ? ' big' : ''}"><span class="dcD">第 ${i} 天</span><i class="ic ${i <= got ? 'ic-check' : i === 7 ? 'ic-gift' : 'ic-coin'}"></i><b>$${(eco.dailyPays[i - 1] ?? 0).toLocaleString('zh-TW')}</b>${i === 7 ? '<small>另送傳說奇物＋食材福袋</small>' : ''}</div>`).join('');

@@ -11,6 +11,7 @@ export type PartyPlayer = {
   phase: string;
   count: number;
   seated: boolean;
+  isNpc?: boolean;
 };
 
 export type PartySnap = {
@@ -19,7 +20,11 @@ export type PartySnap = {
   occupied: number;
   capacity: number;
   players: PartyPlayer[];
+  hostPid: string;
+  npcCount: number;
 };
+
+export const PARTY_MAX_NPCS = 4;
 
 export type PartyInvite = {
   id: string;
@@ -57,6 +62,9 @@ const ERR_ZH: Record<string, string> = {
   not_friend: '只能邀請好友',
   gone: '邀請已失效',
   self: '不能邀請自己',
+  not_host: '只有房主可以做',
+  bad_npcs: '阿婆人數要 0 到 4',
+  npc_seat: '沒有空位子給阿婆',
 };
 
 export function partyZhErr(e?: string) {
@@ -65,29 +73,36 @@ export function partyZhErr(e?: string) {
 
 function normPartyPlayer(p: any): PartyPlayer {
   const pileId = Number(p?.pileId ?? p?.PileId ?? -1);
+  const pid = String(p?.pid ?? p?.Pid ?? '');
+  const isNpc = !!(p?.isNpc ?? p?.IsNpc) || pid.startsWith('npc-');
   return {
     connId: String(p?.connId ?? p?.ConnId ?? ''),
-    pid: String(p?.pid ?? p?.Pid ?? ''),
-    nick: String(p?.nick ?? p?.Nick ?? '剝蚵人'),
-    tag: String(p?.tag ?? p?.Tag ?? '').replace(/^#/, '') || undefined,
+    pid,
+    nick: String(p?.nick ?? p?.Nick ?? (isNpc ? '阿婆' : '剝蚵人')),
+    tag: isNpc ? undefined : (String(p?.tag ?? p?.Tag ?? '').replace(/^#/, '') || undefined),
     pileId,
     slot: Number(p?.slot ?? p?.Slot ?? -1),
     phase: String(p?.phase ?? p?.Phase ?? 'idle'),
     count: Number(p?.count ?? p?.Count ?? 0) || 0,
     seated: !!(p?.seated ?? p?.Seated ?? pileId >= 0),
+    isNpc,
   };
 }
 
 export function normPartySnap(e: any): PartySnap {
   const players = (e?.players ?? e?.Players ?? []).map(normPartyPlayer);
   const rawOcc = e?.occupied ?? e?.Occupied;
-  const occupied = typeof rawOcc === 'number' ? rawOcc : players.length;
+  const humans = players.filter((p: PartyPlayer) => !p.isNpc);
+  const occupied = typeof rawOcc === 'number' ? rawOcc : humans.length;
+  const npcCount = Number(e?.npcCount ?? e?.NpcCount);
   return {
     code: String(e?.code ?? e?.Code ?? ''),
     phase: String(e?.phase ?? e?.Phase ?? 'play'),
     occupied,
     capacity: Number(e?.capacity ?? e?.Capacity ?? PARTY_CAPACITY) || PARTY_CAPACITY,
     players,
+    hostPid: String(e?.hostPid ?? e?.HostPid ?? ''),
+    npcCount: Number.isFinite(npcCount) ? Math.max(0, npcCount | 0) : players.filter((p: PartyPlayer) => p.isNpc).length,
   };
 }
 

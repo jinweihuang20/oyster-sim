@@ -104,6 +104,13 @@ type Remote = {
   isNpc?: boolean;
   carriedBy?: string;
   cosmetics?: string;
+  /** 阿婆怒氣（工寮式） */
+  grudge?: number;
+  /** 被殼砸中抱頭剩餘秒數 */
+  clutchT?: number;
+  /** 頭上貼布／血包 */
+  hurtBump?: THREE.Object3D;
+  hurtBumpT?: number;
   /** 遠端「抽一口」：舉臂／吸氣／吐煙 */
   puff?: {
     held: boolean;
@@ -159,6 +166,8 @@ export type PlazaWorldView = {
   syncFlags: (list: PlazaFlagState[]) => void;
   /** 坐下遠端玩家的瞄準點（丟殼／偷肉） */
   aimTargets: (leisureNpc?: boolean, standPlayers?: boolean) => PlazaAimTarget[];
+  /** 點阿婆名牌（工寮 tip） */
+  hitNpcTag: (cx: number, cy: number, cam: THREE.Camera) => { nick: string; grudge: number } | null;
   /** 某遠端（玩家／阿婆）目前頭部世界座標；飛殼追著移動中的人 */
   remoteHead: (connId: string) => { x: number; y: number; z: number } | null;
   /** 某遠端是否為阿婆；找不到回 null */
@@ -178,6 +187,8 @@ export type PlazaWorldView = {
   setSelfBody: (pz: string, pk: number, jy: number) => void;
   setSelfCushion: (on: boolean, pileId: number, slot: number) => void;
   playThrowFx: (connId: string) => void;
+  /** 阿婆被殼砸中：抱頭／貼布（對齊工寮 npcHurt） */
+  playNpcHurt: (connId: string, opts?: { gore?: boolean }) => void;
   /** 遠端抽一口：start 舉臂吸氣；end 放下並依 holdMs 吐煙 */
   applyRemotePuff: (opts: { connId?: string; pid?: string; start: boolean; holdMs: number }) => void;
   tick: (dt: number, camera: THREE.Camera) => void;
@@ -249,8 +260,10 @@ export function createPlazaWorldView(
   const LO = !!opts.lowDetail;
   const raceArena = !!opts.raceArena;
   const partyArena = !!opts.partyArena;
-  /** 單挑／多人休閒房藏難易度牌與 NPC；公開廣場照常顯示 */
-  const leisureHideNpc = partyArena || raceArena;
+  /** 單挑藏阿婆；休閒房可有房主阿婆（遠端 NPC 照常畫） */
+  const leisureHideNpc = raceArena;
+  /** 休閒／單挑都藏廣場裝飾（攤販、難易度牌、吸菸阿伯） */
+  const hidePlazaDecor = partyArena || raceArena;
   const MOBILE = matchMedia('(pointer: coarse)').matches;
   // 須在吸菸阿伯 ensureTag 之前宣告（阿伯建於函式中段，const 有 TDZ）
   const PLAZA_TAG_A = 0.58;
@@ -705,7 +718,7 @@ export function createPlazaWorldView(
   };
 
   function spawnStallKeepers() {
-    if (leisureHideNpc) return;
+    if (hidePlazaDecor) return;
     if (stallKeepers.length) return;
     PLAZA_STALL_SITES.filter((s) => KEEPER_LINES[s.id]).forEach((site, idx) => {
       const look = AMA_LOOKS[(idx * 3 + 1) % AMA_LOOKS.length];
@@ -1027,8 +1040,8 @@ export function createPlazaWorldView(
   root.add(smokeNpcRig.outer);
   const smokeNpcTag = ensureTag('阿伯', true);
   smokeNpcTag.sprite.position.set(smokeNpcPose.pos.x, CHAIR_SEAT_Y + SIT_HIP_LIFT + 0.95, smokeNpcPose.pos.z);
-  smokeNpcTag.sprite.visible = !leisureHideNpc;
-  if (leisureHideNpc) smokeNpcRig.outer.visible = false;
+  smokeNpcTag.sprite.visible = !hidePlazaDecor;
+  if (hidePlazaDecor) smokeNpcRig.outer.visible = false;
   const smokeNpc: SmokeNpc = {
     rig: smokeNpcRig,
     tag: smokeNpcTag,
@@ -1053,7 +1066,7 @@ export function createPlazaWorldView(
   let smokeNpcLodS = false;
   const smokeNpcImpC = new THREE.Color(0x4a6a8a);
   function tickSmokeNpc(dt: number, tSec: number, eco: boolean, cx: number, cz: number) {
-    if (leisureHideNpc) return;
+    if (hidePlazaDecor) return;
     const sn = smokeNpc;
     const dist = Math.hypot(sn.rig.outer.position.x - cx, sn.rig.outer.position.z - cz);
     const tier = cullTier(dist, eco);
@@ -1187,8 +1200,8 @@ export function createPlazaWorldView(
     return sprite;
   }
   for (let i = 0; i < PILE_COUNT; i++) {
-    // 休閒場景不建難易度牌
-    if (leisureHideNpc) break;
+    // 休閒／單挑場景不建難易度牌
+    if (hidePlazaDecor) break;
     let kind = pileDiffOf(i, DEFAULT_PILE_DIFFS);
     // 競速小場：剝蚵堆一律標「綜合」
     if (raceArena && kind >= 0) kind = PILE_DIFF_MIXED;
@@ -1198,7 +1211,7 @@ export function createPlazaWorldView(
     pileDiffSprites.push({ pileId: i, kind, sprite });
   }
   function applyPileDiffs(diffs?: number[] | null) {
-    if (leisureHideNpc) return;
+    if (hidePlazaDecor) return;
     for (const s of pileDiffSprites) {
       const kind = pileDiffOf(s.pileId, diffs);
       if (kind === s.kind) continue;
@@ -1213,7 +1226,7 @@ export function createPlazaWorldView(
     }
   }
   function tickPileDiffSigns(cx: number, cz: number) {
-    if (leisureHideNpc) {
+    if (hidePlazaDecor) {
       for (const s of pileDiffSprites) s.sprite.visible = false;
       return;
     }
@@ -1348,11 +1361,30 @@ export function createPlazaWorldView(
         count: r.count,
         umb: r.umb,
         isNpc: r.isNpc,
+        grudge: r.grudge ?? 0,
         head: { x: h.x, y: h.y, z: h.z },
         bowl: { x: b.x, y: b.y, z: b.z },
       });
     }
     return out;
+  }
+
+  const _npcTagHit = new THREE.Vector3();
+  /** 點阿婆名牌（工寮 tip 同款） */
+  function hitNpcTag(cx: number, cy: number, cam: THREE.Camera): { nick: string; grudge: number } | null {
+    let best: { nick: string; grudge: number } | null = null;
+    let bestD = 56;
+    for (const r of remotes.values()) {
+      if (!r.isNpc || !r.tag.sprite.visible || !r.rig.outer.visible) continue;
+      r.tag.sprite.getWorldPosition(_npcTagHit);
+      _npcTagHit.project(cam);
+      if (_npcTagHit.z > 1) continue;
+      const sx = (_npcTagHit.x * 0.5 + 0.5) * innerWidth;
+      const sy = (-_npcTagHit.y * 0.5 + 0.5) * innerHeight;
+      const d = Math.hypot(sx - cx, sy - cy);
+      if (d < bestD) { bestD = d; best = { nick: r.nick, grudge: r.grudge ?? 0 }; }
+    }
+    return best;
   }
 
   const _remHead = new THREE.Vector3();
@@ -1753,6 +1785,62 @@ function hashPid(pid: string) {
     } catch { /* 遠端已離場／骨架異常時略過甩臂 */ }
   }
 
+  function emojiSpr(t: string, sz = 0.14) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d')!; g.font = '100px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 64, 70);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false }));
+    sp.scale.setScalar(sz);
+    return sp;
+  }
+
+  /** 對齊工寮 npcHurt：抱頭、頭上貼布／血包、短暫暈眩標 */
+  function playNpcHurt(connId: string, opts?: { gore?: boolean }) {
+    if (!connId) return;
+    let r: Remote | undefined;
+    for (const x of remotes.values()) {
+      if (x.connId === connId || x.pid === connId || x.key === connId) { r = x; break; }
+    }
+    if (!r?.isNpc || isAberRemote(r)) return;
+    const power = 1;
+    r.clutchT = 3 + Math.random() * 2 * power;
+    if (r.hurtBump) { try { r.rig.head.remove(r.hurtBump); } catch { /* */ } r.hurtBump = undefined; }
+    if (opts?.gore) {
+      const bump = new THREE.Mesh(
+        new THREE.SphereGeometry(0.04, 8, 6),
+        new THREE.MeshLambertMaterial({ color: 0xd86a5a }),
+      );
+      bump.position.set(0.02, 0.12, 0.03);
+      r.rig.head.add(bump);
+      r.hurtBump = bump;
+    } else {
+      const bump = emojiSpr('🩹', 0.14);
+      bump.position.set(0.02, 0.12, 0.03);
+      r.rig.head.add(bump);
+      r.hurtBump = bump;
+      const st = emojiSpr('💫', 0.22);
+      st.position.set(0, 0.2, 0);
+      r.rig.head.add(st);
+      window.setTimeout(() => { try { r!.rig.head.remove(st); } catch { /* */ } }, 2500);
+    }
+    r.hurtBumpT = 20;
+    showChat({
+      connId: r.connId,
+      pid: r.pid,
+      nick: r.nick,
+      text: (['哎唷喂啊！我的頭！', '要命喔！流血了啦！', '你這孩子！丟我的頭！'] as const)[(Math.random() * 3) | 0],
+      hold: 2.8,
+    });
+  }
+
+  function poseNpcClutch(r: Remote) {
+    // 雙手抱頭（對齊工寮 clutch：頭略低、臂上舉）
+    r.rig.handL.visible = r.rig.handR.visible = false;
+    r.rig.shoulderL.rotation.set(-2.35, 0.15, 0.35);
+    r.rig.shoulderR.rotation.set(-2.35, -0.15, -0.35);
+    r.rig.head.rotation.x = -0.08;
+    r.rig.head.rotation.y *= 0.3;
+  }
+
   const remoteExhales: { fx: CharcoalFireFx; age: number; life: number; yaw: number }[] = [];
   const REMOTE_PUFF_UP = 0.7;
   const REMOTE_PUFF_DOWN = 0.5;
@@ -1936,6 +2024,13 @@ function hashPid(pid: string) {
 
   function applyActionPose(r: Remote) {
     try {
+    if ((r.clutchT ?? 0) > 0 && r.isNpc) {
+      if (r.seated) poseSit(r); else poseStand(r);
+      poseNpcClutch(r);
+      hideHold(r);
+      r.headWorkX = -0.08;
+      return;
+    }
     if (r.throwT > 0) { poseThrow(r); applyHeadLook(r); return; }
     if (r.umb) { poseUmb(r); applyHeadLook(r); return; }
     const ph = (r.phase || '').toLowerCase();
@@ -2161,6 +2256,7 @@ function hashPid(pid: string) {
         isNpc,
         carriedBy: p.carriedBy || '',
         cosmetics: p.cosmetics || '',
+        grudge: isNpc ? (p.grudge ?? 0) : 0,
       };
       remotes.set(pid, r);
       r.props.visible = r.seated && !isLeisurePile(r.pileId);
@@ -2218,6 +2314,16 @@ function hashPid(pid: string) {
     if (wasSeated && !r.seated) { (r as any)._stoodUp = true; clearRemotePuff(r); }
     if (wasCarried && !r.carriedBy) (r as any)._stoodUp = true;
     r.umb = !!p.umb;
+    if (r.isNpc && p.grudge != null) r.grudge = p.grudge;
+    // 伺服器 phase=clutch：對齊工寮抱頭（可偷）；本機 playNpcHurt 已設則保留較長倒數
+    if (r.isNpc) {
+      if ((r.phase || '').toLowerCase() === 'clutch') {
+        if ((r.clutchT ?? 0) < 0.4) r.clutchT = Math.max(r.clutchT ?? 0, 3.2);
+      } else if ((r.clutchT ?? 0) > 0 && (r.phase || '').toLowerCase() !== 'clutch') {
+        // 伺服器已結束抱頭：縮短剩餘，下一幀可恢復剝蚵姿
+        r.clutchT = Math.min(r.clutchT ?? 0, 0.15);
+      }
+    }
     r.tLookYaw = Number.isFinite(p.lookYaw) ? Math.max(-1.6, Math.min(1.6, p.lookYaw!)) : 0;
     r.tPitch = Number.isFinite(p.pitch) ? Math.max(-1.4, Math.min(0.85, p.pitch!)) : 0;
     // 走動時身體已朝 yaw；頭左右相對量通常為 0（由傳送端決定是否鎖 pitch）
@@ -2306,6 +2412,13 @@ function hashPid(pid: string) {
     r.umb = m.umb;
     r.tLookYaw = Number.isFinite(m.lookYaw) ? Math.max(-1.6, Math.min(1.6, m.lookYaw)) : 0;
     r.tPitch = Number.isFinite(m.pitch) ? Math.max(-1.4, Math.min(0.85, m.pitch)) : 0;
+    if (r.isNpc) {
+      if ((r.phase || '').toLowerCase() === 'clutch') {
+        if ((r.clutchT ?? 0) < 0.4) r.clutchT = Math.max(r.clutchT ?? 0, 3.2);
+      } else if ((r.clutchT ?? 0) > 0 && prevPhase === 'clutch' && (r.phase || '').toLowerCase() !== 'clutch') {
+        r.clutchT = Math.min(r.clutchT ?? 0, 0.15);
+      }
+    }
     if (r.umb !== prevUmb) {
       r.umbMesh.visible = r.umb;
       if (r.umb) layoutRemoteUmb(r.umbMesh, r.seated);
@@ -2838,6 +2951,18 @@ function hashPid(pid: string) {
           jumpElapsed = -1;
         }
       }
+      // 被殼砸中：抱頭倒數／貼布消退
+      if ((r.clutchT ?? 0) > 0) {
+        r.clutchT = Math.max(0, (r.clutchT ?? 0) - dt);
+        if ((r.clutchT ?? 0) <= 0) applyActionPose(r);
+      }
+      if ((r.hurtBumpT ?? 0) > 0) {
+        r.hurtBumpT = Math.max(0, (r.hurtBumpT ?? 0) - dt);
+        if ((r.hurtBumpT ?? 0) <= 0 && r.hurtBump) {
+          try { r.rig.head.remove(r.hurtBump); } catch { /* */ }
+          r.hurtBump = undefined;
+        }
+      }
       // 腳步：不論距離（遠距滑行無跨步＝違體驗）；在船上／水裡改由 poseRider
       if (!mount) {
         // 平滑速度：用 ~200ms 視窗位移（單幀 lerp 殘差常→0，會誤判成沒在走）
@@ -2898,14 +3023,18 @@ function hashPid(pid: string) {
         if (r.throwT > 0) r.throwT = Math.max(0, r.throwT - dt);
         if (r.puff) tickRemotePuff(r, dt); else (r as any)._boatSmoke = undefined;
       } else if (!far) {
-        if (r.throwT > 0) {
+        if ((r.clutchT ?? 0) > 0 && r.isNpc) {
+          if (r.seated) poseSit(r); else poseStand(r);
+          poseNpcClutch(r);
+          hideHold(r);
+        } else if (r.throwT > 0) {
           r.throwT -= dt;
           poseThrow(r);
           if (r.throwT <= 0) { r.throwT = 0; applyActionPose(r); }
         } else if (r.puff && (r.seated || isAberRemote(r))) {
           tickRemotePuff(r, dt);
         }
-        applyHeadLook(r);
+        if ((r.clutchT ?? 0) <= 0) applyHeadLook(r);
         if (!r.seated && anyoneCarriedBy(r.connId)) posePlazaCarryHold(r.rig);
       } else if (r.throwT > 0) {
         r.throwT = Math.max(0, r.throwT - dt);
@@ -3184,7 +3313,7 @@ function hashPid(pid: string) {
         if (runFx) selfCig.tick(tSec, fdt);
       }
     }
-    if (!leisureHideNpc) for (const k of stallKeepers) {
+    if (!hidePlazaDecor) for (const k of stallKeepers) {
       const dx = k.rig.outer.position.x - cx, dz = k.rig.outer.position.z - cz;
       const kd2 = dx * dx + dz * dz;
       const kd = Math.sqrt(kd2);
@@ -3207,7 +3336,7 @@ function hashPid(pid: string) {
     for (const r of remotes.values()) {
       if (isAberRemote(r)) { serverAber = true; break; }
     }
-    if (leisureHideNpc || serverAber) {
+    if (hidePlazaDecor || serverAber) {
       smokeNpc.rig.outer.visible = false;
       smokeNpc.tag.sprite.visible = false;
     } else {
@@ -3333,7 +3462,7 @@ function hashPid(pid: string) {
   }
   return {
     root, pileGroups, syncRoster, upsert, remove, pruneSelf, applyPose, applyMove, setPhase, highlight, highlightNear, hitPile, grill,
-    syncFlags: flags.sync, aimTargets, remoteHead, remoteIsNpc, walkBodies, moonLaunch, showChat, showPetChat, playPetPunch, setSelfPose, setSelfBody, setSelfCushion,
+    syncFlags: flags.sync, aimTargets, hitNpcTag, remoteHead, remoteIsNpc, walkBodies, moonLaunch, showChat, showPetChat, playPetPunch, setSelfPose, setSelfBody, setSelfCushion, playNpcHurt,
     playThrowFx, applyRemotePuff, setSeatWishes, setShedDoorState: (loc, st) => {
       shedDoorState.set(loc, st);
       shedRow?.setDoorState(loc, st);

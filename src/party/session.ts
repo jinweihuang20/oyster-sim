@@ -3,7 +3,7 @@ import {
   partyAcceptInvite, partyDeclineInvite, partyInviteFriend, partyListInvites,
 } from './hubClient';
 import {
-  PARTY_CAPACITY, partyInviteUrl, partyZhErr, normPartySnap,
+  PARTY_CAPACITY, PARTY_MAX_NPCS, partyInviteUrl, partyZhErr, normPartySnap,
   type PartyInvite, type PartySnap,
 } from './types';
 
@@ -17,6 +17,8 @@ export type PartyHooks = {
   busyToast?: () => void;
   enterParty: (opts: { code?: string; create?: boolean }) => void;
   leaveParty: () => void;
+  /** 房主增刪阿婆 0–4 */
+  setNpcCount?: (n: number) => Promise<{ ok: boolean; err?: string }>;
 };
 
 let hooks: PartyHooks | null = null;
@@ -25,6 +27,12 @@ let hud: HTMLElement | null = null;
 let partySnap: PartySnap | null = null;
 let invitePollTimer = 0;
 let seenInviteIds = new Set<string>();
+let hudPlaceObs: ResizeObserver | null = null;
+let hudPlaceKey = '';
+let hudPlaceWinBound = false;
+let hudRenderKey = '';
+
+function onPartyHudWin() { placePartyHud(); }
 
 export function bindParty(h: PartyHooks) { hooks = h; }
 export function currentPartySnap() { return partySnap; }
@@ -82,7 +90,62 @@ function ensureHud() {
 }
 
 function clearPartyHud() {
+  stopPartyHudPlace();
+  hudRenderKey = '';
   if (hud) { hud.classList.remove('on'); hud.innerHTML = ''; }
+  try {
+    document.documentElement.style.removeProperty('--party-hud-top');
+    document.documentElement.style.removeProperty('--plaza-toast-top');
+  } catch { /* */ }
+}
+
+/** 休閒房列緊貼狀態選單列（#top）底緣，不再為已隱藏的 #stats 留空 */
+function placePartyHud() {
+  if (!hud?.classList.contains('on')) return;
+  const top = document.getElementById('top');
+  const gap = 8;
+  let y = Math.round((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sa-top')) || 0) + 52);
+  if (top) {
+    const r = top.getBoundingClientRect();
+    if (r.height >= 1) y = Math.round(r.bottom + gap);
+  }
+  const hudH = hud.getBoundingClientRect().height || 36;
+  const toastY = Math.round(y + hudH + gap);
+  const key = `${y}|${toastY}`;
+  if (key === hudPlaceKey) return;
+  hudPlaceKey = key;
+  const st = document.documentElement.style;
+  st.setProperty('--party-hud-top', `${y}px`);
+  st.setProperty('--plaza-toast-top', `${toastY}px`);
+}
+
+function ensurePartyHudPlace() {
+  const top = document.getElementById('top');
+  if (!hudPlaceObs) {
+    hudPlaceObs = new ResizeObserver(() => placePartyHud());
+  }
+  if (top) hudPlaceObs.observe(top);
+  if (hud) hudPlaceObs.observe(hud);
+  if (!hudPlaceWinBound) {
+    hudPlaceWinBound = true;
+    window.addEventListener('resize', onPartyHudWin);
+    window.addEventListener('orientationchange', onPartyHudWin);
+    try { window.visualViewport?.addEventListener('resize', onPartyHudWin); } catch { /* */ }
+  }
+  placePartyHud();
+  requestAnimationFrame(() => placePartyHud());
+}
+
+function stopPartyHudPlace() {
+  hudPlaceObs?.disconnect();
+  hudPlaceObs = null;
+  hudPlaceKey = '';
+  if (hudPlaceWinBound) {
+    hudPlaceWinBound = false;
+    window.removeEventListener('resize', onPartyHudWin);
+    window.removeEventListener('orientationchange', onPartyHudWin);
+    try { window.visualViewport?.removeEventListener('resize', onPartyHudWin); } catch { /* */ }
+  }
 }
 
 function showMenu() {
@@ -124,13 +187,28 @@ function showMenu() {
 
 function renderPartyHud(s: PartySnap) {
   const el = ensureHud();
-  const n = s.occupied || s.players.length;
+  const humans = s.players.filter((p) => !p.isNpc);
+  const n = typeof s.occupied === 'number' ? s.occupied : humans.length;
   const cap = s.capacity || PARTY_CAPACITY;
+  const npcN = s.npcCount ?? s.players.filter((p) => p.isNpc).length;
+  const host = !!hooks?.id && s.hostPid === hooks.id;
+  const rk = `${s.code}|${n}|${cap}|${npcN}|${host ? 1 : 0}|${s.hostPid}`;
+  if (rk === hudRenderKey && el.classList.contains('on')) return;
+  hudRenderKey = rk;
+  const npcCtrl = host
+    ? `<div class="ptNpc" title="阿婆（比照工寮：剝蚵／可偷／會丟殼）">
+        <span class="ptNpcLab">阿婆</span>
+        <button type="button" id="ptNpcDec" ${npcN <= 0 ? 'disabled' : ''} aria-label="減少阿婆">−</button>
+        <span class="ptNpcN">${npcN}</span>
+        <button type="button" id="ptNpcInc" ${npcN >= PARTY_MAX_NPCS ? 'disabled' : ''} aria-label="增加阿婆">+</button>
+      </div>`
+    : (npcN > 0 ? `<span class="ptNpcReadonly">阿婆 ${npcN}</span>` : '');
   el.innerHTML = `<div class="ptHudIn">
     <div class="ptMeta">
       <span class="ptBadge">休閒房</span>
       <span class="ptCode">${esc(s.code)}</span>
       <span class="ptCount">${n}/${cap}</span>
+      ${npcCtrl}
     </div>
     <div class="ptActsHud">
       <button type="button" id="ptCopy" title="複製邀請網址">網址</button>
@@ -139,12 +217,24 @@ function renderPartyHud(s: PartySnap) {
     </div>
   </div>`;
   el.classList.add('on');
+  ensurePartyHudPlace();
   el.querySelector('#ptCopy')?.addEventListener('click', () => { void copyInvite(s.code); });
   el.querySelector('#ptInvite')?.addEventListener('click', () => { void showInviteFriends(s.code); });
   el.querySelector('#ptLeave')?.addEventListener('click', () => {
     hooks?.audio();
     hooks?.leaveParty();
   });
+  const bump = (delta: number) => {
+    const next = Math.max(0, Math.min(PARTY_MAX_NPCS, npcN + delta));
+    if (next === npcN) return;
+    hooks?.audio();
+    void (async () => {
+      const r = await hooks?.setNpcCount?.(next);
+      if (!r?.ok) hooks?.toast(partyZhErr(r?.err), '#ff8a7a', 2, 'top');
+    })();
+  };
+  el.querySelector('#ptNpcDec')?.addEventListener('click', () => bump(-1));
+  el.querySelector('#ptNpcInc')?.addEventListener('click', () => bump(1));
 }
 
 async function copyInvite(code: string) {

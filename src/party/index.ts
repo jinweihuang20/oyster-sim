@@ -5,6 +5,6 @@ export {
 } from './session';
 export { partyHubUrl, partyInviteFriend, partyListInvites, partyAcceptInvite, partyDeclineInvite } from './hubClient';
 export {
-  partyZhErr, partyInviteUrl, normPartySnap, PARTY_CAPACITY, PARTY_PILE_ID,
+  partyZhErr, partyInviteUrl, normPartySnap, PARTY_CAPACITY, PARTY_PILE_ID, PARTY_MAX_NPCS,
   type PartySnap, type PartyPlayer, type PartyInvite,
 } from './types';

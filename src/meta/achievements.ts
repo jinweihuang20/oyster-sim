@@ -154,7 +154,11 @@ export function achCheck(retro = false) {
   if (gotN) { H.persist(); if (retro) achBanner(`<i class="ic ic-trophy"></i><span><small>依照過去的紀錄補發</small><b>${gotN} 個成就</b><em>+$${cash}</em></span>`); }
   achDot(); if (H.$('ach').classList.contains('show')) achRender();
 }
-export function achDot() { const b = document.getElementById('oAch'); if (b) b.classList.toggle('achNew', achS().fresh.length > 0); }
+export function achDot() {
+  const b = document.getElementById('oAch');
+  if (b) b.classList.toggle('achNew', achS().fresh.length > 0);
+  void import('./friends').then(m => m.syncFriendDots()).catch(() => { /* */ });
+}
 let achTab = 'shuck';
 export function achRender() {
   const A = achS(), cur = achTitle(), next = ACH_TITLES.slice(0, 5).find(t => !t.ok());

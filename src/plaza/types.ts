@@ -32,6 +32,8 @@ export type PlazaPlayer = {
   isNpc?: boolean;
   /** 抱起這位阿婆的玩家 connId；空＝沒被抱 */
   carriedBy?: string;
+  /** 阿婆怒氣 0–100（工寮式；休閒房／廣場同步） */
+  grudge?: number;
 };
 
 export type PlazaSnapshot = {
@@ -127,6 +129,8 @@ export type PlazaAimTarget = {
   umb: boolean;
   isNpc?: boolean;
   carriedBy?: string;
+  /** 阿婆怒氣（點名牌提示用） */
+  grudge?: number;
   head: { x: number; y: number; z: number };
   bowl: { x: number; y: number; z: number };
 };

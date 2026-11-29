@@ -106,7 +106,11 @@ export function applyGift(g: Social.Gift) {
   D.persist(); D.renderDex();
 }
 
-export function giftBadge() { const ob = document.getElementById('oGift'); if (ob) ob.style.display = giftList.length ? '' : 'none'; }
+export function giftBadge() {
+  const ob = document.getElementById('oGift');
+  if (ob) ob.style.display = giftList.length ? '' : 'none';
+  void import('./friends').then(m => m.syncFriendDots()).catch(() => { /* */ });
+}
 
 export function giftMsg(ok: boolean, title: string, lines: string[]) {
   document.getElementById('giftMsg')?.remove();

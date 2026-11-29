@@ -4,7 +4,7 @@ export { initNotices, refreshNotices, openNotices, noticeDot, hasUnreadNotices }
 export { initAdminTools, syncAdminBtn, openAdminTools, isAdminPlayer, ADMIN_PLAYER_TAG } from './adminTools';
 export {
   initFriends, openFriends, closeFriends, requestFriend, refreshFriendIds, loadFriends,
-  friendMark, friendActionBtn, bindFriendActions, FRIENDS_DM_ENABLED,
+  friendMark, friendActionBtn, bindFriendActions, friendHasAlert, syncFriendDots, FRIENDS_DM_ENABLED,
 } from './friends';
 export { initFeedback, openFb, fbShow } from './feedback';
 export {

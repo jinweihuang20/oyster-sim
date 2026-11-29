@@ -708,6 +708,15 @@ export class PlazaClient {
     } catch (e: any) { return { ok: false as const, err: e?.message || 'steal_fail', steal: undefined }; }
   }
 
+  /** 休閒房：房主增刪阿婆 0–4 */
+  async setNpcCount(count: number) {
+    if (!this.conn) return { ok: false as const, err: 'no_conn', snap: undefined as any };
+    try {
+      const r: any = await this.conn.invoke('SetNpcCount', count | 0);
+      return { ok: !!r?.ok, err: r?.err as string | undefined, snap: r?.snap };
+    } catch (e: any) { return { ok: false as const, err: e?.message || 'fail', snap: undefined as any }; }
+  }
+
   async chat(text: string, pileOnly = false) {
     if (!this.conn) return { ok: false as const, err: 'no_conn' };
     try {

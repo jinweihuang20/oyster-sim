@@ -123,14 +123,47 @@ export async function loadFriends(force = false) {
 }
 
 export function incomingCount() { return cache?.incoming.length ?? 0; }
+/** 有待接受邀請，或剛被對方接受（還沒打開好友面板看過） */
+export function friendHasAlert() { return incomingCount() > 0 || acceptedPing; }
+
+function menuBtnPing() {
+  // 右上選單 ICON：好友／公告／簽到／成就／禮物 任一有事就亮（雜貨「新」另用 newDot）
+  if (friendHasAlert()) return true;
+  if (document.getElementById('oNotice')?.classList.contains('unread')) return true;
+  if (document.getElementById('calBtn')?.classList.contains('due')) return true;
+  if (document.getElementById('oAch')?.classList.contains('achNew')) return true;
+  const gift = document.getElementById('oGift') as HTMLElement | null;
+  if (gift && !gift.hidden && gift.style.display !== 'none') return true;
+  return false;
+}
+
+/** 好友／右上選單紅點（公告、簽到、成就、禮物變動時也可呼叫） */
+export function syncFriendDots() {
+  syncDot();
+}
 
 function syncDot() {
-  const btn = document.getElementById('oFriends');
-  if (!btn) return;
-  const show = incomingCount() > 0 || acceptedPing;
-  btn.classList.toggle('hasReq', show);
-  const dot = btn.querySelector('.frDot') as HTMLElement | null;
-  if (dot) dot.removeAttribute('style');
+  const fr = friendHasAlert();
+  const menuPing = menuBtnPing();
+  const frBtn = document.getElementById('oFriends');
+  if (frBtn) {
+    frBtn.classList.toggle('hasReq', fr);
+    if (!frBtn.querySelector('.frDot')) frBtn.insertAdjacentHTML('beforeend', '<span class="frDot" aria-hidden="true"></span>');
+    else (frBtn.querySelector('.frDot') as HTMLElement).removeAttribute('style');
+  }
+  const menuBtn = document.getElementById('hudMenuBtn');
+  if (menuBtn) {
+    menuBtn.classList.toggle('hasReq', menuPing);
+    if (!menuBtn.querySelector('.frDot')) menuBtn.insertAdjacentHTML('beforeend', '<span class="frDot" aria-hidden="true"></span>');
+    else (menuBtn.querySelector('.frDot') as HTMLElement).removeAttribute('style');
+  }
+  // 選單開著時，好友那格也同步
+  const tile = document.querySelector('#hudMenu .hmTile[data-k="friends"]');
+  if (tile) {
+    const d = tile.querySelector('.hmDot');
+    if (fr && !d) tile.insertAdjacentHTML('beforeend', '<i class="hmDot hmFr" aria-hidden="true"></i>');
+    else if (!fr && d) d.remove();
+  }
 }
 
 function clearFriendDot() {
@@ -252,18 +285,24 @@ function paintPanel() {
         <div class="frWho"><b>${esc(r.nick)}</b><small>#${esc(r.tag)}</small></div>
         <div class="frActs"><button type="button" data-fr-decline="${esc(r.k)}">取消</button></div>
       </div>`).join('')}` : ''}
-    <div class="frSec">好友（${friends.length}）</div>
-    ${friends.length ? friends.map(f => `<div class="frCard">
-      <div class="frWho">
-        <span class="frDotLive${f.online ? ' on' : ''}"></span>
-        <b>${esc(f.nick)}</b><small>#${esc(f.tag)}</small>
-        <span class="frLoc">${f.online ? esc(f.whereZh || '線上') : '離線'}</span>
-      </div>
-      <div class="frActs">
-        <button type="button" class="frDm${dmHidden}" data-fr-dm="${esc(f.k)}" data-fr-name="${esc(f.nick)}#${esc(f.tag)}" ${FRIENDS_DM_ENABLED ? '' : 'tabindex="-1" aria-hidden="true"'}>私訊</button>
-        <button type="button" data-fr-remove="${esc(f.k)}" data-fr-label="${esc(f.nick)}#${esc(f.tag)}">解除</button>
-      </div>
-    </div>`).join('') : '<p class="frEmpty">還沒有好友。到排行榜或廣場找人加吧。</p>'}
+    ${(() => {
+      const card = (f: FriendRow, dim = false) => `<div class="frCard${dim ? ' dim' : ''}">
+        <div class="frWho">
+          <span class="frDotLive${f.online ? ' on' : ''}"></span>
+          <b>${esc(f.nick)}</b><small>#${esc(f.tag)}</small>
+          <span class="frLoc">${f.online ? esc(f.whereZh || '線上') : '離線'}</span>
+        </div>
+        <div class="frActs">
+          <button type="button" class="frDm${dmHidden}" data-fr-dm="${esc(f.k)}" data-fr-name="${esc(f.nick)}#${esc(f.tag)}" ${FRIENDS_DM_ENABLED ? '' : 'tabindex="-1" aria-hidden="true"'}>私訊</button>
+          <button type="button" data-fr-remove="${esc(f.k)}" data-fr-label="${esc(f.nick)}#${esc(f.tag)}">解除</button>
+        </div>
+      </div>`;
+      if (!friends.length) return `<div class="frSec">好友</div><p class="frEmpty">還沒有好友。到排行榜或廣場找人加吧。</p>`;
+      const on = friends.filter(f => f.online);
+      const off = friends.filter(f => !f.online);
+      return `${on.length ? `<div class="frSec">上線中（${on.length}）</div>${on.map(f => card(f)).join('')}` : ''}
+      ${off.length ? `<div class="frSec">離線（${off.length}）</div>${off.map(f => card(f, true)).join('')}` : ''}`;
+    })()}
     <div id="frDmBox" class="frDmBox${dmHidden}" hidden>
       <div class="frDmHead"><button type="button" id="frDmBack">←</button><b id="frDmTitle">私訊</b></div>
       <div id="frDmList" class="frDmList"></div>
