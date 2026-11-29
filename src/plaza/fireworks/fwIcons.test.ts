@@ -19,9 +19,10 @@ describe('煙火圖示', () => {
     }
   });
 
-  it('五種煙火、隨機、關閉、按鈕都有圖示', () => {
+  it('每種煙火、隨機、關閉、按鈕、大秀／編排／停止都有圖示', () => {
     for (const t of FW_TYPES) expect(FW_ICON_IDS[t]).toBeTruthy();
-    for (const k of ['btn', 'random', 'close'] as const) expect(FW_ICON_IDS[k]).toBeTruthy();
+    for (const k of ['btn', 'random', 'close', 'show', 'choreo', 'stop'] as const) expect(FW_ICON_IDS[k]).toBeTruthy();
+    expect(new Set(Object.values(FW_ICON_IDS)).size).toBe(Object.values(FW_ICON_IDS).length);
     expect(fwIcon('heart')).toBe('<i class="ic ic-fwHeart" aria-hidden="true"></i>');
   });
 

@@ -18,7 +18,7 @@ function wire(type: string, color: string, bursts: number, n: number, kind = 0, 
 
 describe('外海煙火：廣播內容', () => {
   it('種類／顏色白名單跟伺服器同一組', () => {
-    expect([...FW_TYPES]).toEqual(['peony', 'willow', 'ring', 'heart', 'salvo']);
+    expect([...FW_TYPES]).toEqual(['peony', 'willow', 'ring', 'heart', 'salvo', 'chrysanthemum', 'palm', 'crossette', 'kamuro', 'strobe', 'pistil', 'saturn', 'smiley']);
     expect([...FW_COLORS]).toEqual(['random', 'red', 'gold', 'green', 'blue', 'purple', 'pink']);
     expect(isFwType('heart')).toBe(true);
     expect(isFwType('nuke')).toBe(false);
@@ -37,24 +37,27 @@ describe('外海煙火：廣播內容', () => {
   it('壞資料：不認得的種類／顏色退回預設，數量夾在上限，沒有發就回 null', () => {
     expect(normFwShow(null)).toBeNull();
     expect(normFwShow({ bursts: [] })).toBeNull();
-    const s = normFwShow(wire('<x>', 'rainbow', 40, 5000, 9))!;
+    const s = normFwShow(wire('<x>', 'rainbow', 40, 5000, 99))!;
     expect(s.type).toBe('peony');
     expect(s.color).toBe('random');
-    expect(s.bursts.length).toBe(FW.maxBursts);
-    for (const b of s.bursts) { expect(b.n).toBe(FW.maxSparks); expect(b.kind).toBe(4); }
+    expect(s.mode).toBe('single');
+    expect(s.bursts.length).toBe(40);
+    for (const b of s.bursts) { expect(b.n).toBe(FW.maxSparks); expect(b.kind).toBe(12); }
+    expect(normFwShow(wire('peony', 'red', FW.maxBursts + 50, 10))!.bursts.length).toBe(FW.maxBursts);
   });
 
   it('每一種（含連發、灌爆的資料）粒子數都塞得進池子', () => {
-    for (const t of FW_TYPES) {
-      for (const kind of [0, 1, 2, 3, 4]) {
-        const s = normFwShow(wire(t, 'random', 99, 999, kind))!;
-        for (const low of [false, true]) {
-          const buf = newFwBuffers();
-          const used = fillFwBuffers(s, buf, low);
-          expect(used).toBeLessThanOrEqual(FW.pool);
-          expect(used).toBe(fwParticleCount(s, low));
-        }
+    for (let kind = 0; kind < 13; kind++) {
+      const s = normFwShow(wire('peony', 'random', 99, 999, kind))!;
+      for (const low of [false, true]) {
+        const buf = newFwBuffers();
+        const used = fillFwBuffers(s, buf, low);
+        expect(used).toBeLessThanOrEqual(FW.pool);
+        expect(used).toBeLessThanOrEqual(fwParticleCount(s, low));
       }
+      // 少量時整場都攤得下
+      const small = normFwShow(wire('peony', 'random', 2, 999, kind))!;
+      expect(fillFwBuffers(small, newFwBuffers(), false)).toBe(fwParticleCount(small, false));
     }
     // 正常連發（伺服器：最多 14 發 × 56 顆）
     const salvo = normFwShow(wire('salvo', 'random', 14, 56))!;
