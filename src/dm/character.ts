@@ -166,8 +166,7 @@ export function makePlayerAvatar(
   const lowerR = mkSeg(0.24, sleeveML, 0.09);
   const upperL = mkSeg(0.26, sleeveMU, 0.1);
   const lowerL = mkSeg(0.24, sleeveML, 0.09);
-  // 手臂永不參與 merge：袖套貼圖／小臂細節一藏進 mergeSource 就容易整段消失
-  for (const g of [upperL, lowerL, upperR, lowerR]) g.userData[NO_MERGE] = 1;
+  // 手臂也進蒙皮：臂段 group 就是骨頭（袖套細節掛在上面一起烘）
 
   const makeLeg = (side: number) => {
     const thigh = new THREE.Group(); thigh.position.set(side * 0.11, 0.72, 0); root.add(thigh);

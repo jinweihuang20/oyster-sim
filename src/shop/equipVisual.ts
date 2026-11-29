@@ -717,8 +717,7 @@ function ensureDet(parent: THREE.Object3D, key: string): THREE.Group {
     parent.add(g);
     parent.userData[key] = g;
   }
-  // 袖套／上臂細節不參與肢體 merge：合併失敗時來源會被藏住，第三人稱袖套會整段消失
-  if (key === DET.sleeve || key === DET.upper) g.userData[NO_MERGE] = 1;
+  // 袖套／上臂細節跟著臂段骨頭一起蒙皮合併（合併失敗會整個人退回原始 mesh）
   clearGroup(g);
   return g;
 }
