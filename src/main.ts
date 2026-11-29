@@ -1,4 +1,5 @@
 import './core/quietClassList';
+import { bindTap } from './ui/tapBtn';
 import { AdaptiveDpr } from './world/adaptiveDpr';
 import { HQ_SEAT_SLOT, isPlazaAber } from './plaza/layout';
 import { qtyHtml, bindQty, getQty, resetQty } from './shop/qty';
@@ -4302,19 +4303,8 @@ window.addEventListener('keyup', e => {
 let guardUntil = 0;
 function inputGuard() { guardUntil = performance.now() + 350; }
 for (const ev of ['click', 'pointerup']) document.addEventListener(ev, e => { if (performance.now() < guardUntil && (e.target as HTMLElement)?.closest?.('button,a,.panel')) { e.stopPropagation(); e.preventDefault(); } }, true);
-// 手機：一般按鈕放開才觸發，移動超過 12px 視為滑動不算按；按住型（雨傘、方向）維持按下即觸發
-const btn = (id: string, f: () => void, upF?: () => void) => {
-  const el = $(id);
-  if (upF || !COARSE) { el.addEventListener('pointerdown', e => { e.stopPropagation(); audio().resume(); f(); }); if (upF) { el.addEventListener('pointerup', upF); el.addEventListener('pointerleave', upF); } return; }
-  let sx = 0, sy = 0, st = 0, ok = false;
-  el.addEventListener('pointerdown', e => { e.stopPropagation(); audio().resume(); sx = e.clientX; sy = e.clientY; st = performance.now(); ok = true; });
-  el.addEventListener('pointermove', e => { if (ok && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) ok = false; });
-  el.addEventListener('pointercancel', () => ok = false);
-  let fired = 0;
-  el.addEventListener('pointerup', e => { e.stopPropagation(); if (ok && performance.now() - st < 800) { fired = performance.now(); f(); } ok = false; });
-  // iOS 偶爾吃掉 pointerup（或被別的觸控搶走）：補一個 click 備援，700ms 內已觸發過就不重複
-  el.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - fired > 700) { fired = performance.now(); f(); } });
-};
+// 電腦按下就觸發（程式 .click()／鍵盤也會觸發，不重複）；手機放開才觸發；按住型（雨傘、方向）按下即觸發。見 ui/tapBtn.ts
+const btn = (id: string, f: () => void, upF?: () => void) => bindTap($(id), f, { coarse: COARSE, up: upF, resume: () => audio().resume() });
 btn('giveUp', giveUp); btn('radioBtn', toggleRadio); btn('quitBtn', () => {
   if (state !== 'play' || tut) return; if (document.pointerLockElement) document.exitPointerLock();
   const toPlaza = !!shedTrip && !plazaMode && !isRoomActive();
