@@ -247,6 +247,17 @@ let sittingBusy = false;
 let mgFromMeat = false;
 /** 斷線後手動重連 timer */
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+/** 手機切到背景再回來：背景超過這麼久就先確認連線（socket 常常看起來連著、其實已經死了） */
+const RESUME_PROBE_MS = 15_000;
+let hiddenAt = 0;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = performance.now(); return; }
+    const away = hiddenAt ? performance.now() - hiddenAt : 0;
+    hiddenAt = 0;
+    if (active && client && away >= RESUME_PROBE_MS) void client.probe();
+  });
+}
 let netDown = false;
 /** 聊天縮小時未讀數；打開後清零 */
 let chatUnread = 0;

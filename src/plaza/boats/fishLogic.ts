@@ -109,6 +109,15 @@ export { castFlyPoint, castFlyDur } from './castArc';
 export const castPoint = (x: number, z: number, h: number, power: number, item?: ItemKey) => { const d = castDist(power, item); return { x: x - Math.sin(h) * d, z: z - Math.cos(h) * d }; };
 /** 鏡頭朝向（世界方向向量）→ h */
 export const yawOf = (dx: number, dz: number) => Math.atan2(-dx, -dz);
+/**
+ * 拋竿方向（h）：岸上＝人物面向（不跟鏡頭：環視最多偏 150°、轉身後鏡頭平滑會慢半拍）；
+ * 船上／沒有人物面向＝鏡頭方向；都沒有＝fallback（上一竿的方向）。
+ */
+export function castAimYaw(mode: string, walkYaw: number | null | undefined, camYaw: number | null | undefined, fallback = 0): number {
+  if (mode === 'walk' && walkYaw != null && Number.isFinite(walkYaw)) return walkYaw;
+  if (camYaw != null && Number.isFinite(camYaw)) return camYaw;
+  return Number.isFinite(fallback) ? fallback : 0;
+}
 /** 拖釣：乘客、米諾／鐵板、船速在範圍內 */
 export const trollOk = (seat: number, item: string, v: number) => seat > 0 && (TROLL_LURES as readonly string[]).includes(item) && Math.abs(v) >= FISH.trollMinV && Math.abs(v) <= FISH.trollMaxV;
 
@@ -414,11 +423,11 @@ export const FISH_ERR: Record<string, string> = {
   not_at_water: '站到碼頭或岸邊才能釣', moving: '船在開：先停船才能拋竿', swimming: '游泳時不能釣魚', land: '那邊是岸上，轉向海面再拋',
   hold_full: '魚獲滿了，先回碼頭賣魚', bad_gear: '這個餌配不上這支竿', slow: '', far_dock: '靠近碼頭或沙洲賣魚攤再賣', empty: '還沒有魚可以賣',
   daily_cap: '伺服器還沒更新：今天賣魚到舊的上限了', old_server: '伺服器還沒更新，暫時不能釣魚', offline: '還沒連上線', no_cast: '', too_fast: '魚跑掉了',
-  fighting: '上一竿還沒收好，再拋一次', not_joined: '重新連線中，等一下再拋', fail: '連線不穩，再拋一次',
+  fighting: '上一竿還沒收好，再拋一次', not_joined: '重新連線中，等一下再拋', fail: '連線不穩，再拋一次', timeout: '連線卡住了，正在重新連線，等一下再試',
 };
 export const fishErr = (e?: string, d = '做不到') => (e != null && Object.prototype.hasOwnProperty.call(FISH_ERR, e) ? FISH_ERR[e] || d : d);
 /** 連線問題（呼叫可能沒送到、或伺服器做了但回應沒收到）：伺服器那邊的一竿可能還掛著 */
-export const fishNetErr = (e?: string) => e === 'offline' || e === 'fail' || e === 'not_joined';
+export const fishNetErr = (e?: string) => e === 'offline' || e === 'fail' || e === 'not_joined' || e === 'timeout';
 
 // ---------------- 船上站著走（釣魚時） ----------------
 /**

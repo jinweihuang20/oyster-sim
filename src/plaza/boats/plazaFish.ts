@@ -12,7 +12,7 @@ import type { PlayerRig } from '../../dm/character';
 import { PB, pierNearest } from './boatLogic';
 import { isletSellNear } from '../islet';
 import type { BoatNet } from './boatNet';
-import { FISH, FishSM, ITEM_NAME, LURE_TIP, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
+import { FISH, FishSM, ITEM_NAME, LURE_TIP, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
 import { makeFishMesh, FISH_TIER } from './fishModel';
@@ -37,6 +37,8 @@ export type FishCtx = {
   myBoat: () => FishBoat | null;
   mySeat: () => number;
   walkPos: () => { x: number; z: number };
+  /** 岸上人物面向（h，前進＝(-sin h, -cos h)）：岸上拋竿照這個方向，不跟鏡頭 */
+  walkYaw?: () => number | null | undefined;
   canAct: () => boolean;
   me: () => PlayerRig | null;
   localOnly: () => boolean;
@@ -377,10 +379,17 @@ function pressCast() {
     sm.startCharge();
   }
 }
-function releaseCast() {
+/** 鏡頭水平方向（h）；還沒有鏡頭＝null */
+function camYawNow(): number | null {
+  if (!camRef) return null;
+  camRef.getWorldDirection(_dir); return yawOf(_dir.x, _dir.z);
+}
+/** 這一竿要拋的方向：岸上＝人物面向、船上＝鏡頭（見 castAimYaw） */
+function aimYawNow() { return castAimYaw(C?.mode() ?? 'walk', C?.walkYaw?.(), camYawNow(), castH); }
+function releaseCast(hOverride?: number) {
   const p = sm.release(); if (p == null || !C) return;
   const n = C.net();
-  const cam = camRef; if (cam) { cam.getWorldDirection(_dir); castH = yawOf(_dir.x, _dir.z); }
+  castH = hOverride != null && Number.isFinite(hOverride) ? hOverride : aimYawNow();
   const o = origin(); ox = o.x; oz = o.z;
   const cp = castPoint(ox, oz, castH, p, sm.item); castX = cp.x; castZ = cp.z; castDst = castDist(p, sm.item);
   if (!n || C.localOnly()) { sm.castFail(); toast(ERR.offline, '#ffb08a'); return; }
@@ -1286,7 +1295,7 @@ export function fishFaceYaw(): number | null {
   if (ph === 'off') return null;
   if (faceTest != null) return faceTest;
   if (sm.lineOut || ph === 'fight' || ph === 'land' || ph === 'cast' || ph === 'fly') return aimH();
-  if (ph === 'charge' && camRef) { camRef.getWorldDirection(_dir); return yawOf(_dir.x, _dir.z); }
+  if (ph === 'charge') return aimYawNow();
   return null;
 }
 /** 能不能在船上走動：拿著竿等魚的時候可以；蓄力、甩竿、拉魚時站定 */
@@ -1450,8 +1459,7 @@ export const fishDbg = {
     if (sm.phase === 'off') enterFish();
     if (!sm.startCharge()) return 'not idle: ' + sm.phase;
     sm.power = power;
-    const cam = camRef; if (h != null) { camRef = null; castH = h; }
-    releaseCast(); camRef = cam;
+    releaseCast(h);
     return sm.phase;
   },
   reel() { pressReel(); return sm.phase; },
@@ -1465,7 +1473,7 @@ export const fishDbg = {
   /** 測試：按住拋竿蓄力到 power（不放開） */
   charge(power = 0.7) { if (sm.phase === 'off') enterFish(); if (sm.phase === 'idle') pressCast(); sm.power = power; return sm.phase; },
   /** 測試：放開拋竿（h＝方向；不給就用鏡頭方向） */
-  release(h?: number) { const cam = camRef; if (h != null) { camRef = null; castH = h; } releaseCast(); camRef = cam; return sm.phase; },
+  release(h?: number) { releaseCast(h); return sm.phase; },
   /** 測試：假裝釣上一條魚（只看掛在竿上的樣子） */
   fakeCatch(sp = 'kurodai', kg = 1.2) { showCatch({ sp, name: sp, tier: 0, kg, val: 0 }); return catchT; },
   /** 測試：魚模型現在在哪（拉扯水裡／吊起／掛著） */

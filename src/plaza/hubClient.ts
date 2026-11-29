@@ -217,6 +217,11 @@ export class PlazaClient {
   private handlers: PlazaHubHandlers = {};
   private intentionalStop = false;
   private reconnectAttempt = 0;
+  /**
+   * 這條連線已經 Join 進廣場（不只是 socket 連上）。socket 自動重連後到重新 Join 之間是 false：
+   * 這段時間伺服器還沒有這個新 connId 的玩家，上船／賣魚／拋竿送過去只會回 not_joined。
+   */
+  joined = false;
   private rejoining = false;
 
   setHandlers(h: PlazaHubHandlers) { this.handlers = h; }
@@ -243,6 +248,7 @@ export class PlazaClient {
     if (!opts?.keepAttempt) this.reconnectAttempt = 0;
     // 進場／重連清線：不要 Depart（舊服無此方法；且 await 失敗會卡住「正在入場」）
     await this.disconnect({ depart: false });
+    this.joined = false;
     this.intentionalStop = false;
     const url = this.raceCode ? raceHubUrl() : (this.isParty ? partyHubUrl() : plazaHubUrl());
     const conn = new signalR.HubConnectionBuilder()
@@ -254,6 +260,7 @@ export class PlazaClient {
     this.conn = conn;
     this.bindHubEvents(conn);
     conn.onreconnecting(() => {
+      if (this.conn === conn) this.joined = false;
       if (this.intentionalStop) return;
       this.reconnectAttempt += 1;
       this.handlers.onReconnecting?.(this.reconnectAttempt);
@@ -264,6 +271,7 @@ export class PlazaClient {
       void this.rejoinAfterReconnect();
     });
     conn.onclose((e) => {
+      if (this.conn === conn) this.joined = false;
       if (this.intentionalStop) return;
       this.handlers.onClose?.(e?.message);
     });
@@ -434,6 +442,7 @@ export class PlazaClient {
         r = await this.conn.invoke('Join', this.pid, this.nick);
       }
       if (!r?.ok) return { ok: false, err: r?.err || 'join_fail' };
+      this.joined = true;
       this.token = r.token || '';
       this.reconnectAttempt = 0;
       if (this.raceCode || this.partyCode) {
@@ -820,6 +829,7 @@ export class PlazaClient {
    */
   async disconnect(opts?: { depart?: boolean }) {
     this.intentionalStop = true;
+    this.joined = false;
     const c = this.conn; this.conn = null; this.token = '';
     if (!c) return;
     if (opts?.depart && c.state === signalR.HubConnectionState.Connected) {
@@ -832,6 +842,35 @@ export class PlazaClient {
       } catch { /* 舊服／逾時略過 */ }
     }
     try { await c.stop(); } catch { /* ignore */ }
+  }
+
+  /**
+   * 呼叫逾時（手機切回前景常見：socket 看起來還連著、其實已經斷了，呼叫永遠等不到回應）：
+   * 關掉這條連線，走 onclose → 手動重連，不要等 90 秒伺服器逾時。
+   */
+  dropStale() {
+    const c = this.conn;
+    if (!c || this.intentionalStop || c.state !== signalR.HubConnectionState.Connected) return false;
+    this.joined = false;
+    void c.stop().catch(() => { /* ignore */ });
+    return true;
+  }
+
+  /**
+   * 切回前景時確認連線還活著：送一個無副作用的呼叫（EnablePoseBatch，舊伺服器會馬上回「沒有這個方法」也算活著），
+   * ms 內沒回應＝半開的死連線 → dropStale 重連。回傳 true＝活著。
+   */
+  async probe(ms = 5000): Promise<boolean> {
+    const c = this.conn;
+    if (!c || !this.joined || c.state !== signalR.HubConnectionState.Connected) return false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const ok = await Promise.race([
+      c.invoke('EnablePoseBatch').then((r: any) => { if (this.conn === c) this.poseBatch = !!r?.ok; return true; }, () => true),
+      new Promise<boolean>(res => { timer = setTimeout(() => res(false), ms); }),
+    ]);
+    if (timer) clearTimeout(timer);
+    if (!ok && this.conn === c) this.dropStale();
+    return ok;
   }
 
   get connected() { return !!this.conn && this.conn.state === signalR.HubConnectionState.Connected; }

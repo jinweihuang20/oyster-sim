@@ -95,13 +95,32 @@ export type RackUpRes = { ok: boolean; err?: string; rack?: RackDto | null; line
 
 export type BoatRes = { ok: boolean; err?: string; boat?: BoatDto | null; seat?: number; swim?: SwimDto | null; cargo?: number; lost?: number };
 
+/** 海面／釣魚呼叫最多等幾毫秒：超過就當連線卡死（半開的 socket），斷線重連 */
+export const BOAT_CALL_TIMEOUT_MS = 10_000;
+
 export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
   let supported: boolean | null = null;
   let closed = false;
-  const live = () => !closed && !!client.conn && client.conn.state === HubConnectionState.Connected;
+  // socket 連著還不夠：重連後要等重新 Join 完（joined）才送，不然伺服器還不認得這個新 connId
+  const live = () => !closed && !!client.conn && client.conn.state === HubConnectionState.Connected && (client as { joined?: boolean }).joined !== false;
   const call = async (m: string, ...a: unknown[]): Promise<any> => {
     if (!live() || supported === false) return { ok: false, err: supported === false ? 'old_server' : 'offline' };
-    try { return await client.conn!.invoke(m, ...a); } catch (e: any) { return { ok: false, err: String(e?.message ?? 'fail').includes('does not exist') ? 'old_server' : 'fail' }; }
+    const conn = client.conn!;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const TIMEOUT = Symbol('timeout');
+    try {
+      const r = await Promise.race([
+        conn.invoke(m, ...a),
+        new Promise<typeof TIMEOUT>(res => { timer = setTimeout(() => res(TIMEOUT), BOAT_CALL_TIMEOUT_MS); }),
+      ]);
+      if (r === TIMEOUT) {
+        // 等不到回應＝連線其實斷了（手機切回前景常見）：主動斷掉重連，不要讓上船／賣魚／拋竿一直卡住
+        if (client.conn === conn) (client as { dropStale?: () => boolean }).dropStale?.();
+        return { ok: false, err: 'timeout' };
+      }
+      return r;
+    } catch (e: any) { return { ok: false, err: String(e?.message ?? 'fail').includes('does not exist') ? 'old_server' : 'fail' }; }
+    finally { if (timer) clearTimeout(timer); }
   };
   const res = (r: any): BoatRes => ({ ok: !!r?.ok, err: r?.err, boat: normBoat(r?.boat), seat: r?.seat != null ? num(r.seat, -1) : undefined, swim: normSwim(r?.swim), cargo: r?.cargo != null ? num(r.cargo) : undefined, lost: r?.lost != null ? num(r.lost) : undefined });
 

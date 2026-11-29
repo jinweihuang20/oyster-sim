@@ -204,7 +204,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
   openFish({
     net: () => net, scene: deps.scene, mode: () => mode,
     myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), mySeat: () => (mode === 'boat' ? mySeat : -1),
-    walkPos: () => D?.walkPos ?? { x: 0, z: 0 }, canAct: () => !!D?.canAct(), me: () => D?.me() ?? null, localOnly: () => localOnly || !net,
+    walkPos: () => D?.walkPos ?? { x: 0, z: 0 }, walkYaw: () => D?.getYaw?.(), canAct: () => !!D?.canAct(), me: () => D?.me() ?? null, localOnly: () => localOnly || !net,
     splash: (x, z, k) => splash(x, z, k), sfx: k => D?.sfx(k), sfxBus: () => D?.sfxBus?.() ?? null, grantMoney: (n, via) => D?.grantMoney?.(n, via),
     gear: id => D?.fishGear?.(id) ?? 0, addGear: (id, d) => D?.addFishGear?.(id, d), oyster: () => D?.fishOyster?.() ?? 0, useOyster: () => D?.useFishOyster?.(),
     replayStage: setReplayStage, replayBoat,
@@ -545,6 +545,7 @@ async function board(id: number, seat: number) {
   toast(mySeat === 0 ? '上船了！W／S 油門、A／D 轉向' : '上船了！坐穩了', '#9fe0ff', 1.6);
 }
 const ERR: Record<string, string> = {
+  timeout: '連線卡住了，正在重新連線，等一下再試', not_joined: '重新連線中，等一下再試', offline: '還沒連上線，等一下再試',
   far: '離船太遠了', taken: '這艘已經有人在開了', full: '船上坐滿了', on_boat: '你已經在船上了', seated: '先站起來再上船', carrying: '抱著人不能上船',
   fast: '船開太快，等它慢下來', far_shore: '離岸太遠，靠近碼頭、岸邊或沙洲再下船', not_near_land: '離岸太遠，靠近碼頭、岸邊或沙洲再下船', bad_spot: '這裡站不住，換個位置下船', slow: '慢一點', no_seat: '船上沒有空位了',
 };
