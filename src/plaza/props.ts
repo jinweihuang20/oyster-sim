@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rboxEnv, rcyl } from '../core/geo';
 import type { MatFn } from '../dm/weapons';
 import { makeCharcoalFire, type CharcoalFireFx } from './fireFx';
+import { foldMergeStatic } from './mergeStatic';
 import {
   PILE_SPACING, PLAZA_LAMP_XZ, WALK_BOUND, pileCenter, seatPose, CAFE_OPENING, CAFE_SOUTH_WALL_END,
   PILE_COUNT, SLOTS_PER_PILE, NPC_SLOTS_PER_PILE, playerSlotsOf, pileHasNpc, pileIsRemoved, REMOVED_PILE_IDS,
@@ -220,7 +221,7 @@ export function makePlazaGrill(
     const hIM = new THREE.InstancedMesh(hGeo, grate, 9);
     const vIM = new THREE.InstancedMesh(vGeo, grate, 9);
     for (const m of [hIM, vIM]) {
-      m.frustumCulled = false;
+      // 鐵條位置固定：保留視錐裁剪（外接球第一次裁剪時依 instance 自動算）
       m.castShadow = false;
       m.receiveShadow = true;
       m.userData.pileId = pileId;
@@ -421,6 +422,10 @@ function makePlazaCeilingFan(
     blade.rotation.x = 0.12;
   }
 
+  // 扇葉跟著 rotor 轉、吊桿不動：各自併成一兩個 mesh（顏色寫進頂點色）
+  foldMergeStatic(rotor, { name: 'fanRotorFold' });
+  const inRotor = (m: THREE.Object3D) => { for (let p: THREE.Object3D | null = m; p; p = p.parent) if (p === rotor) return true; return false; };
+  foldMergeStatic(root, { skip: inRotor, name: 'fanBodyFold' });
   const speed = 2.1 * spinSign; // ~20 RPM（現速三倍）
   return {
     root,

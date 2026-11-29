@@ -30,10 +30,10 @@ import {
 import { makeYardLikePile, makePlazaGrill, makePlazaFloorMaps, makePlazaBigShed, CHAIR_SEAT_Y, PLAZA_ROOF_Y } from './props';
 import { makeInstancedPlazaChairs, makeInstancedPads, type ChairPose } from './instancedProps';
 import { bakeStaticLighting } from './bakeLighting';
-import { mergeStaticMeshes, countMeshes } from './mergeStatic';
+import { mergeStaticMeshes, foldMergeStatic, buildFarSilhouette, countMeshes } from './mergeStatic';
 import { makePlazaAmbiance, PLAZA_STALL_SITES } from './ambiance';
 import { FarProxyPool, farLodStep, farProxyKind, farProxyHeight, type FarProxyKind } from './farProxy';
-import { fogCullHidden, distToPlazaFogFocus } from './fogCull';
+import { fogCullHidden, rangeHidden, distToRectXZ, PLAZA_DETAIL_HIDE, PLAZA_DETAIL_SHOW, PLAZA_FARLOD_AT, PLAZA_FARLOD_SHOW, type RectXZ } from './fogCull';
 import { makePlazaSmokeArea } from './smokeArea';
 import { makePlazaTidalFlat } from './tidalFlat';
 import { buildMgMounts, aimMgMount, MgFxSystem, type MgHitTarget } from './mgGun';
@@ -296,25 +296,102 @@ export function createPlazaWorldView(
   let seaView = false;
   /** 精彩回放中：其他玩家先不畫（阿婆照常） */
   let replayHide = false;
-  /** 整座廣場地景被霧蓋住時藏靜態物（外海遠看）；遠端角色／小人另用距離霧裁，不整棵 root 關掉 */
-  let plazaFogHid = false;
-  let plazaFogHidApplied = false;
-  function applyPlazaFogHide(hid: boolean) {
-    if (hid === plazaFogHidApplied) return;
-    plazaFogHidApplied = hid;
+  /**
+   * 廣場距離裁剪（量鏡頭到廣場最近邊緣的水平距離，霧本身不動）：
+   * A ≥ 50 m（< 45 m 恢復）藏小東西：椅子、坐墊、蚵山、煎台、機槍台、名牌類小精靈；
+   * B ≥ 90 m（< 85 m 恢復）建築也換成一個合併的遠景剪影（1 個 draw call）；
+   * C ≥ fog.far（< fog.far − 4 恢復）整座不畫（保險，正常走不到）。
+   * 遠端角色／小人池／燈不在這裡關（燈開關會讓著色器重編）。
+   */
+  const plazaEdge: RectXZ = { minX: -1, maxX: 1, minZ: -1, maxZ: 1 };
+  let plazaEdgeN = -1, plazaEdgeT = 0;
+  let distStageA = false, distStageB = false, distStageC = false;
+  let plazaFarLod: THREE.Group | null = null;
+  const DETAIL_NAMES = new Set(['plazaChairs', 'seatPadsIM', 'seatCushion', 'mgPlatform', 'mgMount', 'mgFx', 'plazaGrillOysters', 'plazaFlags', 'seatWishMarks']);
+  const BUILDING_NAMES = new Set(['plazaBigShed', 'plazaAmbiance', 'plazaSmokeArea', 'plazaTidalFlat', 'plazaCafe', 'plazaSeafood', 'plazaHq', 'plazaShedRow']);
+  function distExempt(ch: THREE.Object3D) {
+    if (ch.userData?.keepInFog || ch === plazaFarLod) return true;
+    if ((ch as THREE.Light).isLight) return true;
+    const n = ch.name || '';
+    return n === 'plazaFarImpostors' || n === 'plazaFarAmaProxies';
+  }
+  function isPlazaDetail(ch: THREE.Object3D) {
+    const n = ch.name || '';
+    if (DETAIL_NAMES.has(n) || n.startsWith('grill-') || n.startsWith('pileDiff:')) return true;
+    if ((ch as THREE.Sprite).isSprite) return true;
+    return pileGroups.includes(ch as THREE.Group);
+  }
+  /** 廣場最近邊緣：建築／地面的外框（進場建齊後算一次，子物件數變了再算） */
+  function refreshPlazaEdge() {
+    if (plazaEdgeN === root.children.length) return;
+    // 菸、特效常常進出 root：最多每 2 秒重算一次
+    const tNow = performance.now();
+    if (plazaEdgeN >= 0 && tNow - plazaEdgeT < 2000) return;
+    plazaEdgeT = tNow;
+    plazaEdgeN = root.children.length;
+    const wasNested = nestedHid;
+    setNestedHid(false);
+    nestedDetail = collectNestedDetail();
+    setNestedHid(wasNested);
+    const b = new THREE.Box3(), cb = new THREE.Box3();
     for (const ch of root.children) {
-      // 遠端角色、遠處小人、名牌／泡泡：外海近處的船友還要看得到
-      if (ch.userData?.keepInFog) continue;
-      const n = ch.name || '';
-      if (n === 'plazaFarImpostors' || n === 'plazaFarAmaProxies') continue;
-      if (hid) {
-        if (ch.userData._fogWas === undefined) ch.userData._fogWas = ch.visible;
-        ch.visible = false;
-      } else if (ch.userData._fogWas !== undefined) {
-        ch.visible = !!ch.userData._fogWas;
-        delete ch.userData._fogWas;
-      }
+      if (distExempt(ch) || (!BUILDING_NAMES.has(ch.name || '') && ch.name !== 'plazaFloor')) continue;
+      cb.setFromObject(ch);
+      if (!cb.isEmpty()) b.union(cb);
     }
+    if (b.isEmpty()) return;
+    plazaEdge.minX = b.min.x; plazaEdge.maxX = b.max.x; plazaEdge.minZ = b.min.z; plazaEdge.maxZ = b.max.z;
+  }
+  /** 建築群裡面的小東西（炭火、門口圓圈、菸、攤位 InstancedMesh）：別處會改它們的 visible，所以用 layers 關 */
+  const NESTED_DETAIL = new Set(['charcoalFire', 'shedRing', 'cigSmoke', 'shedLock']);
+  let nestedDetail: THREE.Object3D[] = [];
+  let nestedHid = false;
+  function collectNestedDetail() {
+    const out: THREE.Object3D[] = [];
+    for (const ch of root.children) {
+      if (!BUILDING_NAMES.has(ch.name || '')) continue;
+      ch.traverse(o => {
+        if (!(o as THREE.Mesh).isMesh) return;
+        let hit = (o as THREE.InstancedMesh).isInstancedMesh && ch.name === 'plazaAmbiance';
+        for (let p: THREE.Object3D | null = o; !hit && p && p !== ch; p = p.parent) if (NESTED_DETAIL.has(p.name || '')) hit = true;
+        if (hit) out.push(o);
+      });
+    }
+    return out;
+  }
+  function setNestedHid(hid: boolean) {
+    if (hid === nestedHid) return;
+    nestedHid = hid;
+    for (const o of nestedDetail) {
+      if (hid) { o.userData._lm = o.layers.mask; o.layers.disableAll(); }
+      else if (o.userData._lm !== undefined) { o.layers.mask = o.userData._lm; delete o.userData._lm; }
+    }
+  }
+  function setDistHid(ch: THREE.Object3D, hid: boolean) {
+    const u = ch.userData;
+    if (hid) {
+      if (u._distHid) return;
+      u._distHid = true; u._fogWas = ch.visible; ch.visible = false;
+    } else if (u._distHid) {
+      ch.visible = !!u._fogWas;
+      delete u._distHid; delete u._fogWas;
+    }
+  }
+  function tickPlazaDistCull(cx: number, cz: number, fogFar: number) {
+    refreshPlazaEdge();
+    const d = distToRectXZ(cx, cz, plazaEdge);
+    distStageA = rangeHidden(d, PLAZA_DETAIL_HIDE, PLAZA_DETAIL_SHOW, distStageA);
+    distStageB = !!plazaFarLod && rangeHidden(d, PLAZA_FARLOD_AT, PLAZA_FARLOD_SHOW, distStageB);
+    distStageC = fogCullHidden(d, fogFar, distStageC);
+    for (const ch of root.children) {
+      if (distExempt(ch)) continue;
+      const hid = distStageC
+        || ((distStageA || distStageB) && isPlazaDetail(ch))
+        || (distStageB && BUILDING_NAMES.has(ch.name || ''));
+      setDistHid(ch, hid);
+    }
+    setNestedHid(distStageA || distStageB || distStageC);
+    if (plazaFarLod) plazaFarLod.visible = distStageB && !distStageC;
   }
   // 小人池：一般玩家／阿伯一池、阿婆一池，各 1 個 draw call（沒人在遠處就不畫）
   const impPlayer = new FarProxyPool('player', root), impAma = new FarProxyPool('ama', root);
@@ -591,6 +668,7 @@ export function createPlazaWorldView(
     if (fx) fireFx.push(fx);
     mergeStaticMeshes(pile, { skip: skipMerge, name: `pileMerged_${i}` });
     bakeZone(pile);
+    foldMergeStatic(pile, { skip: skipMerge, name: `pileFold_${i}` });
   }
 
   /**
@@ -763,6 +841,8 @@ export function createPlazaWorldView(
       mergeStaticMeshes(tidalFlat.group, { skip: skipMerge, name: 'tidalMerged' });
       bakeZone(smokeArea.group);
       bakeZone(tidalFlat.group);
+      foldMergeStatic(smokeArea.group, { skip: skipMerge, name: 'smokeFold' });
+      foldMergeStatic(tidalFlat.group, { skip: skipMerge, name: 'tidalFold' });
       flushPadsToInstances();
       trackZone(id, [smokeArea.group, tidalFlat.group]);
       return true;
@@ -778,10 +858,13 @@ export function createPlazaWorldView(
         // 槍管會轉：標 noMerge；底座／彈藥箱等靜態再合併
         const barrel = mgMounts[i].getObjectByName('mgBarrel');
         if (barrel) barrel.userData.noMerge = true;
+        // 底座／立柱／槍架／彈藥箱不會動：解除整組 noMerge（槍管組自己仍標 noMerge）
+        mgMounts[i].userData.noMerge = false;
         mergeStaticMeshes(mgMounts[i], { skip: skipMerge, name: `mgMountMerged_${i}` });
+        foldMergeStatic(mgMounts[i], { skip: skipMerge, name: `mgMountFold_${i}` });
       }
       const platform = root.getObjectByName('mgPlatform');
-      if (platform) mergeStaticMeshes(platform, { skip: skipMerge, name: 'mgPlatformMerged' });
+      if (platform) { platform.userData.noMerge = false; mergeStaticMeshes(platform, { skip: skipMerge, name: 'mgPlatformMerged' }); foldMergeStatic(platform, { skip: skipMerge, name: 'mgPlatformFold' }); }
       flushPadsToInstances();
       const grillObjs: THREE.Object3D[] = [...mgMounts];
       if (platform) grillObjs.push(platform);
@@ -804,6 +887,9 @@ export function createPlazaWorldView(
       mergeStaticMeshes(seafood.group, { skip: skipMerge, name: 'seafoodMerged' });
       mergeStaticMeshes(hq.group, { skip: skipMerge, name: 'hqMerged' });
       bakeZone(cafe.group); bakeZone(seafood.group); bakeZone(hq.group);
+      foldMergeStatic(cafe.group, { skip: skipMerge, name: 'cafeFold' });
+      foldMergeStatic(seafood.group, { skip: skipMerge, name: 'seafoodFold' });
+      foldMergeStatic(hq.group, { skip: skipMerge, name: 'hqFold' });
       flushPadsToInstances();
       registerDetailLod(cafe.group, cafe.seatPads.values());
       registerDetailLod(seafood.group, seafood.seatPads.values());
@@ -817,6 +903,7 @@ export function createPlazaWorldView(
       for (const [loc, st] of shedDoorState) shedRow.setDoorState(loc, st);
       mergeStaticMeshes(shedRow.group, { skip: skipMerge, name: 'shedRowMerged' });
       bakeZone(shedRow.group);
+      foldMergeStatic(shedRow.group, { skip: skipMerge, name: 'shedRowFold' });
       trackZone(id, [shedRow.group]);
       return true;
     }
@@ -825,6 +912,7 @@ export function createPlazaWorldView(
       root.add(ambiance.group);
       mergeStaticMeshes(ambiance.group, { skip: skipMerge, name: 'ambianceMerged' });
       bakeZone(ambiance.group);
+      foldMergeStatic(ambiance.group, { skip: skipMerge, name: 'ambianceFold' });
       spawnStallKeepers();
       trackZone(id, [ambiance.group]);
       return true;
@@ -884,6 +972,7 @@ export function createPlazaWorldView(
   mergeStaticMeshes(bigShed.tpOcclude, { name: 'shedRoofMerged' });
   bakeZone(bigShed.group);
   bakeZone(chairsRoot);
+  foldMergeStatic(bigShed.group, { skip: skipMerge, name: 'shedFold' });
 
   const allPads: ReturnType<typeof makeInstancedPads>[] = [plazaChairs.pads];
   const paintInstancedPads = (taken: Set<string> | null) => {
@@ -909,6 +998,12 @@ export function createPlazaWorldView(
     }
     pendingQuadrants.length = 0;
     pendingZones.length = 0;
+    if (!raceArena && !partyArena) {
+      try {
+        plazaFarLod = buildFarSilhouette(root.children.filter(c => BUILDING_NAMES.has(c.name || '')), root);
+        if (plazaFarLod) { plazaFarLod.name = 'plazaFarLod'; plazaFarLod.visible = false; root.add(plazaFarLod); }
+      } catch (e) { console.error('plazaFarLod', e); plazaFarLod = null; }
+    }
   }
 
   function enqueueWanted(x: number, z: number) {
@@ -926,7 +1021,7 @@ export function createPlazaWorldView(
   function applyZoneCheapDraw(objs: THREE.Object3D[], cheap: boolean) {
     for (const g of objs) {
       if (!g) continue;
-      g.visible = true;
+      if (!g.userData._distHid) g.visible = true;
       if (!!g.userData.zoneCheap === cheap) continue;
       g.userData.zoneCheap = cheap;
       g.traverse(o => {
@@ -2876,12 +2971,8 @@ function hashPid(pid: string) {
     // 分區串流依腳下 walkPos（非鏡頭），避免轉頭觸發狂建
     tickZoneStreamer(dt, walkX, walkZ, selfSeated);
     const cx = camera.position.x, cz = camera.position.z;
-    // 外海：整座廣場地景被霧完全蓋住就不畫；靠回來再亮（遲滯防抖）
-    {
-      const fogFar = (scene.fog as THREE.Fog | null)?.far ?? 0;
-      plazaFogHid = fogCullHidden(distToPlazaFogFocus(cx, cz), fogFar, plazaFogHid);
-      applyPlazaFogHide(plazaFogHid);
-    }
+    // 遠看廣場：依到最近邊緣的距離分三段藏小東西／換遠景剪影／整座不畫（遲滯防抖）
+    if (!raceArena && !partyArena) tickPlazaDistCull(cx, cz, (scene.fog as THREE.Fog | null)?.far ?? 0);
     // 木牆淡化改由 tickTpOcclude 在 camTick 之後呼叫（否則 focus／鏡頭是上一幀）
     shedRow?.tick(dt, eco);
     tickPileDiffSigns(cx, cz);
@@ -3377,6 +3468,11 @@ function hashPid(pid: string) {
   }
 
   function dispose() {
+    if (plazaFarLod) {
+      plazaFarLod.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+      plazaFarLod.removeFromParent();
+      plazaFarLod = null;
+    }
     shedRow?.dispose();
     clearStallKeepers();
     clearWishMarks();

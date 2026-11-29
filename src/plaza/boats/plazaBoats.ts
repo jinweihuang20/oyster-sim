@@ -16,7 +16,7 @@ import {
   PB, SEATS, dockSlot, stepPlazaBoat, pushStatic, pushFromBoat, isHardRam, stepSwim, freePassengerSeat, boatEmpty,
   distToLand, landSpot, hullPts, knockSpot, boatBob, pierNearest, dockEdge, avoidBoxes, nearestDrift, type ScreenBox, DRIFT, type Hull,
 } from './boatLogic';
-import { onIsletWalk, isletDiveSpot, ISLET } from '../islet';
+import { onIsletWalk, isletDiveSpot, isletFogDist } from '../islet';
 import { fogCullHidden, beyondFogFar, fogDrawRange } from '../fogCull';
 import { plazaSfxAudible } from '../sfxHear';
 import { poseRider, swimPetSpot } from './boatPose';
@@ -837,7 +837,7 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
   const fogFar = D.fog()?.far ?? 0;
   const cx = cam.position.x, cz = cam.position.z;
   sea.setPerf({ eco: !!D.coarse, x: cx, z: cz, fogFar });
-  isletFogHid = fogCullHidden(Math.hypot(ISLET.cx - cx, ISLET.cz - cz), fogFar, isletFogHid);
+  isletFogHid = fogCullHidden(isletFogDist(cx, cz), fogFar, isletFogHid);
   if (sea.islet.visible === isletFogHid) sea.islet.visible = !isletFogHid;
   sea.begin();
   for (const b of boats) {

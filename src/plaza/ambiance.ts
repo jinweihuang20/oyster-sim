@@ -196,7 +196,6 @@ function buildBbqStand(
   {
     const bar = rboxEnv(1.1, 0.015, 0.02);
     const im = new THREE.InstancedMesh(bar, grate, 6);
-    im.frustumCulled = false;
     const d = new THREE.Object3D();
     for (let i = 0; i < 6; i++) {
       d.position.set(0, 0.86, -0.12 + i * 0.06);
@@ -211,7 +210,6 @@ function buildBbqStand(
     const n = lowDetail ? 3 : 5;
     const slab = rboxEnv(0.16, 0.03, 0.07);
     const im = new THREE.InstancedMesh(slab, meat, n);
-    im.frustumCulled = false;
     const d = new THREE.Object3D();
     for (let i = 0; i < n; i++) {
       d.position.set(-0.35 + i * 0.18, 0.9, 0.02);

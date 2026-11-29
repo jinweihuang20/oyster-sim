@@ -41,6 +41,14 @@ const inR = (r: Rect, x: number, z: number) => x >= r.x0 && x <= r.x1 && z >= r.
 
 export const isletDx = (x: number, z: number) => Math.hypot(x - ISLET.cx, z - ISLET.cz);
 
+/** 霧裁用：到沙洲（坡腳圓＋東側棧橋）最近邊緣的水平距離 */
+export function isletFogDist(x: number, z: number): number {
+  const dCirc = Math.max(0, isletDx(x, z) - ISLET.r);
+  const dx = x < ISLET.jetX0 ? ISLET.jetX0 - x : x > ISLET.jetX1 ? x - ISLET.jetX1 : 0;
+  const dz = z < ISLET.jetZ0 ? ISLET.jetZ0 - z : z > ISLET.jetZ1 ? z - ISLET.jetZ1 : 0;
+  return Math.min(dCirc, Math.hypot(dx, dz));
+}
+
 /** 這一點在沙洲或棧橋的實體上（含坡腳；船／拋竿打到岸上） */
 export function onIsletLand(x: number, z: number): boolean {
   if (isletDx(x, z) <= ISLET.r + 0.05) return true;

@@ -397,6 +397,14 @@ export function makeCharcoalFire(opts: CharcoalFireOpts = {}): CharcoalFireFx {
     if (light) { light.dispose(); light = null; }
   }
 
+  // 火、煙每幀改 instance 位置：不重算邊界，直接給一顆包住火堆＋往上飄的煙的固定外接球，
+  // 就能打開視錐裁剪（煎台／烤肉攤在鏡頭後面時不畫）
+  const fireSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), Math.max(w, d) * 0.5 + 2.2);
+  for (const im of [coldIM, hotIM, glowIM, flameIM, flameTipIM, emberIM, smokeIM]) {
+    if (!im) continue;
+    im.boundingSphere = fireSphere.clone();
+    im.frustumCulled = true;
+  }
   return { group, light, tick, dispose };
 }
 

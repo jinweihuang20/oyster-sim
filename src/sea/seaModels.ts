@@ -105,6 +105,38 @@ void main(){
   }
   gl_FragColor = vec4(mix(col, uFogC, smoothstep(uFogN, uFogF, vDepth)), 1.0);
 }`;
+/**
+ * 遠海（外圈大平面）便宜版：手機／省電用。不算雜訊、泡沫、波浪法線與太陽反光，
+ * 只取一次高度圖分沙地／淺水／深水，加日照＋夜色＋菲涅耳天色＋霧，跟內圈平均色調一致（接縫在霧裡看不出來）。
+ */
+const WATER_FAR_VS = /* glsl */`
+varying vec3 vW; varying float vDepth;
+void main(){
+  vec4 wp = modelMatrix*vec4(position,1.0);
+  vW = wp.xyz;
+  vec4 mv = viewMatrix*wp; vDepth = -mv.z;
+  gl_Position = projectionMatrix*mv;
+}`;
+const WATER_FAR_FS = /* glsl */`
+uniform float uHt, uFogN, uFogF, uNight; uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uSun, uFogC, uSky;
+varying vec3 vW; varying float vDepth;
+void main(){
+  // 只取一次高度圖（超出範圍＝邊緣顏色，跟原本外圈一樣分得出沙地／深水），不算雜訊、泡沫、反光
+  float above = texture2D(uMap, (vW.xz-uRect.xy)/uRect.zw).r - uHt;
+  vec3 V = normalize(cameraPosition - vW);
+  vec3 col;
+  if (above > 0.0) {
+    col = mix(vec3(0.56,0.50,0.38), vec3(0.91,0.84,0.66), smoothstep(0.0, 0.08, above)) * mix(1.0, 0.36, uNight);
+  } else {
+    float d = -above;
+    col = mix(vec3(0.45,0.82,0.78), vec3(0.20,0.58,0.70), smoothstep(0.0, 0.12, d));
+    col = mix(col, vec3(0.08,0.31,0.49), smoothstep(0.12, 0.6, d));
+    col *= 0.78 + 0.22*max(uSun.y, 0.0);
+    col = mix(col, col*vec3(0.30,0.40,0.62), uNight);
+    col = mix(col, uSky, pow(1.0 - max(V.y, 0.0), 4.0)*0.5);
+  }
+  gl_FragColor = vec4(mix(col, uFogC, smoothstep(uFogN, uFogF, vDepth)), 1.0);
+}`;
 export type WaterOpts = {
   /** 高度圖對應的世界矩形（預設＝出海採蚵的 MAP） */
   rect?: { x0: number; z0: number; w: number; h: number };
@@ -115,6 +147,8 @@ export type WaterOpts = {
   seg?: [number, number];
   /** 外圈地平線海面分段（預設 24；廣場外海可降到 6～8 省 vertex shader） */
   outerSeg?: number;
+  /** 外圈改用便宜 shader（預設＝coarse：手機／省電） */
+  cheapOuter?: boolean;
 };
 export function makeWater(scene: THREE.Scene | THREE.Object3D, map: THREE.Texture, coarse: boolean, fog: { c: THREE.Color; n: number; f: number }, o: WaterOpts = {}) {
   const R = o.rect ?? MAP, y = o.y ?? 0;
@@ -135,7 +169,12 @@ export function makeWater(scene: THREE.Scene | THREE.Object3D, map: THREE.Textur
   if (oo) {
     const os = Math.max(2, o.outerSeg ?? 24);
     const og = new THREE.PlaneGeometry(oo.size, oo.size, os, os); og.rotateX(-Math.PI / 2);
-    outer = new THREE.Mesh(og, mat); outer.position.set(oo.x, y - 0.25, oo.z); scene.add(outer);
+    // 手機／省電：外圈幾乎全螢幕，換便宜 shader（共用同一組 uniforms，夜色／霧／天色照樣同步）
+    const cheap = o.cheapOuter ?? coarse;
+    const outerMat = cheap
+      ? new THREE.ShaderMaterial({ vertexShader: WATER_FAR_VS, fragmentShader: WATER_FAR_FS, uniforms: mat.uniforms })
+      : mat;
+    outer = new THREE.Mesh(og, outerMat); outer.position.set(oo.x, y - 0.25, oo.z); scene.add(outer);
   }
   return {
     mat, inner, outer,
@@ -145,7 +184,7 @@ export function makeWater(scene: THREE.Scene | THREE.Object3D, map: THREE.Textur
     /** 風浪倍率（1＝原本；風大浪高、法線更碎） */
     setChop(k: number) { mat.uniforms.uChop.value = k; },
     setFog(c: THREE.Color, n: number, f: number) { (mat.uniforms.uFogC.value as THREE.Color).copy(c); mat.uniforms.uFogN.value = n; mat.uniforms.uFogF.value = f; },
-    dispose() { g.dispose(); outer?.geometry.dispose(); mat.dispose(); inner.removeFromParent(); outer?.removeFromParent(); },
+    dispose() { g.dispose(); outer?.geometry.dispose(); if (outer && outer.material !== mat) (outer.material as THREE.Material).dispose(); mat.dispose(); inner.removeFromParent(); outer?.removeFromParent(); },
   };
 }
 

@@ -3,6 +3,7 @@ import type { MatFn } from '../dm/weapons';
 import { rboxEnv, rcyl } from '../core/geo';
 import { LOCS } from '../world/locs';
 import { SHED_DOORS, SHED_FRONT_Z, SHED_W, SHED_D, SHED_RING_Z, SHED_RING_R } from './layout';
+import { foldMergeStatic } from './mergeStatic';
 
 type AddFn = (
   geo: THREE.BufferGeometry,
@@ -203,6 +204,8 @@ export function makePlazaShedRow(M: MatFn, add: AddFn, lowDetail = false) {
         add(new THREE.BoxGeometry(0.22, 0.2, 0.2), mat(cabin[k % 4], { roughness: 0.6 }), [Math.cos(a) * R, Math.sin(a) * R - 0.1, 0], wg, false);
       }
       add(rcyl(0.09, 0.09, 0.66, segs), leg, [0, 0, 0], wg, false).rotation.x = Math.PI / 2;
+      // 摩天輪整組一起轉：輪內零件併成一個 mesh（顏色寫進頂點色）
+      foldMergeStatic(wg, { name: 'wheelFold' });
       wheel = wg;
     } else {
       // 布袋蚵寮大廠：灰色廠房、鋸齒屋頂、捲門、煙囪

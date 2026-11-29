@@ -1,16 +1,41 @@
 import { describe, it, expect } from 'vitest';
 import {
   FOG_CULL_HYST, fogCullHidden, beyondFogFar, fogDrawRange, distToPlazaFogFocus, PLAZA_FOG_FOCUS,
+  rangeHidden, distToRectXZ, PLAZA_DETAIL_HIDE, PLAZA_DETAIL_SHOW, PLAZA_FARLOD_AT, PLAZA_FARLOD_SHOW,
 } from './fogCull';
-import { ISLET } from './islet';
+import { ISLET, isletFogDist } from './islet';
 
 describe('fogCull', () => {
-  it('超出 fog.far 才藏、帶遲滯才恢復', () => {
+  it('到 fog.far 就藏、退回 fog.far − hyst 才恢復', () => {
     const far = 64;
     expect(fogCullHidden(50, far, false)).toBe(false);
-    expect(fogCullHidden(far + FOG_CULL_HYST + 0.1, far, false)).toBe(true);
-    expect(fogCullHidden(far, far, true)).toBe(true); // 還在 hyst 內，維持隱藏
+    expect(fogCullHidden(far - 0.1, far, false)).toBe(false);
+    expect(fogCullHidden(far, far, false)).toBe(true);
+    expect(fogCullHidden(far - FOG_CULL_HYST + 0.1, far, true)).toBe(true); // 還在 hyst 內，維持隱藏
     expect(fogCullHidden(far - FOG_CULL_HYST - 0.1, far, true)).toBe(false);
+  });
+
+  it('距離遲滯：細節 50／45、遠景剪影 90／85', () => {
+    expect(rangeHidden(49.9, PLAZA_DETAIL_HIDE, PLAZA_DETAIL_SHOW, false)).toBe(false);
+    expect(rangeHidden(50, PLAZA_DETAIL_HIDE, PLAZA_DETAIL_SHOW, false)).toBe(true);
+    expect(rangeHidden(46, PLAZA_DETAIL_HIDE, PLAZA_DETAIL_SHOW, true)).toBe(true);
+    expect(rangeHidden(44.9, PLAZA_DETAIL_HIDE, PLAZA_DETAIL_SHOW, true)).toBe(false);
+    expect(rangeHidden(90, PLAZA_FARLOD_AT, PLAZA_FARLOD_SHOW, false)).toBe(true);
+    expect(rangeHidden(86, PLAZA_FARLOD_AT, PLAZA_FARLOD_SHOW, true)).toBe(true);
+    expect(rangeHidden(84, PLAZA_FARLOD_AT, PLAZA_FARLOD_SHOW, true)).toBe(false);
+  });
+
+  it('到矩形最近邊緣的距離', () => {
+    const r = { minX: -24, maxX: 24, minZ: -23, maxZ: 15 };
+    expect(distToRectXZ(0, 0, r)).toBe(0);
+    expect(distToRectXZ(-130, 0, r)).toBe(106);
+    expect(distToRectXZ(-27, 19, r)).toBe(5);
+  });
+
+  it('沙洲霧裁量到最近邊緣（含棧橋）', () => {
+    expect(isletFogDist(ISLET.cx, ISLET.cz)).toBe(0);
+    expect(isletFogDist(ISLET.jetX1 + 10, 0)).toBeCloseTo(10);
+    expect(isletFogDist(ISLET.cx - ISLET.r - 5, 0)).toBeCloseTo(5);
   });
 
   it('fogFar 無效時不藏', () => {
