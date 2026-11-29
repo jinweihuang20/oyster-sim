@@ -41,6 +41,9 @@ import { makePlazaCafe } from './cafe';
 import { makePlazaSeafood } from './seafood';
 import { makePlazaHq } from './hq';
 import { createGrillView, type PlazaGrillView } from './grillView';
+import { PileShellBatch } from './pileBatch';
+import { mergeFacades, cullFacadeParts } from './facadeAtlas';
+import { CharcoalFireBatch } from './fireBatch';
 import { makeCigSmoke, makeExhalePuff, spawnAshSpeck, type CharcoalFireFx } from './fireFx';
 import { makeWorldLabel, type WorldLabel } from '../world/worldLabel';
 import { makeFishBadge, setFishBadge } from './boats/fishBadge';
@@ -307,8 +310,8 @@ export function createPlazaWorldView(
   let plazaEdgeN = -1, plazaEdgeT = 0;
   let distStageA = false, distStageB = false, distStageC = false;
   let plazaFarLod: THREE.Group | null = null;
-  const DETAIL_NAMES = new Set(['plazaChairs', 'seatPadsIM', 'seatCushion', 'mgPlatform', 'mgMount', 'mgFx', 'plazaGrillOysters', 'plazaFlags', 'seatWishMarks']);
-  const BUILDING_NAMES = new Set(['plazaBigShed', 'plazaAmbiance', 'plazaSmokeArea', 'plazaTidalFlat', 'plazaCafe', 'plazaSeafood', 'plazaHq', 'plazaShedRow']);
+  const DETAIL_NAMES = new Set(['plazaPileShells', 'plazaGrillFire', 'plazaChairs', 'seatPadsIM', 'seatCushion', 'mgPlatform', 'mgMount', 'mgFx', 'plazaGrillOysters', 'plazaFlags', 'seatWishMarks']);
+  const BUILDING_NAMES = new Set(['plazaBigShed', 'plazaAmbiance', 'plazaSmokeArea', 'plazaTidalFlat', 'plazaCafe', 'plazaSeafood', 'plazaHq', 'plazaEastFacade', 'plazaShedRow']);
   function distExempt(ch: THREE.Object3D) {
     if (ch.userData?.keepInFog || ch === plazaFarLod) return true;
     if ((ch as THREE.Light).isLight) return true;
@@ -439,6 +442,12 @@ export function createPlazaWorldView(
   const boatRider = (r: Remote) => { const m = mounts.size ? mounts.get(r.connId) : undefined; return !!m && m.pose !== 'swim'; };
   const seatMeshes = new Map<string, THREE.Mesh>();
   const pileGroups: THREE.Group[] = [];
+  // 蚵山殼堆：全部共用一個 InstancedMesh（原本每座一個），每座仍各自做視錐判斷
+  const pileBatch = new PileShellBatch(root);
+  /** 東街三棟合批後的立面（分棟 drawRange 裁剪） */
+  let eastFacadeGroup: THREE.Group | null = null;
+  // 烤蚵台炭火：幾台的炭床／炭塊／炭光／煙各合成一包（每台仍各自燒紅程度與視錐判斷）
+  const fireBatch = new CharcoalFireBatch(root);
   const chairsRoot = new THREE.Group();
   chairsRoot.name = 'plazaChairs';
   root.add(chairsRoot);
@@ -669,6 +678,8 @@ export function createPlazaWorldView(
     mergeStaticMeshes(pile, { skip: skipMerge, name: `pileMerged_${i}` });
     bakeZone(pile);
     foldMergeStatic(pile, { skip: skipMerge, name: `pileFold_${i}` });
+    if (!pileIsGrill(i)) pileBatch.add(pile);
+    else if (fx) fireBatch.add(fx);
   }
 
   /**
@@ -742,14 +753,15 @@ export function createPlazaWorldView(
   let lodT = 0;
   const _lodP = new THREE.Vector3();
 
-  function registerDetailLod(g: THREE.Object3D, pads?: Iterable<THREE.Object3D>) {
+  function registerDetailLod(g: THREE.Object3D, pads?: Iterable<THREE.Object3D>, box?: THREE.Box3) {
     const localPads = new Set<THREE.Object3D>(pads ? [...pads] : []);
     g.updateMatrixWorld(true);
-    const d: DetailLod = { box: new THREE.Box3().setFromObject(g), small: [], signs: [], smallOn: true, signOn: true, group: g };
+    const d: DetailLod = { box: box ?? new THREE.Box3().setFromObject(g), small: [], signs: [], smallOn: true, signOn: true, group: g };
     const sph = new THREE.Sphere(), sc = new THREE.Vector3();
     const walk = (o: THREE.Object3D) => {
       if (o.userData.noLod || localPads.has(o)) return;
       const m = o as THREE.Mesh;
+      if (m.isMesh && o.visible && m.userData.detailSign) { d.signs.push(o); return; }
       if (m.isMesh && o.visible && !(m as any).isInstancedMesh) {
         const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
         const geo = m.geometry;
@@ -890,11 +902,20 @@ export function createPlazaWorldView(
       foldMergeStatic(cafe.group, { skip: skipMerge, name: 'cafeFold' });
       foldMergeStatic(seafood.group, { skip: skipMerge, name: 'seafoodFold' });
       foldMergeStatic(hq.group, { skip: skipMerge, name: 'hqFold' });
+      // 三棟的招牌／立面／玻璃拼圖集合批（細節 LOD 的範圍用合批前的外框）
+      const lodBox = [cafe.group, seafood.group, hq.group].map(g => new THREE.Box3().setFromObject(g));
+      let eastFacade: THREE.Group | null = null;
+      try {
+        const fr = mergeFacades([cafe.group, seafood.group, hq.group], root, { skip: skipMerge, ignoreShadow: true, name: 'plazaEastFacade', boxes: lodBox });
+        eastFacade = fr?.group.parent ? fr.group : null;
+        eastFacadeGroup = eastFacade;
+        if (fr) fr.group.userData.atlasStats = fr.stats;
+      } catch (e) { console.error('facadeAtlas', e); }
       flushPadsToInstances();
-      registerDetailLod(cafe.group, cafe.seatPads.values());
-      registerDetailLod(seafood.group, seafood.seatPads.values());
-      registerDetailLod(hq.group);
-      trackZone(id, [cafe.group, seafood.group, hq.group]);
+      registerDetailLod(cafe.group, cafe.seatPads.values(), lodBox[0]);
+      registerDetailLod(seafood.group, seafood.seatPads.values(), lodBox[1]);
+      registerDetailLod(hq.group, undefined, lodBox[2]);
+      trackZone(id, eastFacade ? [cafe.group, seafood.group, hq.group, eastFacade] : [cafe.group, seafood.group, hq.group]);
       return true;
     }
     if (id === 'northShed') {
@@ -934,8 +955,10 @@ export function createPlazaWorldView(
           const fx = g.userData.fireFx as CharcoalFireFx | undefined;
           if (fx) {
             const fi = fireFx.indexOf(fx);
+            fireBatch.remove(fx);
             if (fi >= 0) { fx.dispose(); fireFx.splice(fi, 1); }
           }
+          pileBatch.remove(g);
           disposeZoneSubtree(g);
           pileGroups.splice(idx, 1);
           builtPiles.delete(pid);
@@ -973,6 +996,17 @@ export function createPlazaWorldView(
   bakeZone(bigShed.group);
   bakeZone(chairsRoot);
   foldMergeStatic(bigShed.group, { skip: skipMerge, name: 'shedFold' });
+  // 厝頂／高樑／木牆（第三人稱會一起淡）：單面一個、雙面鐵皮一個，顏色進頂點色（原本 7 種材質）
+  foldMergeStatic(bigShed.tpOcclude, { name: 'shedRoofFold', ignoreShadow: true });
+  {
+    const mats = new Set<THREE.Material>();
+    bigShed.tpOcclude.traverse(o => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      for (const x of Array.isArray(m.material) ? m.material : [m.material]) if (x) mats.add(x);
+    });
+    if (mats.size) { tpOccludeMats.length = 0; tpOccludeMats.push(...mats); }
+  }
 
   const allPads: ReturnType<typeof makeInstancedPads>[] = [plazaChairs.pads];
   const paintInstancedPads = (taken: Set<string> | null) => {
@@ -1364,6 +1398,22 @@ export function createPlazaWorldView(
   }
   const _firePos = new THREE.Vector3();
   let fireThrottle = 0;
+  let fireBatchErrLogged = false;
+  const _cullFr = new THREE.Frustum();
+  const _cullPV = new THREE.Matrix4();
+  /** 合批後的分座／分台／分棟視錐判斷（蚵山殼、炭火、東街立面）；鏡頭有動就要再跑 */
+  function cullPass(camera: THREE.Camera) {
+    try {
+      camera.updateMatrixWorld();
+      _cullPV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _cullFr.setFromProjectionMatrix(_cullPV);
+      pileBatch.sync(_cullFr);
+      fireBatch.flush(_cullFr);
+      if (eastFacadeGroup?.parent) cullFacadeParts(eastFacadeGroup, _cullFr);
+    } catch (e) {
+      if (!fireBatchErrLogged) { fireBatchErrLogged = true; console.error('plaza cullPass', e); }
+    }
+  }
 
   function hitPile(raycaster: THREE.Raycaster): number | null {
     const hits = raycaster.intersectObjects(pileGroups, true);
@@ -2973,6 +3023,7 @@ function hashPid(pid: string) {
     const cx = camera.position.x, cz = camera.position.z;
     // 遠看廣場：依到最近邊緣的距離分三段藏小東西／換遠景剪影／整座不畫（遲滯防抖）
     if (!raceArena && !partyArena) tickPlazaDistCull(cx, cz, (scene.fog as THREE.Fog | null)?.far ?? 0);
+    cullPass(camera);
     // 木牆淡化改由 tickTpOcclude 在 camTick 之後呼叫（否則 focus／鏡頭是上一幀）
     shedRow?.tick(dt, eco);
     tickPileDiffSigns(cx, cz);
@@ -3508,6 +3559,8 @@ function hashPid(pid: string) {
     grill.dispose();
     for (const f of fireFx) f.dispose();
     fireFx.length = 0;
+    pileBatch.dispose();
+    fireBatch.dispose();
     try { smokeArea?.ambientSmoke.dispose(); } catch { /* */ }
     try { cafe?.dispose(); } catch { /* */ }
     try { seafood?.dispose(); } catch { /* */ }
@@ -3590,7 +3643,11 @@ function hashPid(pid: string) {
     setReplayHide: (on) => { replayHide = on; },
     seaViewStats: () => ({ on: seaView, impostors: impPlayer.n + impAma.n, fullFar: impFullFar }),
     remoteList: () => { const out: { connId: string; nick: string; isNpc: boolean; x: number; z: number }[] = []; for (const r of remotes.values()) out.push({ connId: r.connId, nick: r.nick, isNpc: !!r.isNpc, x: r.x, z: r.z }); return out; },
-    tickTpOcclude: (dt, camera, focus, snap) => applyTpOcclude(dt, camera, focus, snap),
+    tickTpOcclude: (dt, camera, focus, snap) => {
+      applyTpOcclude(dt, camera, focus, snap);
+      // 鏡頭已定位（含晃動）：合批的分座／分台／分棟視錐判斷再跑一次
+      cullPass(camera);
+    },
     dispose: disposeAll,
   };
 }

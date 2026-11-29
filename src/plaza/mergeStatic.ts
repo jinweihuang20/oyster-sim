@@ -134,7 +134,7 @@ function hasCustomShader(mat: THREE.Material) {
 }
 
 /** 合併後顏色寫進頂點色時，同一桶可以共用的 Lambert 參數（不含 color） */
-function foldKey(m: THREE.Mesh): string | null {
+function foldKey(m: THREE.Mesh, ignoreShadow = false): string | null {
   const mat = m.material as THREE.Material;
   if (!(mat instanceof THREE.MeshLambertMaterial)) return null;
   if (mat.visible === false || mat.map || mat.alphaMap || mat.emissiveMap || mat.lightMap || mat.aoMap || mat.specularMap || mat.envMap) return null;
@@ -143,7 +143,7 @@ function foldKey(m: THREE.Mesh): string | null {
     'lamF', mat.side, mat.transparent ? 1 : 0, mat.transparent ? mat.opacity : 1,
     mat.emissive.getHex(), mat.emissiveIntensity, mat.flatShading ? 1 : 0, mat.fog ? 1 : 0,
     mat.depthWrite ? 1 : 0, mat.depthTest ? 1 : 0, mat.alphaTest, mat.polygonOffset ? 1 : 0,
-    mat.wireframe ? 1 : 0, m.castShadow ? 1 : 0, m.receiveShadow ? 1 : 0, m.renderOrder,
+    mat.wireframe ? 1 : 0, ignoreShadow ? 0 : m.castShadow ? 1 : 0, ignoreShadow ? 0 : m.receiveShadow ? 1 : 0, m.renderOrder,
   ].join(':');
 }
 
@@ -177,7 +177,14 @@ function foldedGeo(m: THREE.Mesh, toRoot: THREE.Matrix4): THREE.BufferGeometry |
  */
 export function foldMergeStatic(
   root: THREE.Object3D,
-  opts?: { skip?: (mesh: THREE.Mesh) => boolean; name?: string },
+  opts?: {
+    skip?: (mesh: THREE.Mesh) => boolean;
+    name?: string;
+    /** 廣場不開陰影（bakedScene）：投影／受影旗標不同也可以併 */
+    ignoreShadow?: boolean;
+    /** 收集新建的合併 mesh */
+    out?: THREE.Mesh[];
+  },
 ): MergeStats {
   root.updateMatrixWorld(true);
   const buckets = new Map<string, THREE.Mesh[]>();
@@ -189,7 +196,7 @@ export function foldMergeStatic(
     if (m.morphTargetInfluences?.length) return;
     // 被藏起來的（例如細節 LOD 已關）不要併進常駐的 mesh
     for (let p: THREE.Object3D | null = m; p && p !== root.parent; p = p.parent) if (!p.visible) return;
-    const key = foldKey(m);
+    const key = foldKey(m, !!opts?.ignoreShadow);
     if (!key) return;
     considered++;
     let b = buckets.get(key);
@@ -214,11 +221,13 @@ export function foldMergeStatic(
     mat.color.setRGB(1, 1, 1);
     mat.vertexColors = true;
     const mesh = new THREE.Mesh(combined, mat);
-    mesh.castShadow = first.castShadow;
-    mesh.receiveShadow = first.receiveShadow;
+    mesh.castShadow = meshes.some(m => m.castShadow);
+    mesh.receiveShadow = meshes.some(m => m.receiveShadow);
     mesh.renderOrder = first.renderOrder;
     mesh.name = 'foldMerged';
     mesh.userData.lightingBaked = true;
+    if (meshes.every(m => m.userData.tpOcclude)) mesh.userData.tpOcclude = true;
+    opts?.out?.push(mesh);
     dest.add(mesh);
     created++;
     merged += meshes.length;
@@ -229,6 +238,32 @@ export function foldMergeStatic(
   }
   if (created) root.add(dest);
   return { considered, merged, created };
+}
+
+/** 非索引幾何的幾段頂點 → position／normal／color(rgb) 幾何（移到 root 座標） */
+function rangesGeo(m: THREE.Mesh, toRoot: THREE.Matrix4, ranges: [number, number][]): THREE.BufferGeometry | null {
+  const src = m.geometry;
+  if (src.index) return null;
+  const pos = src.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = src.getAttribute('normal') as THREE.BufferAttribute;
+  const col = src.getAttribute('color') as THREE.BufferAttribute;
+  if (!pos || !nrm || !col) return null;
+  const n = ranges.reduce((a, r) => a + r[1], 0);
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3);
+  let o = 0;
+  for (const [st, c] of ranges) {
+    for (let i = st; i < st + c; i++, o++) {
+      P[o * 3] = pos.getX(i); P[o * 3 + 1] = pos.getY(i); P[o * 3 + 2] = pos.getZ(i);
+      N[o * 3] = nrm.getX(i); N[o * 3 + 1] = nrm.getY(i); N[o * 3 + 2] = nrm.getZ(i);
+      C[o * 3] = col.getX(i); C[o * 3 + 1] = col.getY(i); C[o * 3 + 2] = col.getZ(i);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.applyMatrix4(toRoot.clone().multiply(m.matrixWorld));
+  return g;
 }
 
 const FAR_SKIP_NAMES = new Set(['shedRing', 'charcoalFire', 'cigSmoke', 'seatCushion', 'seatPadsIM']);
@@ -251,9 +286,18 @@ export function buildFarSilhouette(groups: THREE.Object3D[], root: THREE.Object3
         if (FAR_SKIP_NAMES.has(p.name || '')) return;
       }
       const mat = m.material as THREE.Material & { color?: THREE.Color; map?: THREE.Texture | null };
-      if (!mat || mat.visible === false || !mat.color || mat.map) return;
-      if (mat.transparent && mat.opacity < 0.5 && !m.userData.tpOcclude) return;
-      const g = foldedGeo(m, toRoot);
+      if (!mat || mat.visible === false || !mat.color) return;
+      let g: THREE.BufferGeometry | null;
+      if (m.userData.facadeAtlas) {
+        // 圖集合併的立面：只收原本會收的那幾段（沒貼圖、不是很透明；userData.silRanges）
+        const sr = m.userData.silRanges as [number, number][] | undefined;
+        if (!sr?.length) return;
+        g = rangesGeo(m, toRoot, sr);
+      } else {
+        if (mat.map) return;
+        if (mat.transparent && mat.opacity < 0.5 && !m.userData.tpOcclude) return;
+        g = foldedGeo(m, toRoot);
+      }
       if (!g) return;
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       const nrm = g.getAttribute('normal') as THREE.BufferAttribute;

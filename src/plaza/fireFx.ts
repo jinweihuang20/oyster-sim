@@ -8,6 +8,26 @@ export type CharcoalFireFx = {
   dispose: () => void;
   /** 菸頭薄煙染色（不給則恢復灰白） */
   setTint?: (hex?: number) => void;
+  /** 炭火零件（給 CharcoalFireBatch 合批用） */
+  parts?: CharcoalFireParts;
+};
+
+export type CharcoalFireParts = {
+  bed: THREE.Mesh;
+  coldIM: THREE.InstancedMesh | null;
+  hotIM: THREE.InstancedMesh | null;
+  glowIM: THREE.InstancedMesh | null;
+  flameIM: THREE.InstancedMesh | null;
+  flameTipIM: THREE.InstancedMesh | null;
+  emberIM: THREE.InstancedMesh | null;
+  smokeIM: THREE.InstancedMesh | null;
+  hotMat: THREE.MeshLambertMaterial;
+  glowMat: THREE.MeshBasicMaterial;
+  smokeMat: THREE.MeshBasicMaterial;
+  /** 火堆本地座標的固定外接球 */
+  sphere: THREE.Sphere;
+  /** 每次 tick 加一（合批時判斷要不要重寫） */
+  stamp: number;
 };
 
 export type CharcoalFireOpts = {
@@ -301,6 +321,7 @@ export function makeCharcoalFire(opts: CharcoalFireOpts = {}): CharcoalFireFx {
   }
 
   function tick(tSec: number, dt: number) {
+    parts.stamp++;
     const step = Math.min(0.05, Math.max(0, dt));
     const t = tSec * pulseSp;
     const flicker = 0.82 + 0.18 * Math.sin(t * 11.3) + 0.08 * Math.sin(t * 23.7 + 1.2);
@@ -379,6 +400,11 @@ export function makeCharcoalFire(opts: CharcoalFireOpts = {}): CharcoalFireFx {
     }
   }
 
+  const fireSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), Math.max(w, d) * 0.5 + 2.2);
+  const parts: CharcoalFireParts = {
+    bed, coldIM, hotIM, glowIM, flameIM, flameTipIM, emberIM, smokeIM,
+    hotMat, glowMat, smokeMat: smokeOwnMat, sphere: fireSphere, stamp: 0,
+  };
   for (const s of smokes) s.age = rn() * s.life;
   if (smokeIM) tick(0, 0);
 
@@ -399,13 +425,12 @@ export function makeCharcoalFire(opts: CharcoalFireOpts = {}): CharcoalFireFx {
 
   // 火、煙每幀改 instance 位置：不重算邊界，直接給一顆包住火堆＋往上飄的煙的固定外接球，
   // 就能打開視錐裁剪（煎台／烤肉攤在鏡頭後面時不畫）
-  const fireSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), Math.max(w, d) * 0.5 + 2.2);
   for (const im of [coldIM, hotIM, glowIM, flameIM, flameTipIM, emberIM, smokeIM]) {
     if (!im) continue;
     im.boundingSphere = fireSphere.clone();
     im.frustumCulled = true;
   }
-  return { group, light, tick, dispose };
+  return { group, light, tick, dispose, parts };
 }
 
 /**

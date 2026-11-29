@@ -384,13 +384,14 @@ function makePlazaCeilingFan(
   z: number,
   roofY: number,
   spinSign: number,
-): { root: THREE.Group; tick: (dt: number) => void } {
+): { root: THREE.Group; rotor: THREE.Group; speed: number } {
   const root = new THREE.Group();
-  root.name = 'plazaCeilingFan';
+  root.name = 'plazaCeilingFanUnit';
   root.position.set(x, 0, z);
   const metal = M(0x4a4a48, { metalness: 0.55, roughness: 0.45 });
   const hubMat = M(0x3a3a38, { metalness: 0.4, roughness: 0.5 });
-  const bladeMat = M(0x6e6558, { roughness: 0.82, side: THREE.DoubleSide });
+  // 扇葉是封閉的圓角方塊，單面就看不出差別；跟輪轂同一種設定才能併成一塊
+  const bladeMat = M(0x6e6558, { roughness: 0.82 });
   const segs = lowDetail ? 5 : 8;
   const hangY = roofY - 0.12;
   // 吊桿＋馬達殼
@@ -422,14 +423,87 @@ function makePlazaCeilingFan(
     blade.rotation.x = 0.12;
   }
 
-  // 扇葉跟著 rotor 轉、吊桿不動：各自併成一兩個 mesh（顏色寫進頂點色）
-  foldMergeStatic(rotor, { name: 'fanRotorFold' });
-  const inRotor = (m: THREE.Object3D) => { for (let p: THREE.Object3D | null = m; p; p = p.parent) if (p === rotor) return true; return false; };
-  foldMergeStatic(root, { skip: inRotor, name: 'fanBodyFold' });
   const speed = 2.1 * spinSign; // ~20 RPM（現速三倍）
-  return {
-    root,
-    tick: (dt: number) => { rotor.rotation.y += speed * dt; },
+  return { root, rotor, speed };
+}
+
+/**
+ * 幾把吊扇合批：吊桿／馬達殼（不動）併成一個頂點色 mesh，
+ * 轉子（輪轂＋扇葉）併成一份幾何，用 InstancedMesh 每把一個 instance 各自轉。
+ */
+function batchCeilingFans(fans: { root: THREE.Group; rotor: THREE.Group; speed: number }[], parent: THREE.Object3D) {
+  const holder = new THREE.Group();
+  holder.name = 'plazaCeilingFan';
+  parent.add(holder);
+  for (const f of fans) holder.add(f.root);
+  holder.updateMatrixWorld(true);
+  // 轉子：第一把併成一塊當共用幾何（每把轉子的零件與尺寸都一樣）
+  const out: THREE.Mesh[] = [];
+  const r0 = fans[0].rotor;
+  const savedRot = r0.rotation.y;
+  r0.rotation.y = 0;
+  r0.updateMatrixWorld(true);
+  foldMergeStatic(r0, { name: 'fanRotorFold', out });
+  r0.rotation.y = savedRot;
+  const rotorMesh = out.length === 1 ? out[0] : null;
+  const leftovers = r0.children.filter(c => c.name !== 'fanRotorFold');
+  if (!rotorMesh || leftovers.some(c => { let n = 0; c.traverse(o => { if ((o as THREE.Mesh).isMesh) n++; }); return n > 0; })) {
+    // 併不成一塊（不該發生）：退回各自轉
+    for (const f of fans) {
+      if (f !== fans[0]) foldMergeStatic(f.rotor, { name: 'fanRotorFold' });
+      const inRotor = (m: THREE.Object3D) => { for (let p: THREE.Object3D | null = m; p; p = p.parent) if (p === f.rotor) return true; return false; };
+      foldMergeStatic(f.root, { skip: inRotor, name: 'fanBodyFold' });
+    }
+    return (dt: number) => { for (const f of fans) f.rotor.rotation.y += f.speed * dt; };
+  }
+  const im = new THREE.InstancedMesh(rotorMesh.geometry, rotorMesh.material as THREE.Material, fans.length);
+  im.name = 'fanRotors';
+  im.castShadow = rotorMesh.castShadow;
+  im.receiveShadow = rotorMesh.receiveShadow;
+  im.userData.lightingBaked = true;
+  im.userData.tpFadeOk = true;
+  const base: THREE.Vector3[] = [];
+  const angle: number[] = [];
+  for (const f of fans) {
+    f.rotor.updateMatrixWorld(true);
+    // holder 在 parent 本地座標；轉子位置＝扇座位置＋轉子偏移
+    base.push(new THREE.Vector3().copy(f.root.position).add(f.rotor.position));
+    angle.push(f.rotor.rotation.y);
+    f.rotor.removeFromParent();
+  }
+  // 原本那份轉子幾何已轉交 InstancedMesh；其餘把的零件丟掉
+  for (const f of fans) {
+    if (f === fans[0]) continue;
+    f.rotor.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+  }
+  const _o = new THREE.Object3D();
+  const write = () => {
+    for (let i = 0; i < fans.length; i++) {
+      _o.position.copy(base[i]);
+      _o.rotation.set(0, angle[i], 0);
+      _o.updateMatrix();
+      im.setMatrixAt(i, _o.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true;
+  };
+  write();
+  // 每幀只轉 Y，外接球固定（含扇葉半徑），不必每次重算
+  rotorMesh.geometry.computeBoundingSphere();
+  const gs = rotorMesh.geometry.boundingSphere!;
+  const reach = gs.center.length() + gs.radius;
+  const box = new THREE.Box3();
+  for (const b of base) box.expandByPoint(b);
+  const sph = new THREE.Sphere();
+  box.getBoundingSphere(sph);
+  sph.radius += reach;
+  im.boundingSphere = sph;
+  im.frustumCulled = true;
+  holder.add(im);
+  // 吊桿／馬達殼：幾把一起併
+  foldMergeStatic(holder, { skip: m => m === im, name: 'fanBodyFold' });
+  return (dt: number) => {
+    for (let i = 0; i < fans.length; i++) angle[i] += fans[i].speed * dt;
+    write();
   };
 }
 
@@ -466,7 +540,7 @@ export function makePlazaBigShed(
   const postH = PLAZA_POST_H;
   const roofY = PLAZA_ROOF_Y;
   const segs = lowDetail ? 5 : 7;
-  const fanTicks: ((dt: number) => void)[] = [];
+  const fanList: ReturnType<typeof makePlazaCeilingFan>[] = [];
 
   for (const p of posts) {
     add(rcyl(0.07, 0.08, postH, segs), wood, [p.x, postH / 2, p.z], g, true);
@@ -587,16 +661,15 @@ export function makePlazaBigShed(
 
   // 兩把超大吊扇（避開四角吊燈，對角擺）
   for (const [fx, fz, dir] of [[-4.0, 4.0, 1], [4.0, -4.0, -1]] as const) {
-    const fan = makePlazaCeilingFan(M, add, lowDetail, fx, fz, roofY, dir);
-    g.add(fan.root);
-    fanTicks.push(fan.tick);
+    fanList.push(makePlazaCeilingFan(M, add, lowDetail, fx, fz, roofY, dir));
   }
+  const fanTick = batchCeilingFans(fanList, g);
 
   return {
     group: g,
     posts,
     tpOcclude,
     tpOccludeMats,
-    tick: (dt: number) => { for (const t of fanTicks) t(dt); },
+    tick: fanTick,
   };
 }

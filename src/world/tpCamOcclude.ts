@@ -69,7 +69,8 @@ function skipObject(o: THREE.Object3D): boolean {
   if (o.userData?.skipTpOcclude || o.userData?.tpOcclude) return true;
   if ((o as THREE.Light).isLight) return true;
   if ((o as THREE.Sprite).isSprite) return true;
-  if ((o as THREE.InstancedMesh).isInstancedMesh) return true;
+  // 合批的靜態零件（例如吊扇轉子）原本是一般 mesh、會淡；標了 tpFadeOk 的照舊淡
+  if ((o as THREE.InstancedMesh).isInstancedMesh && !o.userData?.tpFadeOk) return true;
   let p: THREE.Object3D | null = o;
   while (p) {
     if (p.userData?.skipTpOcclude || p.userData?.tpOcclude) return true;
