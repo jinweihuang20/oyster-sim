@@ -1,4 +1,5 @@
 import './core/quietClassList';
+import { AdaptiveDpr } from './world/adaptiveDpr';
 import { HQ_SEAT_SLOT, isPlazaAber } from './plaza/layout';
 import { qtyHtml, bindQty, getQty, resetQty } from './shop/qty';
 import { FISH_BUY_ATTR, fishShopRows, fishShopHtml, fishBuyRowOf, shopMeds, tackleImgHtml } from './shop/fishShop';
@@ -417,13 +418,15 @@ const renderer = new THREE.WebGLRenderer({
   precision: mobileLite ? 'mediump' : 'highp',
   preserveDrawingBuffer: !!SHOT,
 });
-/** 手機 DPR 上限：省電 1.0／一般 1.25；外海／船上／釣魚（含岸釣）再壓一檔（海面填色最重） */
+/** CR-46：手機自適應 DPR（1.25 ↔ 1.0），只在 60fps 遊玩中量測，見 world/adaptiveDpr.ts */
+const dprCtl = new AdaptiveDpr();
+/** 手機 DPR 上限：省電 1.0／一般 1.25（卡頓時自動降 1.0）；外海／船上／釣魚（含岸釣）再壓一檔（海面填色最重） */
 function mobileDprCap(eco: boolean) {
   // 上船／釣魚／鏡頭已靠外海：海面填色最重，與船上同檔壓 DPR
   const atSea = plazaMode && (plazaBoatsActive() || plazaFishing() || camera.position.x < -80);
   if (COARSE) {
     if (eco || atSea) return 1;
-    return 1.25;
+    return dprCtl.level;
   }
   if (atSea) return eco ? 1.25 : 1.5;
   return eco ? 1.5 : 2;
@@ -7544,9 +7547,26 @@ if (poseK > 0.001 && lastPose === 'lie' && plazaMode && walking && !tpv) camPitc
   if (lamp.visible === plazaMode) lamp.visible = !plazaMode;
   skyDome.tick(viewCam(), t);
   plazaWx.tick(rdt, viewCam(), plazaMode && isPlazaActive());
-  renderSceneWithLocalAvatarOnTop(renderer, scene, viewCam(), plazaMode && plazaBoatsActive() ? null : plazaMe?.outer);
+  // 手機自適應 DPR：只吃 60fps 遊玩中的幀（選單 15／靜止 30／外海／省電／錄影不計）
+  if (COARSE) {
+    const dprOk = !mix.eco && state === 'play' && minMs < 20 && renderDprBoost() == null
+      && !(plazaMode && (plazaBoatsActive() || plazaFishing() || camera.position.x < -80));
+    if (dprCtl.sample(fts, dprOk)) resize();
+  }
+  // 選單：背景 3D 沒在動，進選單／輸入／縮放後畫約 1.2 秒，之後每 2 秒補一幀（非同步載入的貼圖仍會出現）
+  const inMenu = state !== 'play' && !isRoomActive();
+  if (inMenu !== menuWasIn) { menuWasIn = inMenu; menuDirtyAt = now; }
+  if (!inMenu || now - menuDirtyAt < 1200 || now - menuDrawnAt > 2000) {
+    if (inMenu) menuDrawnAt = now;
+    renderSceneWithLocalAvatarOnTop(renderer, scene, viewCam(), plazaMode && plazaBoatsActive() ? null : plazaMe?.outer);
+  }
   scheduleFrame();
 }
+let menuWasIn = false, menuDirtyAt = 0, menuDrawnAt = 0;
+for (const ev of ['pointerdown', 'pointerup', 'keydown', 'resize', 'wheel'] as const) {
+  addEventListener(ev, () => { menuDirtyAt = performance.now(); }, { capture: true, passive: true });
+}
+document.addEventListener('visibilitychange', () => { menuDirtyAt = performance.now(); dprCtl.reset(); });
 function plazaGuidePending() {
   return !!(save.plazaGuideSeen && !save.plazaVisited);
 }

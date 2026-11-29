@@ -85,7 +85,7 @@ export function createRoomAvatarView(scene: THREE.Scene, selfPid: () => string) 
     }
     const look = hashLook(key, b.isNpc);
     const pal = { shirt: amaShirtHex(look), hair: look.hair, pants: look.pants };
-    const rig = makePlayerAvatar(pal, M, add, false, b.isNpc);
+    const rig = makePlayerAvatar(pal, M, add, false, b.isNpc, true);
     if (b.isNpc) { dressPlazaAma(rig, look); applyAmaAppearance(rig); }
     else {
       applyOutfitToRig(rig, normalizeOutfitIds({

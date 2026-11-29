@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { MatFn, MeshAdd } from './weapons';
-import { rbox, rboxNpc } from '../core/geo';
+import { rbox, rboxNpc, withRboxSegCap } from '../core/geo';
 import { makeAvatarCigarette, type FpCigarette } from '../plaza/fireFx';
 import { rebuildAvatarMerged, NO_MERGE } from './avatarMerge';
 
@@ -94,7 +94,14 @@ export function makePlayerAvatar(
   add: MeshAdd,
   _LO: boolean,
   flatBox = false,
+  lowSeg = false,
 ): PlayerRig {
+  // 遠端角色：圓角段數 2→1（CR-46），換裝時 applyOutfitToRig 依 outer.userData.lowSeg 沿用
+  if (lowSeg) {
+    const rig = withRboxSegCap(1, () => makePlayerAvatar(look, M, add, _LO, flatBox, false));
+    rig.outer.userData.lowSeg = true;
+    return rig;
+  }
   const box = flatBox ? rboxNpc : rbox;
   // 手機：Lambert 降 PBR；桌機 Standard（服飾貼圖／metalness）
   void M;

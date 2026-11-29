@@ -812,7 +812,7 @@ export function createPlazaWorldView(
     if (stallKeepers.length) return;
     PLAZA_STALL_SITES.filter((s) => KEEPER_LINES[s.id]).forEach((site, idx) => {
       const look = AMA_LOOKS[(idx * 3 + 1) % AMA_LOOKS.length];
-      const rig = makePlayerAvatar({ shirt: amaShirtHex(look), hair: look.hair, pants: look.pants }, M, add, LO, true);
+      const rig = makePlayerAvatar({ shirt: amaShirtHex(look), hair: look.hair, pants: look.pants }, M, add, LO, true, true);
       dressPlazaAma(rig, look);
       posePlazaHangArms(rig, false);
       applyAmaAppearance(rig);
@@ -1155,7 +1155,7 @@ export function createPlazaWorldView(
   const smokeNpcPose = smokeNpcSeatPose();
   const smokeNpcRig = makePlayerAvatar(
     { shirt: 0x4a6a8a, hair: 0x8a8a8a, pants: 0x3a3a48 },
-    M, add, LO, true,
+    M, add, LO, true, true,
   );
   dressPlazaAber(smokeNpcRig);
   smokeNpcRig.outer.scale.setScalar(AVATAR_SCALE);
@@ -2362,7 +2362,7 @@ function hashPid(pid: string) {
       const isNpc = !!(p.isNpc || pid.startsWith('npc-'));
       const aber = isNpc && isPlazaAber(p);
       const look = hashLook(pid, isNpc);
-      const rig = makePlayerAvatar(aber ? { shirt: 0x4a6a8a, hair: 0x8a8a8a, pants: 0x3a3a48 } : look, M, add, LO, isNpc);
+      const rig = makePlayerAvatar(aber ? { shirt: 0x4a6a8a, hair: 0x8a8a8a, pants: 0x3a3a48 } : look, M, add, LO, isNpc, true);
       if (isNpc) {
         if (aber) dressPlazaAber(rig);
         else {

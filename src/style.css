@@ -17,8 +17,8 @@ body.menuOn #c,body.menuOn #bubbles{visibility:hidden}
 #menuBack .mwLayer{position:absolute;inset:0;opacity:.34}
 #menuBack .mwTrack{
   display:flex;width:200%;height:100%;
-  will-change:transform;
-  animation:mwDrift 28s linear infinite;
+  /* CR-46：選單背景靜止（原本 28 秒無限漂移，選單停留時一直重繪合成） */
+  animation:none;
 }
 #menuBack .mwTrack svg{flex:0 0 50%;width:50%;height:100%;display:block}
 #menuBack .mwTrack svg path{fill:#9eb0a8}
@@ -422,7 +422,7 @@ body.tutOn .ntag{display:none!important}
 .scrollHint{position:sticky;bottom:-18px;height:0;pointer-events:none;opacity:0;transition:opacity .25s}
 .scrollHint.on{opacity:1}
 .scrollHint span{position:absolute;left:0;right:0;bottom:0;height:46px;margin:0 -22px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;font-size:26px;line-height:1;color:#ffd76a;background:linear-gradient(transparent,rgba(36,22,10,.95))}
-.scrollHint b{display:block;animation:shb 1.6s ease-in-out infinite}
+.scrollHint b{display:block;animation:shb 1.6s ease-in-out 3}
 .scrollHint.on span{pointer-events:auto;cursor:pointer}
 @keyframes shb{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
 #pauseTag{position:fixed;left:50%;bottom:calc(var(--sa-bottom) + 8px);transform:translateX(-50%);z-index:200;pointer-events:none;display:none;background:rgba(0,0,0,.55);color:#fff;font-size:13px;padding:3px 12px;border-radius:12px}#pauseTag.on{display:block}
@@ -1170,7 +1170,7 @@ body.menuOn #overlay .sysGrid>#oRace{
     0 6px 14px rgba(30,90,50,.35)!important;
   text-shadow:0 1px 0 rgba(0,0,0,.35)!important;
   font-weight:900!important;
-  animation:oRaceGlow 2.2s ease-in-out infinite;
+  animation:oRaceGlow 2.2s ease-in-out 2;
 }
 #overlay .sysGrid>#oRace::before{
   content:"1v1";
@@ -1210,7 +1210,7 @@ body.menuOn #overlay .sysGrid>#oParty{
     0 6px 14px rgba(20,70,110,.35)!important;
   text-shadow:0 1px 0 rgba(0,0,0,.35)!important;
   font-weight:900!important;
-  animation:oPartyGlow 2.4s ease-in-out infinite;
+  animation:oPartyGlow 2.4s ease-in-out 2;
 }
 #overlay .sysGrid>#oParty::before{
   content:"8人";
@@ -1258,7 +1258,7 @@ body.menuOn #overlay .sysGrid>#oParty{
   display:inline-block;width:7px;height:7px;border-radius:50%;background:#9be37a;
   box-shadow:0 0 0 2px rgba(155,227,122,.35);flex:none
 }
-#locPick .loc.locPlaza.live .pzDot{animation:pzPulse 1.2s ease-in-out infinite}
+#locPick .loc.locPlaza.live .pzDot{animation:pzPulse 1.2s ease-in-out 3}
 #locPick .loc.locPlaza.live .pzOnline{color:#b8ff8a!important;border-color:#9be37a}
 #locPick .loc.locPlaza small{color:rgba(255,253,247,.9);font-weight:700}
 #locPick .loc.locPlaza .ld{opacity:.92;color:#d8f5c8}
@@ -1964,8 +1964,8 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
 
 
 /* 開始剝蚵／進入廣場：呼吸光暈＋掃光提示 */
-#overlay #start{overflow:hidden;animation:startPulse 1.6s ease-in-out infinite}
-#overlay #start:after{content:'';position:absolute;top:0;bottom:0;left:-40%;width:30%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-18deg);animation:startShine 2.4s ease-in-out infinite;pointer-events:none}
+#overlay #start{overflow:hidden;animation:startPulse 1.6s ease-in-out 3}
+#overlay #start:after{content:'';position:absolute;top:0;bottom:0;left:-40%;width:30%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-18deg);animation:startShine 2.4s ease-in-out 2;pointer-events:none}
 @keyframes startPulse{0%,100%{filter:brightness(1);box-shadow:0 -10px 16px rgba(36,22,10,.95),0 0 0 0 rgba(255,210,90,.0)}50%{filter:brightness(1.12);box-shadow:0 -10px 16px rgba(36,22,10,.95),0 0 0 6px rgba(255,210,90,.55)}}
 @keyframes startShine{0%,55%{left:-40%}100%{left:130%}}
 #overlay #start.plazaGo{background:linear-gradient(#3fa9d8,#1d6f9e)!important;border-color:#bfe8ff!important;color:#fff}
@@ -2138,7 +2138,7 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
 .dcCell .ic{font-size:20px;color:#b8862a}.dcCell b{font-size:14px}.dcCell small{font-size:10px;opacity:.8}
 .dcCell.big{grid-column:span 2;background:linear-gradient(#fff1c2,#f3d27a);border-color:#b8862a}.dcCell.big .ic{font-size:26px}
 .dcCell.got{opacity:.45;filter:grayscale(.6)}.dcCell.got .ic{color:#2f7a3a}
-.dcCell.now{border-color:#e0a21a;box-shadow:0 0 0 2px rgba(255,200,60,.5),0 0 12px rgba(255,190,40,.7);animation:dcGlow 1.6s ease-in-out infinite}
+.dcCell.now{border-color:#e0a21a;box-shadow:0 0 0 2px rgba(255,200,60,.5),0 0 12px rgba(255,190,40,.7);animation:dcGlow 1.6s ease-in-out 3}
 @keyframes dcGlow{50%{box-shadow:0 0 0 2px rgba(255,200,60,.25),0 0 4px rgba(255,190,40,.3)}}
 .dcNote{font-size:12px;margin:10px 0 8px;opacity:.85}
 .dcGo{width:100%;min-height:50px;font-size:19px;background:var(--red);color:var(--paint);border:1.5px solid var(--redD);border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.25);touch-action:manipulation}
@@ -2581,14 +2581,14 @@ body #locPick button.loc.cur::after{top:6px!important;right:6px!important}
 #achBan{background:#fbf7ee!important;opacity:1!important;-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid #e2d3a8!important;box-shadow:0 8px 24px rgba(10,20,35,.28),0 2px 6px rgba(10,20,35,.12)!important;color:#1f2a36!important}
 
 /* 老玩家簽到搬家提示 */
-#calBtn.tipGlow{animation:calGlow 1.4s ease-in-out infinite !important}
+#calBtn.tipGlow{animation:calGlow 1.4s ease-in-out 3 !important}
 @keyframes calGlow{0%,100%{box-shadow:0 0 0 0 rgba(74,144,217,.55)}50%{box-shadow:0 0 0 7px rgba(74,144,217,0)}}
 .giftMsg .gmPri{background:#2a5a86!important;color:#fff!important;border-color:#2a5a86!important;font-weight:700}
 #plazaGuide .gmX{font-size:0;position:relative}
 #plazaGuide .gmX::before,#plazaGuide .gmX::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:2px;background:currentColor}
 #plazaGuide .gmX::before{transform:translate(-50%,-50%) rotate(45deg)}
 #plazaGuide .gmX::after{transform:translate(-50%,-50%) rotate(-45deg)}
-#start.plazaHint,.locPlaza.plazaHint{animation:plazaHintGlow 1.4s ease-in-out infinite}
+#start.plazaHint,.locPlaza.plazaHint{animation:plazaHintGlow 1.4s ease-in-out 3}
 @keyframes plazaHintGlow{
   0%,100%{box-shadow:0 0 0 0 rgba(42,90,134,.55),3px 3px 0 var(--ink, #1b2a3a)}
   50%{box-shadow:0 0 0 8px rgba(42,90,134,0),3px 3px 0 var(--ink, #1b2a3a)}
@@ -4160,7 +4160,7 @@ body.menuOn #overlay .sysGrid>#oCook{
     0 6px 14px rgba(150,100,20,.3)!important;
   text-shadow:0 1px 0 rgba(255,255,255,.45)!important;
   font-weight:900!important;
-  animation:oCookGlow 2.6s ease-in-out infinite;
+  animation:oCookGlow 2.6s ease-in-out 2;
 }
 #overlay .sysGrid>#oCook::before{
   content:"自家煎台";

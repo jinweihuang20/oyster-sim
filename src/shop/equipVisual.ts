@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rbox, rcyl, crease } from '../core/geo';
+import { rbox, rcyl, crease, rboxSegCap, withRboxSegCap } from '../core/geo';
 import type { PlayerRig } from '../dm/character';
 import { NO_MERGE, rebuildAvatarMerged } from '../dm/avatarMerge';
 
@@ -685,7 +685,10 @@ function paintFeet(mats: NonNullable<PlayerRig['outfitMats']>, feet: EquipVis) {
 }
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
-function G(key: string, make: () => THREE.BufferGeometry) {
+function G(key0: string, make: () => THREE.BufferGeometry) {
+  // 遠端角色（低段數）與本機分開快取，免得互相拿到對方的幾何
+  const cap = rboxSegCap();
+  const key = cap < 2 ? `s${cap}:${key0}` : key0;
   let g = geoCache.get(key);
   if (!g) { g = make(); geoCache.set(key, g); }
   return g;
@@ -1855,6 +1858,10 @@ function addUnderwear(rig: PlayerRig) {
  * 需 rig 建好時帶 outfitMats／hatG（makePlayerAvatar 已建）。
  */
 export function applyOutfitToRig(rig: PlayerRig, raw: Partial<OutfitIds> | null | undefined) {
+  if (rig.outer?.userData?.lowSeg) return withRboxSegCap(1, () => applyOutfitToRigImpl(rig, raw));
+  return applyOutfitToRigImpl(rig, raw);
+}
+function applyOutfitToRigImpl(rig: PlayerRig, raw: Partial<OutfitIds> | null | undefined) {
   const o = normalizeOutfitIds(raw);
   const mats = rig.outfitMats;
   if (!mats) return o;
