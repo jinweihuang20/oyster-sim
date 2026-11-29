@@ -40,6 +40,39 @@ export function flashEnvelope(f: number): number {
   return Math.max(a, b);
 }
 
+
+/** 天氣小字掛在廣場頂部狀態列 #top，不要絕對定位在離開／地圖鈕下方。 */
+export const WX_HUD_PARENT_ID = 'top';
+
+/** 在 #top 裡插在右側按鈕群前面：玩家鈕簇優先，否則選單鈕；都沒有就放最後。 */
+export function weatherHudBeforeId(childIds: readonly string[]): string | null {
+  if (childIds.includes('pzCamCluster')) return 'pzCamCluster';
+  if (childIds.includes('hudMenuBtn')) return 'hudMenuBtn';
+  return null;
+}
+
+/**
+ * 把天氣小字放進 #top，插在右側按鈕群（玩家／視角／選單）前面。
+ * 這樣會跟著狀態列的安全區和換行走，釣魚狀態列、船用雷達、聊天窗都不會被擋住。
+ */
+export function placeWeatherHud(el: HTMLElement | null, topBar: HTMLElement | null): HTMLElement | null {
+  if (!topBar) return el && el.isConnected ? el : null;
+  const existing = (el && el.id === 'pzWx' ? el : null) ?? topBar.querySelector('#pzWx') as HTMLElement | null;
+  const node = existing ?? (typeof document !== 'undefined' ? document.createElement('span') : null);
+  if (!node) return null;
+  if (node.id !== 'pzWx') {
+    node.id = 'pzWx';
+    node.setAttribute('role', 'status');
+    node.setAttribute('aria-label', '東石即時天氣');
+  }
+  if (node.parentElement !== topBar) {
+    const ids = Array.from(topBar.children).map((c) => (c as HTMLElement).id || '');
+    const bid = weatherHudBeforeId(ids);
+    topBar.insertBefore(node, bid ? topBar.querySelector('#' + bid) : null);
+  }
+  return node;
+}
+
 export function createPlazaWeather(d: PlazaWeatherDeps) {
   const base = { bg: new THREE.Color(), fog: new THREE.Color(), hemiI: 1, sunI: 1, clouds: 0.56, ok: false };
   const target: WxVisual = defaultVisual();
@@ -63,7 +96,7 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
   }
 
   function syncHud() {
-    if (!hudEl || !hudEl.isConnected) hudEl = document.getElementById('pzWx');
+    hudEl = placeWeatherHud(hudEl, document.getElementById('top'));
     if (!hudEl) return;
     const txt = on && obs ? weatherHudText(obs) : '';
     if (txt === hudText && hudEl.dataset.on === (txt ? '1' : '')) return;

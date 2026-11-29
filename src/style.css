@@ -1294,6 +1294,20 @@ body.plazaMode #hpWrap,body.plazaRoam #hpWrap{display:none!important}
 /* 廣場／工寮上工：兩條狀態列併成一列；#stats 收起來 */
 body:is(.plazaMode,.plazaRoam,.shedShift) #stats{display:none!important}
 body:is(.plazaMode,.plazaRoam) #modeHud,body:is(.plazaMode,.plazaRoam) #pzTopOn{display:none!important}
+/* 東石天氣小字：掛在 #top 狀態列裡（開殼／入碗同一排），不要絕對定位在離開／地圖鈕下方，以免擋住釣魚狀態列、雷達、聊天窗 */
+#pzWx{display:none}
+body:is(.plazaMode,.plazaRoam) #top #pzWx[data-on="1"]{
+  display:inline-flex;align-items:center;gap:4px;order:6;
+  flex:0 1 auto;min-width:0;max-width:min(36vw,200px);
+  padding:0 6px 0 2px;margin:0;border:0;border-radius:0;background:none;
+  color:#e8f0f6;font-size:12px;font-weight:700;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none
+}
+body:is(.plazaMode,.plazaRoam) #top #pzWx .ic{width:13px;height:13px;flex:none;color:#bcd6ea}
+body:is(.plazaMode,.plazaRoam) #top #pzWx span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (pointer:coarse) and (orientation:landscape){
+  body:is(.plazaMode,.plazaRoam) #top #pzWx[data-on="1"]{max-width:min(28vw,160px);font-size:11px;padding:0 4px}
+}
 body:is(.plazaMode,.plazaRoam,.shedShift) #openHud,body:is(.plazaMode,.plazaRoam,.shedShift) #stealHud{display:inline-flex!important}
 body:is(.plazaMode,.plazaRoam,.shedShift) #top{
   white-space:normal;flex-wrap:wrap;row-gap:6px;align-items:center;
