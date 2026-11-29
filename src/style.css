@@ -4888,8 +4888,6 @@ html body #overlay.gate.panel.show #start.plazaGo{background:#3a9a44!important;b
 html body #overlay.gate.panel.show #start.locked{background:#9aa1a8!important;border-color:#8a9198!important;box-shadow:0 3px 0 #7a8188!important}
 html body #overlay.gate.panel.show #start:disabled{background:#9aa1a8!important;border-color:#8a9198!important;box-shadow:0 3px 0 #7a8188!important}
 html body #overlay.gate.panel.show #start:active{transform:translateY(2px)!important}
-html body #overlay.gate.panel.show #tempRow{margin:0!important;justify-content:center!important;gap:8px!important;flex-wrap:wrap!important}
-html body #overlay.gate.panel.show #tempRow .tempBtn{margin:0!important;min-height:34px!important;padding:5px 14px!important}
 html body #overlay.gate.panel.show #nightNote{
   margin:0 auto!important;padding:3px 12px!important;font-size:12px!important;border-radius:999px!important;text-align:center;
   background:rgba(42,90,134,.1)!important;color:#2a4458!important;border:1px solid rgba(42,90,134,.18)!important;
@@ -5034,6 +5032,8 @@ html body #overlay.gate.panel.show #locPick .loc.cur:not(.locPlaza) .lm{color:#8
   html body #overlay.gate.panel.show .gBody,
   html body #overlay.gate.panel.show .gMain,
   html body #overlay.gate.panel.show .gSide{gap:6px!important}
+  html body #overlay.gate.panel.show .gModes{gap:6px}
+  html body #overlay.gate.panel.show .gDock{gap:4px!important}
 }
 /* 回主畫面／進工寮的轉場要蓋過廣場所有 UI（釣具面板等最高到 14000），拆場景時才不會露出來 */
 #menuLoad.on,#shedLoad.on{z-index:15000!important}

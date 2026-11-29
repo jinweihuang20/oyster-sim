@@ -4462,13 +4462,11 @@ function syncPlazaCardUi() {
 /** 主按鈕：選廣場顯示「進入廣場」，其他地點「開始上工」；出發到目前選的上工地點（廣場→進廣場；工寮→開始剝蚵；未解鎖→按了提示） */
 function syncStartUi() {
   const start = $('start') as HTMLButtonElement;
-  const temp = $('tempRow');
   const label = isPlazaPicked() ? '進入廣場' : '開始上工';
   if (start.textContent !== label) start.textContent = label;
   start.disabled = false;
   start.classList.toggle('plazaGo', isPlazaPicked());
   start.classList.toggle('locked', !isPlazaPicked() && locPickedLocked());
-  if (temp) temp.style.display = isPlazaPicked() || locPickedLocked() ? 'none' : 'flex';
   syncPlazaCardUi();
 }
 let plazaOnlineN: number | null = null;
@@ -5447,13 +5445,6 @@ function renderFishShop() {
   });
 }
 (window as any).__moon = { get npcs() { return npcs.map(n => n.name); }, get used() { return moonUsed; }, get aim() { return moonAimOn; }, get fx() { return moonFx.length; }, throwCd: () => npcs.map(n => n.throwCd), windUpAll: () => ALL_NPCS.forEach(n => n.throwCd = 0) };
-const go = (len: number) => {
-  if (isPlazaPicked()) { launchPlaza(); return; }
-  if (locPickedLocked()) { toast('此地點尚未解鎖', '#ffb08a'); return; }
-  const begin = () => enterWorkShed(() => { evRun = null; shiftLen = len; audio(); if (!save.tutDone) tutStart(); else startDay(); });
-  if (!save.tutDone) ensureNameThen(begin); else begin();
-};
-$('t60').onclick = () => go(60); $('t120').onclick = () => go(120);
 function launchDeathmatch(mode: DmMode) {
   $('overlay').classList.remove('show');
   openDeathmatch({ audio: () => audio(), sfxOut: () => sfxG, gore: () => mix.gore, makeAma: (t, h) => makeAma(t, h), shellGeos: SHELL_GEOS, shellMat: pileMat, greyPick, barnGeo: BARN_GEO, barnMat: BARN_MAT, placeBarn, umb: umbNow(), model: (() => { const m = umb.clone(true); m.visible = true; m.scale.setScalar(1); return m; })(), grantOdd: (i) => { if (!Number.isInteger(i) || i < 0 || i >= ODD.length || ODD[i].limited) return null; save.odd[i] = (save.odd[i] ?? 0) + 1; if (rarOf(ODD[i].weight) === 'legend') { save.legendDry = 0; save.legendN = legendTotal(); } persist(); Social.report(rarOf(ODD[i].weight) === 'legend' ? 'legend' : 'odd', i); track('find', { kind: 'odd', item: 'odd-' + i, rarity: rarOf(ODD[i].weight), via: 'dm' }); return { name: ODD[i].name, line: ODD[i].line, n: save.odd[i], color: ODD[i].color }; }, ownedWeapons: ownedWeaponIds(), equippedWeapon: weaponNow(), setEquippedWeapon: (id) => { if (!isWeaponId(id) || !ownsWeapon(id)) return; save.shop.equipped.weapon = id; persist(); },     grantMoney: (amount, via) => { const n = Math.max(0, Math.floor(amount)); if (!n) return; save.money += n; save.earn = (save.earn ?? 0) + n; persist(); Social.addPlayIncome(n, { earn: save.earn }); track('dm_reward', { amount: n, via, mode: via === 'dm-horde' ? 'horde' : 'ffa', money: save.money }); },
