@@ -109,9 +109,12 @@ export function chamferBox(w: number, h: number, d: number, r: number): BufferGe
   return toCreasedNormals(g, Math.PI / 3);
 }
 
-/** NPC 人物：與玩家一樣用圓角方塊 */
+/**
+ * NPC 人物（工寮剝蚵阿婆、廣場攤販、單挑對手等）：低面數，與遠端玩家同一套（CR-46）——
+ * 大塊 44 面斜角方塊、小零件（最小邊 < 0.06：眼嘴耳、鞋帶、腳趾、鞋底、椅腳）純方塊 12 面。
+ */
 export function rboxNpc(w: number, h: number, d: number): BufferGeometry {
-  return rbox(w, h, d);
+  return withRboxSegCap(1, () => rbox(w, h, d));
 }
 
 /** 場景道具：一般 1 段圓角；手機／省電改純方塊降面（人物請用 rbox／rboxNpc） */
