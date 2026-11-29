@@ -5037,3 +5037,50 @@ html body #overlay.gate.panel.show #locPick .loc.cur:not(.locPlaza) .lm{color:#8
 }
 /* 回主畫面／進工寮的轉場要蓋過廣場所有 UI（釣具面板等最高到 14000），拆場景時才不會露出來 */
 #menuLoad.on,#shedLoad.on{z-index:15000!important}
+/* 外海煙火（白名單號碼才有）：收進「動作」，展開後排在插旗／收旗上面；選單不用毛玻璃 */
+#fwBtn{display:none}
+body:not(.poseOpen) #fwBtn.on{display:none!important}
+body.poseOpen #fwBtn.on{
+  position:fixed!important;right:calc(var(--sa-right,0px) + 116px)!important;left:auto!important;top:auto!important;
+  bottom:calc(var(--sa-bottom,0px) + 244px)!important;
+  min-width:96px!important;height:48px!important;min-height:48px!important;padding:0 14px!important;margin:0!important;
+  border-radius:12px!important;display:flex!important;align-items:center;justify-content:center;gap:6px;
+  font-size:16px!important;font-weight:700;color:#fff!important;
+  background:rgba(28,32,38,.72)!important;border:1px solid rgba(255,214,122,.55)!important;box-shadow:0 2px 8px rgba(0,0,0,.2);
+  z-index:9010;pointer-events:auto
+}
+body.poseOpen #fwBtn.on:active{background:rgba(28,32,38,.88)!important}
+#fwBtn .ic{flex:0 0 auto;color:#ffd27a}
+@media (pointer:fine){
+  #fwBtn.on{min-width:160px!important;padding:0 16px!important}
+  body.plazaRoam.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 186px)!important;right:calc(var(--sa-right,0px) + 180px)!important}
+}
+@media (pointer:coarse){
+  body.plazaRoam.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 184px)!important}
+}
+@media (pointer:coarse) and (orientation:landscape){
+  body.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 214px)!important}
+  body.plazaRoam.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 166px)!important}
+}
+#fwPick{
+  display:none;position:fixed;z-index:9020;left:50%;transform:translateX(-50%);
+  bottom:calc(var(--sa-bottom,0px) + 84px);width:min(360px,calc(100vw - 24px));box-sizing:border-box;
+  padding:12px 14px 12px;border-radius:14px;color:#f4f0e8;
+  background:rgba(18,22,30,.94);border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 22px rgba(0,0,0,.35);
+  pointer-events:auto;user-select:none;-webkit-user-select:none
+}
+#fwPick.open{display:block}
+#fwPick .fwHd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:16px}
+#fwPick .fwX{appearance:none;border:0;background:none;color:inherit;padding:6px;margin:-6px -6px -6px 0;cursor:pointer;opacity:.8;display:flex}
+#fwPick .fwLbl{font-size:12px;opacity:.7;margin:8px 0 6px}
+#fwPick .fwTypes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#fwPick .fwType{appearance:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 6px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+#fwPick .fwType.sel{border-color:#ffd27a;background:rgba(255,210,122,.14);color:#ffe3a6}
+#fwPick .fwCols{display:flex;flex-wrap:wrap;gap:6px}
+#fwPick .fwCol{appearance:none;display:flex;align-items:center;gap:5px;padding:5px 10px 5px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+#fwPick .fwCol.sel{border-color:#ffd27a;background:rgba(255,210,122,.14)}
+#fwPick .fwSw{display:block;width:14px;height:14px;border-radius:50%;border:1px solid rgba(255,255,255,.5)}
+#fwPick .fwGo{appearance:none;width:100%;margin-top:12px;height:46px;border-radius:12px;border:0;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:16px;font-weight:700;color:#2a1d05;background:#ffd27a;cursor:pointer}
+#fwPick .fwGo:disabled{background:rgba(255,255,255,.14);color:rgba(255,255,255,.6);cursor:default}
+#fwPick .fwNote{margin-top:6px;font-size:12px;opacity:.6;text-align:center}
+body.uiCovered #fwBtn,body.uiCovered #fwPick,body.fishReplayOn #fwBtn,body.fishReplayOn #fwPick{visibility:hidden!important;pointer-events:none!important}

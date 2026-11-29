@@ -89,7 +89,11 @@ import {
 import { makeMeshHelpers } from './dm/mesh';
 import { RACK } from './plaza/boats/rackLogic';
 import { FISH, oysterLeft, taipeiDay } from './plaza/boats/fishLogic';
-import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing } from './plaza/boats/plazaBoats';
+import { openPlazaFireworks, closePlazaFireworks, tickPlazaFireworks } from './plaza/fireworks/plazaFireworks';
+import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, plazaBoatsLook } from './plaza/boats/plazaBoats';
+import { boatLookDrag, BOAT_LOOK, tiltLook } from './plaza/boats/boatLook';
+import { PLAZA_LOOK, clampTpPitch, plazaTpOrbit, plazaCamFloorY } from './world/plazaLook';
+const _tpTilt = new THREE.Vector3();
 import { nightK } from './plaza/boats/boatLogic';
 import { createPlazaWeather } from './plaza/plazaWeather';
 import { plazaBoatClient, plazaWorldView, plazaMyNick } from './plaza/session';
@@ -3922,7 +3926,7 @@ function renderDex() {
 renderDex();
 
 // ---------- 操作 ----------
-let down: { x: number; y: number; id: number; drag: boolean; yaw: number; pitch: number; tp?: number; rotMode: boolean; leftNoLook?: boolean; leftRotZone?: boolean; lx: number; lt: number; swiped?: boolean; lx0?: number; ly0?: number; lookOn?: boolean } | null = null;
+let down: { x: number; y: number; id: number; drag: boolean; yaw: number; pitch: number; tp?: number; rotMode: boolean; leftNoLook?: boolean; leftRotZone?: boolean; lx: number; lt: number; swiped?: boolean; lx0?: number; ly0?: number; lookOn?: boolean; boatP?: number } | null = null;
 /** 手機橫向＋坐下＋第一人稱（不含機關槍／吸菸／烤蚵桌——烤桌左側仍可轉視角） */
 function landFpSitPeeling() {
   if (!(COARSE && !walking && !tpv && state === 'play')) return false;
@@ -3948,8 +3952,9 @@ const yl = () => {
   if (plazaMode) return tpv ? 1e9 : PLAZA_SIT_YAW;
   return YAW;
 };
-const pitchLo = () => P0;
-const pitchHi = () => plazaMode && !walking ? 0.55 : P1;
+const pitchLo = () => (plazaMode && walking ? PLAZA_LOOK.fpDown : P0);
+// 廣場走路第一人稱：往上可以看到天空（外海煙火），上限跟船上一樣
+const pitchHi = () => plazaMode ? (walking ? PLAZA_LOOK.fpUp : 0.55) : P1;
 /** 廣場第三人稱（走動／坐下）：鏡頭俯仰用 tpPitch，不改 pitch（避免同步到遠端點頭） */
 const plazaTpOrbitPitch = () => plazaMode && tpv;
 /** @deprecated alias — 舊名仍給讀碼用 */
@@ -3985,7 +3990,7 @@ function flApplyDrag(e: PointerEvent) {
   const k = 0.006 * mix.sens;
   const xS = mix.invX ? -1 : 1;
   flYaw = clamp(flDown.yaw - dx * k * xS, -FL_YAW_MAX, FL_YAW_MAX);
-  if (plazaTpOrbitPitch() && tpPitchFree()) tpPitch = clamp((flDown.tp ?? tpPitch) + dy * k * 0.8, 0.05, 1.1);
+  if (plazaTpOrbitPitch() && tpPitchFree()) tpPitch = clampTpPitch((flDown.tp ?? tpPitch) + dy * k * 0.8);
   else if (!plazaTpOrbitPitch()) {
     tPitch = clamp(flDown.pitch - dy * k * (mix.invY ? -1 : 1), pitchLo(), pitchHi());
     pitch = tPitch;
@@ -4076,7 +4081,7 @@ canvas.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; }
   // 按住環視鈕時：這根或另一根手指只轉鏡頭，不轉角色、也不當剝殼點選
   if (flHeld && e.pointerId !== flPtr) { flStartDrag(e); return; }
-  if (walking) { down = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: true, yaw: tYaw, pitch: tPitch, tp: tpPitch, rotMode: false, lx: e.clientX, lt: performance.now() }; return; }
+  if (walking) { down = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: true, yaw: tYaw, pitch: tPitch, tp: tpPitch, rotMode: false, lx: e.clientX, lt: performance.now(), boatP: plazaBoatsLook() }; return; }
   if (e.button === 2) {
     if (mgActive && plazaOnMg()) { mgFireHeld = true; void tryMgFireOnce(); return; }
     throwShell(); return;
@@ -4106,9 +4111,10 @@ function applyLookAccum() {
   const k = 0.0022 * mix.sens;
   const xS = mix.invX ? -1 : 1;
   yaw = tYaw = clamp(tYaw - mx * k * xS, -yl(), yl());
+  if (plazaMode && plazaBoatsActive()) plazaBoatsLook(boatLookDrag(plazaBoatsLook(), my, mix.sens, !!mix.invY, BOAT_LOOK.mouseK));
   if (plazaTpWalkLockPitch()) {
     pitch = tPitch = PLAZA_WALK_PITCH;
-    if (tpPitchFree()) tpPitch = clamp(tpPitch + my * k * 0.8, 0.05, 1.1);
+    if (tpPitchFree()) tpPitch = clampTpPitch(tpPitch + my * k * 0.8);
   } else {
     pitch = tPitch = clamp(tPitch - my * k * (mix.invY ? -1 : 1), pitchLo(), pitchHi());
   }
@@ -4155,9 +4161,11 @@ window.addEventListener('pointermove', e => {
     const k = 0.006 * mix.sens;
     const xS = mix.invX ? -1 : 1;
     tYaw = clamp(down.yaw - lxd * k * xS, -yl(), yl());
-    if (plazaTpWalkLockPitch() && tpPitchFree()) tpPitch = clamp((down.tp ?? tpPitch) + lyd * k * 0.8, 0.05, 1.1);
+    if (plazaTpWalkLockPitch() && tpPitchFree()) tpPitch = clampTpPitch((down.tp ?? tpPitch) + lyd * k * 0.8);
     tPitch = plazaTpWalkLockPitch() ? PLAZA_WALK_PITCH : clamp(down.pitch - lyd * k * (mix.invY ? -1 : 1), pitchLo(), pitchHi());
     yaw = tYaw; pitch = tPitch;
+    // 船上／水裡：上下滑抬頭／低頭（看煙火）；搖桿、轉向、拋竿不受影響
+    if (plazaMode && plazaBoatsActive()) plazaBoatsLook(boatLookDrag(down.boatP ?? 0, lyd, mix.sens, !!mix.invY));
   }
 });
 function release() { if (!holding) return; const h = hold; holding = false; hold = 0; gauge.classList.remove('on'); void h; }
@@ -6087,6 +6095,7 @@ function returnToPlazaFromShed() {
   launchPlaza();
 }
 let boatTickLogged = false;
+let fwTickLogged = false;
 /** 廣場西側海面：一般廣場才有（休閒房／單挑沒有） */
 function startPlazaBoats() {
   if (!plazaBoatClient()) return;
@@ -6140,6 +6149,8 @@ function startPlazaBoats() {
     });
     updSky();
   } catch (e) { console.error('plaza boats open', e); }
+  // 外海高空煙火：白名單號碼可以放，全廣場一起看
+  try { openPlazaFireworks({ scene, client: plazaBoatClient, low: () => COARSE || mix.eco }); } catch (e) { console.error('plaza fireworks open', e); }
 }
 /** 主選單「釣魚」：這次進廣場改站碼頭棧橋端、面向大海（enterWalk 用掉就清；休閒房／競速不吃） */
 let plazaDockEnter = false;
@@ -6243,7 +6254,7 @@ function launchPlaza(opts?: RaceMatched | { party?: { code?: string; create?: bo
     selfHatLift: () => headTopLift(equipNow('head').id),
     getPlazaSpawn: () => save.plazaSpawn,
     persistPlazaSpawn: (spawn) => { save.plazaSpawn = spawn; persist(); },
-    beforeClose: () => { try { closePlazaBoats(); } catch (e) { console.error('plaza boats close', e); } },
+    beforeClose: () => { try { closePlazaBoats(); } catch (e) { console.error('plaza boats close', e); } try { closePlazaFireworks(); } catch (e) { console.error('plaza fireworks close', e); } },
     shedUnlocked: (loc) => { const l = LOCS.find(x => x.id === loc); return !!l && locOwned(l); },
     shedPromptInfo: (loc) => {
       const l = LOCS.find(x => x.id === loc); const name = shedName(loc);
@@ -7492,6 +7503,7 @@ function frameBody(ts?: number) {
   moonTick(rdt);
   petTick(rdt);
   shake = Math.max(0, shake - rdt);
+  if (plazaMode) { try { tickPlazaFireworks(viewCam(), renderer.domElement.height); } catch (e) { if (!fwTickLogged) { fwTickLogged = true; console.error('plaza fireworks', e); } } }
   if (plazaMode && plazaBoatsOpen()) { try { tickPlazaBoats(rdt, viewCam()); } catch (e) { if (!boatTickLogged) { boatTickLogged = true; console.error('plaza boats', e); } } }
   if (plazaMode && (plazaBoatsActive() || plazaFishBlocksWalk())) { walkMotion.spd = walkMotion.strafe = 0; } else if (walking && bodyPose !== 'lie') walkStep(rdt); else if (walking) { walkMotion.spd = walkMotion.strafe = 0; } else { walkMotion.spd = walkMotion.strafe = 0; }
   let camPitch = pitch - pe * 0.08 + (smokeSitActive && !tpv ? puffCamPitch : 0), camRoll = 0;
@@ -8511,14 +8523,16 @@ function camTick(dt: number) {
       }
       const fx = -Math.sin(yaw + flYaw), fz = -Math.cos(yaw + flYaw);
       const dist = tpDist * tpDistK();
-      const el = Math.min(1.1, Math.max(0.05, tpPitch)), hd = dist * Math.cos(el);
+      // 範圍放寬：往下滑到底＝鏡頭降低再抬頭看天（plazaLook）
+      const orb = plazaTpOrbit(tpPitch), el = orb.el, hd = dist * Math.cos(el);
       // 機關槍高台／樓梯：鏡頭跟著地面高度，避免人上去了相機還留在 y≈1.4
       const gy = plazaGroundY(walkPos.x, walkPos.z);
       const eyeY = (wideView ? 1.55 : 1.4) + gy;
       const cp = _tpCp.set(walkPos.x - fx * hd, eyeY + dist * Math.sin(el) + jumpY * 0.35 - poseK * (lastPose === 'lie' ? 0.7 : 0.35), walkPos.z - fz * hd);
       { const CAP = 2.7 + gy, R = 10.9, hy = eyeY; if (cp.y > CAP) { const k = (CAP - hy) / (cp.y - hy); const ix = walkPos.x + (cp.x - walkPos.x) * k, iz = walkPos.z + (cp.z - walkPos.z) * k; if (Math.abs(ix) < R && Math.abs(iz) < R) { cp.x = ix; cp.z = iz; cp.y = CAP; } } }
+      cp.y = plazaCamFloorY(cp.y, gy);
       if (enter) tpCam.position.copy(cp); else tpCam.position.lerp(cp, kk);
-      { const lookY = (wideView && camera.aspect <= 1.6 ? 1.15 : 1.0) + gy; const lt = _tpLt.set(walkPos.x + fx * 1.2, lookY, walkPos.z + fz * 1.2); if (enter) tpLook.copy(lt); else tpLook.lerp(lt, kk); tpCam.lookAt(tpLook); }
+      { const lookY = (wideView && camera.aspect <= 1.6 ? 1.15 : 1.0) + gy; const lt = _tpLt.set(walkPos.x + fx * 1.2, lookY, walkPos.z + fz * 1.2); if (enter) tpLook.copy(lt); else tpLook.lerp(lt, kk); tpCam.lookAt(orb.lookUp > 0 ? tiltLook(tpCam.position, tpLook, orb.lookUp, _tpTilt) as THREE.Vector3 : tpLook); }
       { const f = tpFovFor('walk'); if (tpCam.fov !== f) { tpCam.fov = f; tpCam.updateProjectionMatrix(); } }
       tpCam.updateMatrixWorld(); return;
     }

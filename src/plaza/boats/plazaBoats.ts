@@ -31,6 +31,7 @@ import { FISH_SYNC, newFishSync, copyFishSync, fishSyncDue, fishSyncLost, fishBa
 import { makeFishMesh } from './fishModel';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
+import { clampBoatLook, tiltLook } from './boatLook';
 import { makeBoatNet, type BoatNet, type BoatDto, type SwimDto, type RamDto, type BoatPosesDto, type BoatsSnap, type DriftBox, type DriftSnap, type DriftClaimed, type DriftShare, type DriftTide, type DriftPull } from './boatNet';
 
 export type BoatSfx = 'splash' | 'bump' | 'hit' | 'dock' | 'launch' | 'warn';
@@ -1291,6 +1292,9 @@ function findPrompt(): Prompt | null {
 /** 在船上／水裡：追船鏡頭（取代第三人稱走路鏡頭） */
 export function plazaBoatsCam(cam: THREE.PerspectiveCamera, dt: number) {
   if (!D || mode === 'walk') return false;
+  // 上船／落水／站起來釣魚：仰角回正
+  const lm = mode + (stand.on ? ':stand' : '');
+  if (lm !== lookMode) { lookMode = lm; lookPitch = 0; }
   const b = mode === 'boat' ? boats[myBoat] : null;
   if (b && stand.on && D.getYaw) {
     // 站在甲板上釣魚：跟岸上一樣的第三人稱，鏡頭繞著人（拖曳轉向），看哪就往哪拋
@@ -1300,7 +1304,7 @@ export function plazaBoatsCam(cam: THREE.PerspectiveCamera, dt: number) {
     camPos.x += (_cp.x - camPos.x) * k; camPos.y += (_cp.y - camPos.y) * k; camPos.z += (_cp.z - camPos.z) * k;
     if (camSnap) camLook.set(_cl.x, _cl.y, _cl.z); else camLook.lerp(_v.set(_cl.x, _cl.y, _cl.z), k);
     camSnap = false;
-    cam.position.copy(camPos); cam.lookAt(camLook);
+    cam.position.copy(camPos); cam.lookAt(lookPitch ? tiltLook(camPos, camLook, lookPitch, _lookT) as THREE.Vector3 : camLook);
     if (cam.fov !== 58) { cam.fov = 58; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
     return true;
@@ -1316,10 +1320,18 @@ export function plazaBoatsCam(cam: THREE.PerspectiveCamera, dt: number) {
   const lx = x + fx * (b ? 5 : 3) * Math.sign(camFront), lz = z + fz * (b ? 5 : 3) * Math.sign(camFront), ly = PB.waterY + (b ? 0.9 : 0.4);
   if (camSnap) camLook.set(lx, ly, lz); else camLook.lerp(_v.set(lx, ly, lz), k);
   camSnap = false;
-  cam.position.copy(camPos); cam.lookAt(camLook);
+  cam.position.copy(camPos); cam.lookAt(lookPitch ? tiltLook(camPos, camLook, lookPitch, _lookT) as THREE.Vector3 : camLook);
   if (cam.fov !== 58) { cam.fov = 58; cam.updateProjectionMatrix(); }
   cam.updateMatrixWorld();
   return true;
+}
+
+/** 船上／水裡上下看：額外仰角（弧度）；給值＝設定（自動夾範圍），回傳目前值 */
+let lookPitch = 0, lookMode = '';
+const _lookT = new THREE.Vector3();
+export function plazaBoatsLook(v?: number) {
+  if (v !== undefined) lookPitch = clampBoatLook(v);
+  return lookPitch;
 }
 
 /** 夜晚：海面月光、碼頭燈、船頭燈、夜光藻航跡 */
