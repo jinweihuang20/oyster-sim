@@ -2979,7 +2979,20 @@ function plazaShellCoordsOk(e: PlazaShellEvent) {
 }
 const _flyMeCam = new THREE.Vector3();
 const _flyMeTp = new THREE.Vector3();
-function plazaFlyShell(e: PlazaShellEvent, onArrive?: () => void, dur = plazaEventFlyTime(e), arc?: number, t0 = 0) {
+/**
+ * 旁觀要不要播飛殼音：打向自己一定播；
+ * 別人剝蚵空甩／丟阿婆／阿婆丟別人＝本機互動音，不同步給旁人。
+ * 真人互丟仍可近距聽到。
+ */
+function plazaBystanderShellSfx(e: PlazaShellEvent) {
+  const me = plazaConnId();
+  if (me && e.toConnId === me) return true;
+  if (!e.toConnId) return false; // 空丟／丟地上
+  if (plazaRemoteIsNpc(e.toConnId) === true) return false;
+  if (plazaRemoteIsNpc(e.fromConnId) === true) return false;
+  return true;
+}
+function plazaFlyShell(e: PlazaShellEvent, onArrive?: () => void, dur = plazaEventFlyTime(e), arc?: number, t0 = 0, silent = false) {
   if (!plazaShellCoordsOk(e)) return;
   if (flyers.length > 40) return; // 連丟時節流，避免手機 WebGL 爆掉
   const sh = new THREE.Mesh(halfGeo, shellBotMat);
@@ -2996,8 +3009,8 @@ function plazaFlyShell(e: PlazaShellEvent, onArrive?: () => void, dur = plazaEve
     : atMeTp ? () => plazaSelfBleedPos(_flyMeTp)
       : e.toConnId ? () => { const h = plazaRemoteHead(e.toConnId); return h ? track.set(h.x, h.y, h.z) : fixed; }
         : fixed;
-  // 打向自己：一定播；旁觀只聽得見可聽範圍內（外海不聽到廣場、岸上不聽到遠海）
-  if (atMeFp || atMeTp || plazaCanHear(e.fromX, e.fromZ)) {
+  // 打向自己：一定播；旁觀僅可聽範圍＋允許同步的互動（外海／岸上互不串）
+  if (!silent && (atMeFp || atMeTp || (plazaBystanderShellSfx(e) && plazaCanHear(e.fromX, e.fromZ)))) {
     try { SFX.whoosh(); } catch { /* */ }
   }
   fly(sh, from, to, dur, arc ?? (atMeFp ? 0.4 : 0.35), () => { try { scene.remove(sh); onArrive?.(); } catch { /* */ } }, t0);
@@ -3096,12 +3109,15 @@ function resolvePlazaShellHitFx(e: PlazaShellHitEvent) {
   if (e.connId) plazaBoatsSway(e.connId);
   const me = plazaConnId();
   const selfHit = !!(me && e.connId === me);
+  // 阿婆被砸：音效只給動手的人（本機落地已播），旁觀只留畫面／噴血
+  const npcHit = !selfHit && plazaRemoteIsNpc(e.connId) === true;
   if (selfHit && !tpv) {
     try { SFX.hitNpc(); } catch { /* */ }
     return;
   }
   if (!selfHit && !plazaCanHear(e.x, e.z)) return;
   plazaBleedBurst(new THREE.Vector3(e.x, e.y, e.z));
+  if (npcHit) return;
   try { SFX.hitNpc(); } catch { /* */ }
 }
 
@@ -6236,24 +6252,27 @@ function launchPlaza(opts?: RaceMatched | { party?: { code?: string; create?: bo
         // 旁觀：殼在丟出當下就在飛，收到時從弧線對應進度接著飛（扣掉估計延遲），和丟的人、被丟的人同時落地。
         // 阿婆主動丟玩家（被丟者有蓄力預警）：等蓄力完才飛。
         const fly = plazaEventFlyTime(e);
+        const muteSfx = !plazaBystanderShellSfx(e);
         const npcThrow = e.reflect !== true && plazaRemoteIsNpc(e.fromConnId) === true && !!e.toConnId && plazaRemoteIsNpc(e.toConnId) === false;
         if (npcThrow) {
           const gen = plazaShellGen;
-          later(PLAZA_NPC_WINDUP, () => { if (gen !== plazaShellGen || !plazaMode) return; plazaPlayThrowFx(e.fromConnId); plazaFlyShell(e, undefined, fly); });
+          later(PLAZA_NPC_WINDUP, () => {
+            if (gen !== plazaShellGen || !plazaMode) return;
+            plazaPlayThrowFx(e.fromConnId);
+            plazaFlyShell(e, undefined, fly, undefined, 0, muteSfx);
+          });
           return;
         }
         const { k0 } = plazaCatchUp(fly, plazaLatNow());
         plazaPlayThrowFx(e.fromConnId);
-        // 別人丟中阿婆：落地時播工寮同款受擊（丟的人自己已在本機落地處理）
+        // 別人丟中阿婆：旁觀只播抱頭畫面，哎唷／砸中音留在動手者本機
         const hitNpc = !!e.toConnId && plazaRemoteIsNpc(e.toConnId) === true;
         plazaFlyShell(e, hitNpc ? () => {
           try {
             plazaNpcHurt(e.toConnId, mix.gore);
-            SFX.aia();
-            later(0.15, () => tone(380, 0.6, 0.12, 'sawtooth', 0, 220));
             if (mix.gore) bleed(18, new THREE.Vector3(e.toX, e.toY + 0.1, e.toZ), false);
           } catch { /* */ }
-        } : undefined, fly, undefined, k0);
+        } : undefined, fly, undefined, k0, muteSfx);
       } catch (err) { console.error('plaza shell throw', err); }
     },
     onShellInbound: (e) => {
