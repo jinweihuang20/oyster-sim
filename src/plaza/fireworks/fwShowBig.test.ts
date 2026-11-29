@@ -159,3 +159,25 @@ describe('煙火大秀：選單', () => {
     expect(fwErrText('bad_mode')).toContain('不認得');
   });
 });
+
+describe('煙火公告：不講是誰放的，只講有煙火跟大概多久', () => {
+  it('單發講秒數、大秀講分鐘，時間從排程算；中途進場講剩下的', async () => {
+    const { fwAnnounce, fwDurText, fwEndSec } = await import('./fwShow');
+    const single = normFwShow({ id: 1, by: '某人 #5636', type: 'peony', color: 'red', startIn: 700, durationMs: 6000, bursts: [{ t: 1500, rise: 1500, lx: -190, lz: 0, x: -189, y: 50, z: 0, kind: 0, hue: 0, hue2: 0, n: 60, r: 30 }] })!;
+    const msg = fwAnnounce(single, -0.7);
+    expect(msg).toBe(`外海有煙火，往碼頭西邊海上看（約 ${Math.ceil(fwEndSec(single))} 秒）`);
+    expect(msg).not.toContain('某人');
+    expect(msg).not.toContain('5636');
+    const big = fixture('fw60-choreo.json');
+    expect(fwAnnounce(big, 0)).toBe('煙火大秀開始，約 1 分鐘，往碼頭西邊海上看');
+    expect(fwAnnounce(big, 30, true)).toMatch(/^外海正在放煙火大秀，還有約 3\d 秒，往碼頭西邊海上看$/);
+    expect(fwDurText(300)).toBe('5 分鐘');
+    expect(fwDurText(45.2)).toBe('46 秒');
+  });
+
+  it('選單程式的公告／停止提示不放施放者名字', () => {
+    const src = readFileSync(fileURLToPath(new URL('./plazaFireworks.ts', import.meta.url)), 'utf8');
+    expect(src).not.toMatch(/toast\([^\n]*\.by\b/);
+    expect(src).not.toMatch(/x\?\.by|s\.by/);
+  });
+});

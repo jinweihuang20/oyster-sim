@@ -2689,7 +2689,7 @@ body .clTabs button{
   z-index:30;pointer-events:auto
 }
 #flagBtn.on:active,#flagPullBtn.on:active{background:rgba(28,32,38,.75)!important}
-#flagBtn .ic,#flagPullBtn .ic{flex:0 0 auto}
+#flagBtn .ic,#flagPullBtn .ic{flex:0 0 auto;width:18px;height:18px}
 .flagShop{margin:12px 0 8px;padding:12px 14px;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(22,28,36,.32)}
 .flagShop .flagLead{margin:6px 0 10px;font-size:13px;line-height:1.45;opacity:.88}
 .flagShop .flagLbl{display:block;margin:8px 0 6px;font-size:13px}
@@ -4429,6 +4429,9 @@ body.tideOn #tidePill{display:flex}
   #boatDive{bottom:calc(var(--sa-bottom,0px) + 64px)}
   #boatNote{top:calc(var(--sa-top,0px) + 48px);font-size:12px}
 }
+/* 「動作」選單展開時（只會在岸上走路時展開）：碼頭邊的情境鈕（上船開、釣魚、蚵棚那一欄）先讓開，
+   不然會疊在 煙火／收旗／插旗／藥品／躺 上面；收合動作選單就回來（鍵盤 E／G 照樣能用） */
+body.poseOpen:not(.plazaBoating) #boatUi #boatAct,body.poseOpen:not(.plazaBoating) #boatUi #boatRackBar{visibility:hidden!important;pointer-events:none!important}
 /* 碼頭方向指示（在船上／水裡；碼頭不在畫面內時貼邊） */
 #boatDockInd{position:absolute;left:-22px;top:-22px;display:none;flex-direction:column;align-items:center;gap:2px;pointer-events:none;will-change:transform}
 #boatDockInd.on{display:flex}

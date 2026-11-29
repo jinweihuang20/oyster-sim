@@ -12,7 +12,7 @@ import { toast } from '../../ui/dom';
 import { noise, tone } from '../../audio';
 import { makeFwView, type FwView } from './fwView';
 import {
-  normFwShow, fwLocalStart, fwErrText, isFwType, isFwColor, isFwShowMode,
+  normFwShow, fwLocalStart, fwErrText, fwAnnounce, isFwType, isFwColor, isFwShowMode,
   FW_TYPES, FW_TYPE_LABEL, fwIcon, FW_COLORS, FW_COLOR_LABEL, FW_COLOR_HUE, hsl,
   FW_SHOW_MODES, FW_SHOW_MODE_LABEL, FW_SHOW_SECS, fwSecLabel, FW_KIND,
   type FwShow, type FwType, type FwColor, type FwShowMode,
@@ -102,11 +102,10 @@ function startShow(raw: unknown, fromState: boolean) {
   soundIdx = s.bursts.findIndex(b => b.t / 1000 > t);
   if (soundIdx < 0) soundIdx = s.bursts.length;
   view.play(s, t0);
-  const big = s.mode !== 'single';
-  const what = big ? `煙火大秀（${FW_SHOW_MODE_LABEL[s.mode as FwShowMode]}）` : `${FW_TYPE_LABEL[s.type as FwType] ?? ''}煙火`;
-  if (pendingMine) { pendingMine = false; toast(big ? '煙火大秀開始了' : `${what}升空了`, '#ffd27a', 2.2, 'top'); }
-  else if (!fromState) toast(`${s.by || '有人'} 在外海${big ? '開始' : '放'}${what}，往碼頭外的西邊海上看`, '#ffd27a', 3.2, 'top');
-  else if (big) toast(`外海正在放煙火大秀，往碼頭外的西邊海上看`, '#ffd27a', 3, 'top');
+  // 公告不講是誰放的：只講有煙火、大概多久（從排程算）
+  const el = nowSec() - t0;
+  if (pendingMine || !fromState || s.mode !== 'single') toast(fwAnnounce(s, el, fromState && el > 1), '#ffd27a', 3.2, 'top');
+  pendingMine = false;
   syncPick();
 }
 
@@ -118,7 +117,7 @@ function haltShow(x: any) {
   const now = nowSec();
   view.halt(now);
   haltSec = Math.min(haltSec, now - showStart);
-  if (show.mode !== 'single') toast(`煙火大秀提前結束${x?.by ? `（${x.by}）` : ''}`, '#ffd27a', 2.4, 'top');
+  if (show.mode !== 'single') toast('煙火大秀提前結束', '#ffd27a', 2.4, 'top');
   syncPick();
 }
 

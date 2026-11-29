@@ -79,7 +79,7 @@ export const FW_COLORS = ['random', 'red', 'gold', 'green', 'blue', 'purple', 'p
 export type FwColor = typeof FW_COLORS[number];
 export const FW_COLOR_HUE: Record<Exclude<FwColor, 'random'>, number> = { red: 355, gold: 42, green: 135, blue: 205, purple: 280, pink: 325 };
 export const FW_COLOR_LABEL: Record<FwColor, string> = { random: '隨機', red: '紅', gold: '金', green: '綠', blue: '藍', purple: '紫', pink: '粉' };
-/** 圖示：icons.css 的 .ic-* 遮罩圖示（全站 .ic 是 background＋mask，不能直接放 <svg class="ic">，會變實心方塊） */
+/** 圖示：icons.css 的 .ic-* 遮罩圖示（全站 .ic 是 background＋mask，不能直接放帶 ic class 的 svg，會變實心方塊） */
 export const FW_ICON_IDS = {
   btn: 'fw', peony: 'fwPeony', willow: 'fwWillow', ring: 'fwRing', heart: 'fwHeart', salvo: 'fwSalvo', random: 'fwRandom', close: 'fwClose',
   chrysanthemum: 'fwChrys', palm: 'fwPalm', crossette: 'fwCross', kamuro: 'fwKamuro', strobe: 'fwStrobe', pistil: 'fwPistil', saturn: 'fwSaturn', smiley: 'fwSmiley',
@@ -492,6 +492,23 @@ export function fwBurstsBetween(s: FwShow, prevSec: number, nowSec: number): FwB
   const out: FwBurst[] = [];
   for (const b of s.bursts) { const t = b.t / 1000; if (t > prevSec && t <= nowSec) out.push(b); }
   return out;
+}
+
+/** 時間長度文字：55 秒以下講秒，其餘講分鐘（四捨五入，至少 1 分鐘） */
+export function fwDurText(sec: number) {
+  const s = Math.max(1, Math.ceil(sec));
+  return s < 55 ? `${s} 秒` : `${Math.max(1, Math.round(s / 60))} 分鐘`;
+}
+
+/**
+ * 開放時的公告（不講是誰放的）：時間從排程算（最後一顆星熄滅），中途進場算剩下的。
+ * elapsedSec＝現在是開場後幾秒（還沒開場是負的）。
+ */
+export function fwAnnounce(s: FwShow, elapsedSec: number, joinedLate = false) {
+  const left = fwEndSec(s) - Math.max(0, elapsedSec);
+  const d = fwDurText(left);
+  if (s.mode === 'single') return `外海有煙火，往碼頭西邊海上看（約 ${d}）`;
+  return joinedLate ? `外海正在放煙火大秀，還有約 ${d}，往碼頭西邊海上看` : `煙火大秀開始，約 ${d}，往碼頭西邊海上看`;
 }
 
 /** 按鈕錯誤訊息（國語、中性） */
