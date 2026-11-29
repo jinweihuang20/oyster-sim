@@ -37,6 +37,7 @@ import { initHudMenu } from './ui/hudMenu';
 import { initCookBroadcast, syncCookDexOnce } from './meta/cookBroadcast';
 import { initFood, openFood, openFoodStall, renderFoodStall, rollShuck, rollScoop, rollAma, dailyFoodBag, renderFoodShop } from './food/pantry';
 import { foodStallSpawn, PLAZA_LAMP_XZ } from './plaza/layout';
+import { plazaDockSpawn } from './plaza/dockSpawn';
 import {
   checkCode, REDEEM_MESSAGES, type RedeemCodeDef, applyOutfitToRig, headTopLift,
   syncEqPreview, refreshEqPreview, stopEqPreview, ODD,
@@ -2460,7 +2461,7 @@ const needle = (ms = performance.now()) => {
   return u < 0.5 ? u * 2 : 2 - u * 2;
 };
 (window as any).__sim = () => ({ t: SHIFT - timeLeft, c: npcs.map(n => n.count), names: npcs.map(n => n.name) });
-(window as any).__dbg = { boats: plazaBoatsDbg, fish: plazaBoatsDbg.fish, fish3d: fish3dDbg, gfx: () => { const inf = renderer.info; inf.autoReset = false; inf.reset(); renderer.render(scene, viewCam()); const r = { calls: inf.render.calls, tris: inf.render.triangles, geos: inf.memory.geometries, tex: inf.memory.textures, progs: inf.programs?.length ?? 0 }; inf.autoReset = true; return r; }, night: (k?: number) => { (globalThis as any).__nightK = k; updSky(); return k; }, warn: () => { const n = npcs[npcs.length - 1]; if (n) { n.throwCd = 999; windUp(n); n.windup = (window as any).__wu ?? 60; n.w0 = n.windup; } }, state: () => ({ state, phase, walking, paused: (globalThis as any).__paused }), sea: seaDbg, seaSkip: (oy?: number, big?: number) => seaDbg.skip(oy, big), pileEnd: () => { if (seaRun && state === 'play') { seaRun.left = 0; clearBasinOysters(); syncSeaPile(); goPick(); } }, pile: () => (seaRun ? { left: seaRun.left, bigLeft: seaRun.bigLeft, basin: basinOy.length, haul: seaRun.haul, on: seaPileOn() } : null), tide: () => { if (state === 'play' && isWaisan() && !tideOnNow) startTide(); return { tideOnNow, dayBig, dayBigTide, big: basinOy.filter(o => o.userData.big).length, all: basinOy.length }; } };
+(window as any).__dbg = { boats: plazaBoatsDbg, fish: plazaBoatsDbg.fish, fish3d: fish3dDbg, gfx: () => { const inf = renderer.info; inf.autoReset = false; inf.reset(); renderer.render(scene, viewCam()); const r = { calls: inf.render.calls, tris: inf.render.triangles, geos: inf.memory.geometries, tex: inf.memory.textures, progs: inf.programs?.length ?? 0 }; inf.autoReset = true; return r; }, night: (k?: number) => { (globalThis as any).__nightK = k; updSky(); return k; }, warn: () => { const n = npcs[npcs.length - 1]; if (n) { n.throwCd = 999; windUp(n); n.windup = (window as any).__wu ?? 60; n.w0 = n.windup; } }, state: () => ({ state, phase, walking, paused: (globalThis as any).__paused }), pos: () => ({ x: walkPos.x, z: walkPos.z, yaw }), sea: seaDbg, seaSkip: (oy?: number, big?: number) => seaDbg.skip(oy, big), pileEnd: () => { if (seaRun && state === 'play') { seaRun.left = 0; clearBasinOysters(); syncSeaPile(); goPick(); } }, pile: () => (seaRun ? { left: seaRun.left, bigLeft: seaRun.bigLeft, basin: basinOy.length, haul: seaRun.haul, on: seaPileOn() } : null), tide: () => { if (state === 'play' && isWaisan() && !tideOnNow) startTide(); return { tideOnNow, dayBig, dayBigTide, big: basinOy.filter(o => o.userData.big).length, all: basinOy.length }; } };
 (window as any).__pryReset = (d = 2) => { diff = d; progress = 0; crackedNow = false; setPhase('twist'); };
 (window as any).__pry = () => { if (phase !== 'twist') return null; const f = prySp(), per = 1000 / f, th = (PRY_C / 2) * per; const el = (performance.now() - needleStart) % per; return { wait: ((th - el) % per + per) % per, phase, progress }; };
 function pryFx(ok: boolean, txt: string) { gauge.classList.remove('hit', 'miss'); void gauge.offsetWidth; gauge.classList.add(ok ? 'hit' : 'miss'); const pp = $('ppop'); pp.textContent = txt; pp.className = ''; void pp.offsetWidth; pp.className = ok ? 'ok' : 'bad'; }
@@ -6131,6 +6132,8 @@ function startPlazaBoats() {
     updSky();
   } catch (e) { console.error('plaza boats open', e); }
 }
+/** 主選單「釣魚」：這次進廣場改站碼頭棧橋端、面向大海（enterWalk 用掉就清；休閒房／競速不吃） */
+let plazaDockEnter = false;
 function launchPlaza(opts?: RaceMatched | { party?: { code?: string; create?: boolean } }) {
   if (isDeathmatchActive() || isPlazaActive()) return;
   // 跟進工寮一樣：還沒取名字先取名，取好才進廣場（所有進廣場的路都經過這裡）
@@ -6408,7 +6411,9 @@ function launchPlaza(opts?: RaceMatched | { party?: { code?: string; create?: bo
       state = 'play'; syncShiftUi();
       moonReset(); // 0 NPC
       // 入場用上次離開位置；坐著離開且椅被佔則站旁邊避開
-      { const spawn = plazaResolveEnterSpawn(); walkPos.set(spawn.x, 1.55, spawn.z); tYaw = yaw = spawn.yaw; }
+      const dockEnter = plazaDockEnter && !isPlazaRaceMode() && !isPlazaPartyMode();
+      plazaDockEnter = false;
+      { const spawn = dockEnter ? plazaDockSpawn() : plazaResolveEnterSpawn(); walkPos.set(spawn.x, 1.55, spawn.z); tYaw = yaw = spawn.yaw; }
       tPitch = pitch = -0.18;
       plazaEnterWalkPose(false);
       plazaEnsureTpView();
@@ -6422,7 +6427,8 @@ function launchPlaza(opts?: RaceMatched | { party?: { code?: string; create?: bo
       toastTop(
         isPlazaRaceMode() ? '單挑競速・對座剝蚵，可偷／丟／傘'
           : isPlazaPartyMode() ? `休閒房${currentPartyCode() ? '・' + currentPartyCode() : ''}・中央八座，可換位`
-            : '蚵仔廣場・休閒剝蚵，隨便坐、不趕時間',
+            : dockEnter ? '廣場碼頭・面向大海，按「釣魚」就能拋竿'
+              : '蚵仔廣場・休閒剝蚵，隨便坐、不趕時間',
         TOP_SEC.info,
       );
       if (isPlazaRaceMode()) refreshPet();
@@ -8173,6 +8179,19 @@ function goFoodStall() {
   launchPlaza();
 }
 $('oFood').onclick = () => openFood();
+/** 主選單「釣魚」：跟「進入廣場」同一條路進公開廣場，入場直接站在碼頭棧橋端、面向大海 */
+function goFishDock() {
+  if (plazaMode || state === 'play' || isDeathmatchActive() || isPlazaActive()) { toast('收工回主選單後再去碼頭', '#ffd76a'); return; }
+  if (!$('overlay').classList.contains('show')) { toast('回到主選單後再去碼頭', '#ffd76a'); return; }
+  if (!save.tutDone) { toast('先完成教學再去碼頭釣魚', '#ffd76a'); return; }
+  if (!save.name) { ensureNameThen(() => goFishDock()); return; }
+  audio();
+  plazaDockEnter = true;
+  launchPlaza();
+  // 取名字等流程沒進場就不要留著，免得下次按「進入廣場」也被送到碼頭
+  if (!isPlazaActive()) plazaDockEnter = false;
+}
+$('oFish').onclick = () => goFishDock();
 
 // 第一次教學開始前取名字（只出現一次）；關面板後再進工寮／教學
 let nameAfter: (() => void) | null = null;
