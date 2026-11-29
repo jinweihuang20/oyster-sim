@@ -63,3 +63,57 @@ test('廣場開啟時也掃 plazaSea（碼頭／步道），釣魚第三人稱�
   expect(opacityOf(mesh)).toBeCloseTo(0.2, 5);
   clearTpCamOcclude();
 });
+
+test('CR-46：大型合併網格（上千面）走分塊射線，擋在中間一樣會淡化；旁邊的不會', () => {
+  clearTpCamOcclude();
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 50);
+  camera.position.set(0, 1, 5);
+  camera.updateMatrixWorld();
+  const focus = new THREE.Vector3(0, 1, 0);
+  const big = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2, 40, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+  big.position.set(0, 1, 2.5);
+  const side = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2, 40, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+  side.position.set(6, 1, 2.5);
+  scene.add(big, side);
+  scene.updateMatrixWorld(true);
+  tickTpCamOcclude(1 / 60, scene, camera, focus, true, true);
+  expect(opacityOf(big)).toBeCloseTo(0.2, 5);
+  expect(opacityOf(side)).toBe(1);
+  clearTpCamOcclude();
+});
+
+test('CR-46：隱藏的、蒙皮角色、標記略過的物件不參與透視（也不做射線）', () => {
+  const { scene, camera, focus, mesh } = setup();
+  mesh.visible = false;
+  const skinned = new THREE.SkinnedMesh(new THREE.BoxGeometry(1.2, 2, 0.2), new THREE.MeshBasicMaterial());
+  skinned.position.set(0, 1, 3);
+  let called = 0; skinned.raycast = () => { called++; };
+  scene.add(skinned);
+  scene.updateMatrixWorld(true);
+  tickTpCamOcclude(1 / 60, scene, camera, focus, true, true);
+  expect(called).toBe(0);
+  expect(opacityOf(mesh)).toBe(1);
+  clearTpCamOcclude();
+});
+
+test('CR-46：大型網格只測目前 drawRange 內的三角形（分棟裁剪掉的那段不會被淡化）', () => {
+  clearTpCamOcclude();
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 50);
+  camera.position.set(0, 1, 5);
+  camera.updateMatrixWorld();
+  const focus = new THREE.Vector3(0, 1, 0);
+  const geo = new THREE.PlaneGeometry(1.5, 2, 40, 40);
+  const big = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+  big.position.set(0, 1, 2.5);
+  scene.add(big);
+  scene.updateMatrixWorld(true);
+  geo.setDrawRange(0, 0);
+  tickTpCamOcclude(1 / 60, scene, camera, focus, true, true);
+  expect(opacityOf(big)).toBe(1);
+  geo.setDrawRange(0, Infinity);
+  tickTpCamOcclude(1 / 60, scene, camera, focus, true, true);
+  expect(opacityOf(big)).toBeCloseTo(0.2, 5);
+  clearTpCamOcclude();
+});

@@ -91,7 +91,7 @@ export function makeWorldLabel(
   // 不寫深度；與場景的遮擋改由本機角色第二趟上色處理
   // overlay：再晚一趟畫，連本機／別人的身體都不會蓋住
   sprite.renderOrder = overlay ? 40 : (kind === 'bubble' ? 31 : 30);
-  if (overlay) sprite.layers.set(OVERLAY_LABEL_LAYER);
+  if (overlay) { sprite.layers.set(OVERLAY_LABEL_LAYER); overlaySprites.add(sprite); }
   let text = '';
   let opacity = 1;
   let nameFrame = false;
@@ -219,6 +219,7 @@ export function makeWorldLabel(
     mat.map?.dispose();
     mat.dispose();
     sprite.removeFromParent();
+    overlaySprites.delete(sprite);
   };
 
   setText(initial || ' ', true);
@@ -234,6 +235,17 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.arcTo(x, y + h, x, y, rr);
   ctx.arcTo(x, y, x + w, y, rr);
   ctx.closePath();
+}
+
+/** overlay 名牌（寵物對話）：沒有任何一個在畫面上時跳過第三趟 render */
+const overlaySprites = new Set<THREE.Sprite>();
+function overlayLive(scene: THREE.Object3D) {
+  for (const s of overlaySprites) {
+    let p: THREE.Object3D | null = s, ok = true;
+    while (p) { if (!p.visible) { ok = false; break; } if (p === scene) break; p = p.parent; }
+    if (ok && p === scene) return true;
+  }
+  return false;
 }
 
 /** 本機第三人稱角色專用圖層：主畫面（含名牌）畫完後再畫一次，蓋住疊在自己身上的名牌 */
@@ -270,6 +282,7 @@ export function renderSceneWithLocalAvatarOnTop(
 ) {
   const prevObjLayers: { obj: THREE.Object3D; mask: number }[] = [];
   const hasLocal = !!localRoot?.visible;
+  const hasOverlay = overlayLive(scene);
   if (hasLocal) {
     if (!_localCache || _localCache.root !== localRoot) {
       const nodes: THREE.Object3D[] = [];
@@ -282,11 +295,14 @@ export function renderSceneWithLocalAvatarOnTop(
       prevObjLayers.push({ obj: o, mask: o.layers.mask });
       o.layers.set(LOCAL_AVATAR_LAYER);
     }
+  }
+  if (hasLocal || hasOverlay) {
     if (!_lightsCached) {
       _lightsCached = [];
       scene.traverse(o => { if ((o as THREE.Light).isLight) _lightsCached!.push(o as THREE.Light); });
     }
-    for (let i = 0; i < _lightsCached.length; i++) _lightsCached[i].layers.enable(LOCAL_AVATAR_LAYER);
+    // 燈也要在 overlay 層：否則第三趟燈數變 0，three 每幀兩次判定燈光狀態改變，所有材質都重跑 getProgram（CR-46 量到約 5% 主執行緒）
+    for (let i = 0; i < _lightsCached.length; i++) { _lightsCached[i].layers.enable(LOCAL_AVATAR_LAYER); _lightsCached[i].layers.enable(OVERLAY_LABEL_LAYER); }
   }
   const prevMask = camera.layers.mask;
   const prevAuto = renderer.autoClear;
@@ -295,6 +311,7 @@ export function renderSceneWithLocalAvatarOnTop(
   const prevAutoStencil = renderer.autoClearStencil;
   const prevShadow = renderer.shadowMap.enabled;
   const prevBg = scene.background;
+  const prevMwAuto = scene.matrixWorldAutoUpdate;
   try {
     renderer.render(scene, camera);
     // Three.js 只要 scene.background 是 Color，即使 autoClear=false 也會 forceClear 整張畫布（含深度），世界就會被清掉只剩本機角色
@@ -304,13 +321,17 @@ export function renderSceneWithLocalAvatarOnTop(
     renderer.autoClearStencil = false;
     renderer.shadowMap.enabled = false;
     scene.background = null;
+    // 第一趟已更新整棵場景的 matrixWorld；後面幾趟不必再走一次幾千個節點
+    scene.matrixWorldAutoUpdate = false;
     if (hasLocal) {
       camera.layers.set(LOCAL_AVATAR_LAYER);
       renderer.render(scene, camera);
     }
-    // 寵物對話：關深度、最後再畫，玩家身體（含本機第三身的腿）不會擋住
-    camera.layers.set(OVERLAY_LABEL_LAYER);
-    renderer.render(scene, camera);
+    // 寵物對話：關深度、最後再畫，玩家身體（含本機第三身的腿）不會擋住；畫面上沒有就不畫這一趟
+    if (hasOverlay) {
+      camera.layers.set(OVERLAY_LABEL_LAYER);
+      renderer.render(scene, camera);
+    }
   } finally {
     for (const { obj, mask } of prevObjLayers) obj.layers.mask = mask;
     camera.layers.mask = prevMask;
@@ -320,5 +341,6 @@ export function renderSceneWithLocalAvatarOnTop(
     renderer.autoClearStencil = prevAutoStencil;
     renderer.shadowMap.enabled = prevShadow;
     scene.background = prevBg;
+    scene.matrixWorldAutoUpdate = prevMwAuto;
   }
 }

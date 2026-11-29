@@ -89,12 +89,6 @@ function meshRaycastable(mesh: THREE.Mesh): boolean {
   return !!(pos && pos.array && pos.count > 0);
 }
 
-function isGroundHit(h: THREE.Intersection): boolean {
-  if (h.point.y < 0.28) return true;
-  const ny = h.normal ? h.normal.y : (h.face ? h.face.normal.y : 0);
-  return ny > 0.55 && h.point.y < 0.55;
-}
-
 function prepareSnaps(mesh: THREE.Mesh): MatSnap[] | null {
   const cached = mesh.userData._tpOccSnaps as MatSnap[] | undefined;
   if (cached) {
@@ -161,6 +155,8 @@ export function clearTpCamOcclude() {
   faded.clear();
   want.clear();
   scanAcc = SCAN_GAP;
+  cand.length = 0;
+  candAge = CAND_REFRESH;
 }
 
 export function tickTpCamOcclude(
@@ -207,21 +203,146 @@ function collectRoots(scene: THREE.Scene, camera: THREE.Camera): THREE.Object3D[
   return roots;
 }
 
-function addHits(roots: THREE.Object3D[], maxAdd: number) {
-  if (maxAdd <= 0) return 0;
-  let hits: THREE.Intersection[];
-  try {
-    hits = ray.intersectObjects(roots, true);
-  } catch {
-    return 0;
+/**
+ * 候選物件（CR-46 降溫）：以前每次掃描都對整個 plazaWorld 遞迴 raycast，
+ * 隱藏物件、遠端角色（SkinnedMesh 要逐頂點 CPU 蒙皮）、InstancedMesh 都先算完三角形才被 skipObject 丟掉，
+ * 在 24 人廣場吃掉主執行緒約一半。改成走訪時就剪枝，結果相同（被剪掉的本來就不會淡化）。
+ */
+const cand: THREE.Mesh[] = [];
+let candAge = 99;
+const CAND_REFRESH = 0.5;
+function prunable(o: THREE.Object3D): boolean {
+  if (!o.visible) return true;
+  if (o.userData?.skipTpOcclude || o.userData?.tpOcclude) return true;
+  if (o.name && SKIP_NAME.has(o.name)) return true;
+  if ((o as THREE.Light).isLight || (o as THREE.Camera).isCamera) return true;
+  if ((o as THREE.Sprite).isSprite || (o as THREE.SkinnedMesh).isSkinnedMesh) return true;
+  // 合批的靜態零件（吊扇轉子等）標了 tpFadeOk 的照舊參與
+  if ((o as THREE.InstancedMesh).isInstancedMesh && !o.userData?.tpFadeOk) return true;
+  if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine) return true;
+  for (const r of ignoreRoots) if (o === r) return true;
+  return false;
+}
+function collectCand(o: THREE.Object3D) {
+  if (prunable(o)) return;
+  if ((o as THREE.Mesh).isMesh && meshRaycastable(o as THREE.Mesh)) cand.push(o as THREE.Mesh);
+  for (const c of o.children) collectCand(c);
+}
+function refreshCand(roots: THREE.Object3D[]) {
+  cand.length = 0;
+  for (const r of roots) {
+    // 根節點的祖先若被藏／標記略過，整棵都不用掃
+    let p: THREE.Object3D | null = r.parent, skip = false;
+    while (p) { if (!p.visible || p.userData?.skipTpOcclude || (p.name && SKIP_NAME.has(p.name))) { skip = true; break; } p = p.parent; }
+    if (!skip) collectCand(r);
   }
+  candAge = 0;
+}
+
+/** 大型合併網格（碼頭、海堤等上萬面）：分塊包圍盒，只測射線經過的那幾塊三角形 */
+const CHUNK = 96;
+const BIG_TRIS = 1200;
+type Chunks = { geo: THREE.BufferGeometry; ver: number; boxes: THREE.Box3[] };
+const _inv = new THREE.Matrix4();
+const _lray = new THREE.Ray();
+const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _hit = new THREE.Vector3(), _nrm = new THREE.Vector3();
+const _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3();
+const _sph = new THREE.Sphere();
+function triCount(g: THREE.BufferGeometry) {
+  const n = g.index ? g.index.count : g.attributes.position.count;
+  return Math.floor(n / 3);
+}
+function vidx(g: THREE.BufferGeometry, i: number) { return g.index ? g.index.getX(i) : i; }
+function chunksOf(mesh: THREE.Mesh): Chunks {
+  const g = mesh.geometry as THREE.BufferGeometry;
+  const pos = g.attributes.position;
+  const ver = (pos as THREE.BufferAttribute).version ?? 0;
+  const c = mesh.userData._tpOccChunks as Chunks | undefined;
+  if (c && c.geo === g && c.ver === ver) return c;
+  // 分塊涵蓋整份幾何；drawRange（例如分棟裁剪）在射線時才套用
+  const tris = triCount(g);
+  const boxes: THREE.Box3[] = [];
+  for (let t0 = 0; t0 < tris; t0 += CHUNK) {
+    const b = new THREE.Box3();
+    const t1 = Math.min(tris, t0 + CHUNK);
+    for (let t = t0; t < t1; t++) for (let k = 0; k < 3; k++) { _va.fromBufferAttribute(pos, vidx(g, t * 3 + k)); b.expandByPoint(_va); }
+    boxes.push(b);
+  }
+  const out = { geo: g, ver, boxes };
+  mesh.userData._tpOccChunks = out;
+  return out;
+}
+type Hit = { object: THREE.Mesh; distance: number; py: number; ny: number };
+const hitBuf: Hit[] = [];
+function raycastBig(mesh: THREE.Mesh, out: Hit[]) {
+  const g = mesh.geometry as THREE.BufferGeometry;
+  const pos = g.attributes.position;
+  const ch = chunksOf(mesh);
+  _inv.copy(mesh.matrixWorld).invert();
+  _lray.copy(ray.ray).applyMatrix4(_inv);
+  const mat = Array.isArray(mesh.material) ? null : mesh.material;
+  const cull = !!mat && mat.side === THREE.FrontSide;
+  const all = triCount(g);
+  const dr0 = Math.max(0, Math.floor(g.drawRange.start / 3));
+  const dr1 = Math.min(all, Math.floor((g.drawRange.start + Math.min(g.drawRange.count, all * 3)) / 3));
+  for (let ci = 0; ci < ch.boxes.length; ci++) {
+    if ((ci + 1) * CHUNK <= dr0 || ci * CHUNK >= dr1) continue;
+    if (!_lray.intersectsBox(ch.boxes[ci]!)) continue;
+    const t1 = Math.min(dr1, (ci + 1) * CHUNK);
+    for (let t = Math.max(dr0, ci * CHUNK); t < t1; t++) {
+      const i = t * 3;
+      _va.fromBufferAttribute(pos, vidx(g, i));
+      _vb.fromBufferAttribute(pos, vidx(g, i + 1));
+      _vc.fromBufferAttribute(pos, vidx(g, i + 2));
+      if (!_lray.intersectTriangle(_va, _vb, _vc, cull, _hit)) continue;
+      _hit.applyMatrix4(mesh.matrixWorld);
+      const d = ray.ray.origin.distanceTo(_hit);
+      if (d < ray.near || d > ray.far) continue;
+      _e1.subVectors(_vc, _vb); _e2.subVectors(_va, _vb);
+      _nrm.crossVectors(_e1, _e2).normalize().transformDirection(mesh.matrixWorld);
+      out.push({ object: mesh, distance: d, py: _hit.y, ny: _nrm.y });
+    }
+  }
+}
+const _ints: THREE.Intersection[] = [];
+/** 射線段的包圍球粗篩：鏡頭到玩家只有幾公尺，大部分物件可直接跳過 */
+function segNear(mesh: THREE.Mesh): boolean {
+  const g = mesh.geometry as THREE.BufferGeometry;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  _sph.copy(g.boundingSphere!).applyMatrix4(mesh.matrixWorld);
+  const o = ray.ray.origin, dv = ray.ray.direction;
+  _va.subVectors(_sph.center, o);
+  const t = Math.max(ray.near, Math.min(ray.far, _va.dot(dv)));
+  _vb.copy(o).addScaledVector(dv, t);
+  return _vb.distanceToSquared(_sph.center) <= _sph.radius * _sph.radius;
+}
+
+function addHits(_roots: THREE.Object3D[], maxAdd: number) {
+  if (maxAdd <= 0) return 0;
+  hitBuf.length = 0;
+  for (const mesh of cand) {
+    if (!mesh.parent) continue;
+    try {
+      const inst = (mesh as THREE.InstancedMesh).isInstancedMesh;
+      if (!inst && !segNear(mesh)) continue;
+      if (!inst && triCount(mesh.geometry as THREE.BufferGeometry) > BIG_TRIS && !(mesh.geometry as THREE.BufferGeometry).morphAttributes.position) { raycastBig(mesh, hitBuf); continue; }
+      _ints.length = 0;
+      mesh.raycast(ray, _ints);
+      for (const h of _ints) {
+        if (h.distance < ray.near || h.distance > ray.far) continue;
+        const ny = h.normal ? h.normal.y : (h.face ? h.face.normal.y : 0);
+        hitBuf.push({ object: mesh, distance: h.distance, py: h.point.y, ny });
+      }
+    } catch { /* 幾何剛被 dispose：略過 */ }
+  }
+  hitBuf.sort((a, b) => a.distance - b.distance);
   let n = 0;
-  for (const h of hits) {
+  for (const h of hitBuf) {
     if (n >= maxAdd) break;
-    const mesh = h.object as THREE.Mesh;
-    if (!mesh.isMesh || !meshRaycastable(mesh)) continue;
+    const mesh = h.object;
+    if (want.has(mesh)) continue;
     if (skipObject(mesh)) continue;
-    if (isGroundHit(h)) continue;
+    if (h.py < 0.28 || (h.ny > 0.55 && h.py < 0.55)) continue;
     if (!prepareSnaps(mesh)) continue;
     want.add(mesh);
     n++;
@@ -266,7 +387,9 @@ function scanWant(scene: THREE.Scene, camera: THREE.Camera, focus: THREE.Vector3
   if (from.distanceTo(to) < 0.35) return;
   // Sprite.raycast 需要 Raycaster.camera，否則會丟例外刷 console
   ray.camera = camera;
-  const roots = collectRoots(scene, camera);
+  // 依名稱找根節點要走整棵場景：只在重建候選清單時做
+  if (candAge >= CAND_REFRESH) refreshCand(collectRoots(scene, camera));
+  const roots = cand as THREE.Object3D[];
   let left = MAX_HITS;
   left = castBundle(roots, from, to, left);
   if (left > 0) castBundle(roots, to, from, left);
@@ -294,8 +417,9 @@ function tickInner(
     return;
   }
 
-  if (snap) scanAcc = SCAN_GAP;
+  if (snap) { scanAcc = SCAN_GAP; candAge = CAND_REFRESH; }
   scanAcc += dt;
+  candAge += dt;
   if (scanAcc >= SCAN_GAP) {
     scanAcc = 0;
     scanWant(scene, camera, focus);

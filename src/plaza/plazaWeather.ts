@@ -210,7 +210,7 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
     );
     hudEl.style.right = `${pos.right}px`;
     hudEl.style.bottom = `${pos.bottom}px`;
-    hudEl.dataset.hide = pos.hide ? '1' : '';
+    if ((hudEl.dataset.hide ?? '') !== (pos.hide ? '1' : '')) hudEl.dataset.hide = pos.hide ? '1' : '';
   }
 
   function ensureRain(): RainFx {

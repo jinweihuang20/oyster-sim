@@ -1,3 +1,4 @@
+import './core/quietClassList';
 import { HQ_SEAT_SLOT, isPlazaAber } from './plaza/layout';
 import { qtyHtml, bindQty, getQty, resetQty } from './shop/qty';
 import { FISH_BUY_ATTR, fishShopRows, fishShopHtml, fishBuyRowOf, shopMeds, tackleImgHtml } from './shop/fishShop';
@@ -7106,7 +7107,13 @@ function frameBody(ts?: number) {
   // 限幀用 rAF 時間戳（對齊 vsync）：performance.now() 會受回呼延遲抖動，60Hz 螢幕上偶爾被誤判「太早」而多掉一幀
   const fts = typeof ts === 'number' && ts > 0 ? ts : now;
   const since = fts - lastDrawAt;
-  if (since < minMs - 3) { scheduleFrame(); return; }
+  if (since < minMs - 3) {
+    // 選單／暫停（15fps）：還要等 40 ms 以上就先睡，不要每個 vsync 都醒來空轉（CR-46：每秒少醒 45 次）
+    const wait = minMs - 3 - since;
+    if (minMs > 40 && wait > 20) setTimeout(scheduleFrame, wait - 10);
+    else scheduleFrame();
+    return;
+  }
   // 餘數回扣：90Hz 等非整數倍螢幕平均仍接近 60fps
   lastDrawAt = since < minMs * 2 ? fts - (since % minMs) * (since >= minMs ? 1 : 0) : fts;
   if (isDeathmatchActive()) { clock.getDelta(); scheduleFrame(); return; }
@@ -7533,6 +7540,8 @@ if (poseK > 0.001 && lastPose === 'lie' && plazaMode && walking && !tpv) camPitc
   lamp.intensity = plazaMode
     ? 0
     : (mix.eco ? 18 : 26) + Math.sin(t * 1.3) * (mix.eco ? 0.5 : 1.0);
+  // 亮度 0 的點光仍會讓每個像素多算一盞燈（著色器照燈數迴圈）；廣場直接拿掉（CR-46）
+  if (lamp.visible === plazaMode) lamp.visible = !plazaMode;
   skyDome.tick(viewCam(), t);
   plazaWx.tick(rdt, viewCam(), plazaMode && isPlazaActive());
   renderSceneWithLocalAvatarOnTop(renderer, scene, viewCam(), plazaMode && plazaBoatsActive() ? null : plazaMe?.outer);

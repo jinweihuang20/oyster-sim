@@ -302,32 +302,32 @@ export function walkStep(dt: number) {
     const btn = D.$('sitBtn');
     const alt = D.$('sitAltBtn') as HTMLButtonElement | null;
     if (prompt) {
-      D.$('seatInfo').textContent = prompt.info;
+      setTxt(D.$('seatInfo'), prompt.info);
       if (btn) {
         const key = prompt.altBtn ? '' : '<span class="key"> (E)</span>';
-        btn.innerHTML = `<i class="ic ${prompt.icon ?? 'ic-chair'}"></i> ${prompt.btn}${key}`;
+        setHtml(btn, `<i class="ic ${prompt.icon ?? 'ic-chair'}"></i> ${prompt.btn}${key}`);
       }
       if (alt) {
         if (prompt.altBtn) {
-          alt.hidden = false;
-          alt.innerHTML = `<i class="ic ${prompt.altIcon ?? 'ic-oyster'}"></i> ${prompt.altBtn}`;
+          if (alt.hidden) alt.hidden = false;
+          setHtml(alt, `<i class="ic ${prompt.altIcon ?? 'ic-oyster'}"></i> ${prompt.altBtn}`);
         } else {
-          alt.hidden = true;
+          if (!alt.hidden) alt.hidden = true;
         }
       }
     } else if (n) {
-      D.$('seatInfo').textContent = n.pileId === 100
+      setTxt(D.$('seatInfo'), n.pileId === 100
         ? `吸菸區・座 ${n.slot + 1}`
         : n.pileId === 101
         ? `多那芝吸菸區・座 ${n.slot + 1}`
         : n.pileId === 102
         ? `樸子腳・座 ${n.slot + 1}`
-        : `第 ${n.pileId + 1} 堆・座 ${n.slot + 1}`;
-      if (btn) btn.innerHTML = `<i class="ic ic-chair"></i> 坐這裡<span class="key"> (E)</span>`;
-      if (alt) alt.hidden = true;
+        : `第 ${n.pileId + 1} 堆・座 ${n.slot + 1}`);
+      if (btn) setHtml(btn, `<i class="ic ic-chair"></i> 坐這裡<span class="key"> (E)</span>`);
+      if (alt && !alt.hidden) alt.hidden = true;
     } else {
-      if (btn) btn.innerHTML = `<i class="ic ic-chair"></i> 坐這裡<span class="key"> (E)</span>`;
-      if (alt) alt.hidden = true;
+      if (btn) setHtml(btn, `<i class="ic ic-chair"></i> 坐這裡<span class="key"> (E)</span>`);
+      if (alt && !alt.hidden) alt.hidden = true;
     }
     updatePlazaWalkHint(!!n);
     return;
@@ -339,12 +339,12 @@ export function walkStep(dt: number) {
     D.$('seatCard').classList.add('mini');
     const btn = D.$('sitBtn');
     const alt = D.$('sitAltBtn') as HTMLButtonElement | null;
-    if (alt) alt.hidden = true;
+    if (alt && !alt.hidden) alt.hidden = true;
     if (prompt) {
-      D.$('seatInfo').textContent = prompt.info;
-      if (btn) btn.innerHTML = `<i class="ic ic-chair"></i> ${prompt.btn}<span class="key"> (E)</span>`;
+      setTxt(D.$('seatInfo'), prompt.info);
+      if (btn) setHtml(btn, `<i class="ic ic-chair"></i> ${prompt.btn}<span class="key"> (E)</span>`);
     } else if (btn) {
-      btn.innerHTML = `<i class="ic ic-chair"></i> 坐這裡<span class="key"> (E)</span>`;
+      setHtml(btn, `<i class="ic ic-chair"></i> 坐這裡<span class="key"> (E)</span>`);
     }
     return;
   }
@@ -362,6 +362,16 @@ export function walkStep(dt: number) {
     }
   }
 }
+
+/** CR-46：每幀都會跑到；內容沒變就不重寫 DOM（innerHTML 每幀重建節點＋觸發 MutationObserver） */
+const _lastHtml = new WeakMap<Element, { h: string; first: Node | null }>();
+function setHtml(el: Element, h: string) {
+  const c = _lastHtml.get(el);
+  if (c && c.h === h && c.first === el.firstChild) return;
+  el.innerHTML = h;
+  _lastHtml.set(el, { h, first: el.firstChild });
+}
+function setTxt(el: Element, t: string) { if (el.textContent !== t) el.textContent = t; }
 
 export function initWalkJoy() {
   const j = D.$('joy'), kb = D.$('joyK'); let jid = -1, cx = 0, cy = 0;

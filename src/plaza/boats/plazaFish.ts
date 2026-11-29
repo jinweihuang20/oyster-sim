@@ -1352,11 +1352,11 @@ function syncUi(mode: 'walk' | 'boat' | 'swim', b: FishBoat | null) {
   if (rpCan !== rpBtnOn) { rpBtnOn = rpCan; ui.acts.classList.toggle('hasRp', rpCan); }
   const rpEl = rpBtn();
   if (rpEl) {
-    rpEl.setAttribute('aria-disabled', rpCan ? 'false' : 'true');
+    if (rpEl.getAttribute('aria-disabled') !== (rpCan ? 'false' : 'true')) rpEl.setAttribute('aria-disabled', rpCan ? 'false' : 'true');
     const lab = rpCan ? '觀看精彩回放' : '還沒有可看的回放';
     if (rpEl.getAttribute('aria-label') !== lab) rpEl.setAttribute('aria-label', lab);
   }
-  if (!on) { reelFeel?.release(); ui.meter.classList.remove('on'); ui.depth.classList.remove('on'); ui.depth.setAttribute('aria-hidden', 'true'); clearFishToastTop(); return; }
+  if (!on) { reelFeel?.release(); ui.meter.classList.remove('on'); ui.depth.classList.remove('on'); if (ui.depth.getAttribute('aria-hidden') !== 'true') ui.depth.setAttribute('aria-hidden', 'true'); clearFishToastTop(); return; }
   const ph = sm.phase, lure = sm.gear === 'lure';
   ui.cast.classList.toggle('on', ph === 'idle' || ph === 'charge' || ph === 'cast');
   ui.cast.classList.toggle('dis', ph === 'cast');
@@ -1401,7 +1401,7 @@ function syncUi(mode: 'walk' | 'boat' | 'swim', b: FishBoat | null) {
   // 路亞水深條：假魚在水裡才顯示（等魚／試吃／沉／等伺服器）；蓄力、飛線、拉魚、垂釣竿都藏起來
   const depthOn = lure && !!sm.lure && (ph === 'wait' || ph === 'nibble' || ph === 'sink' || ph === 'hook');
   ui.depth.classList.toggle('on', depthOn);
-  ui.depth.setAttribute('aria-hidden', depthOn ? 'false' : 'true');
+  if (ui.depth.getAttribute('aria-hidden') !== (depthOn ? 'false' : 'true')) ui.depth.setAttribute('aria-hidden', depthOn ? 'false' : 'true');
   if (depthOn && sm.lure && isLure(sm.item)) {
     const z = lureDepthZone(sm.item);
     ui.depthZone.style.top = (z.min * 100).toFixed(1) + '%';

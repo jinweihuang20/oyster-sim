@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PlayerRig } from './character';
+import { weldSoup } from './weld';
 import { acquireAtlas, releaseAtlas, atlasable, type AvatarAtlas } from './avatarAtlas';
 
 const MERGED = 'mergedLimb';
@@ -334,15 +335,18 @@ function skinAvatar(rig: PlayerRig): boolean {
   let mainCast = false, mainRecv = false;
   const buckets = new Map<string, Bucket>();
   const used: THREE.Mesh[] = [];
-  const baseGeo = (mesh: THREE.Mesh, bone: number, keepUv: boolean) => {
+  const baseGeo = (mesh: THREE.Mesh, bone: number, keepUv: boolean, weld = false) => {
     const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', src.getAttribute('position'));
-    if (src.getAttribute('normal')) g.setAttribute('normal', src.getAttribute('normal'));
-    else g.computeVertexNormals();
+    if (!src.getAttribute('normal')) src.computeVertexNormals();
+    // 焊回有索引（CR-46）：同一位置／法線／UV 的頂點共用，外觀不變、蒙皮頂點運算約少 6 倍
+    const g = weld ? weldSoup(src, keepUv) : new THREE.BufferGeometry();
+    if (!weld) {
+      g.setAttribute('position', src.getAttribute('position'));
+      g.setAttribute('normal', src.getAttribute('normal'));
+    }
     const n = g.getAttribute('position').count;
     if (keepUv) {
-      const uv = src.getAttribute('uv');
+      const uv = g.getAttribute('uv') ?? src.getAttribute('uv');
       g.setAttribute('uv', uv && uv.count === n ? uv : new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     }
     const si = new Uint16Array(n * 4);
@@ -377,7 +381,7 @@ function skinAvatar(rig: PlayerRig): boolean {
         const std = srcMat as THREE.MeshStandardMaterial;
         const em = (srcMat.emissive ? srcMat.emissive.clone() : new THREE.Color(0)).multiplyScalar(srcMat.emissiveIntensity ?? 1);
         main.push({
-          g: baseGeo(mesh, bone, !!map), ro: mesh.renderOrder, map,
+          g: baseGeo(mesh, bone, !!map, true), ro: mesh.renderOrder, map,
           rough: std.isMeshStandardMaterial ? std.roughness : 0.78,
           metal: std.isMeshStandardMaterial ? std.metalness : 0,
           em, color: srcMat.color.clone(),
@@ -398,7 +402,7 @@ function skinAvatar(rig: PlayerRig): boolean {
       b.cast = b.cast || mesh.castShadow;
       b.recv = b.recv || mesh.receiveShadow;
       if (mesh.renderOrder > b.ro) b.ro = mesh.renderOrder;
-      const g = baseGeo(mesh, bone, !!srcMat.map);
+      const g = baseGeo(mesh, bone, !!srcMat.map, !srcMat.vertexColors);
       if (!srcMat.vertexColors) {
         // 每桶材質是來源的複本，顏色留在材質上
       } else if (!mesh.geometry.getAttribute('color')) {
