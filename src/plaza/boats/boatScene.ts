@@ -418,6 +418,7 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
     },
     nightK: () => night,
     setFog(f: THREE.Fog) { water.setFog(f.color, f.near, f.far); },
+    setChop(k: number) { water.setChop(k); },
     tick(t: number, dt: number) { water.set(t, 0); fx.tick(dt); },
     /** 自己開的那艘：完整可動模型（舷外機會轉、螺旋槳會轉） */
     makeOwnRaft(): Raft { return makeRaft(group, { trim: 0x2a5a86, crew: [] }); },

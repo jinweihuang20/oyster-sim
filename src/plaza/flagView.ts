@@ -1,5 +1,6 @@
 /** 廣場旗幟 3D：共用幾何／材質，遠處不播特效，同時最多畫一批 */
 import * as THREE from 'three';
+import { liveWx } from '../world/weather';
 import {
   FLAG_RENDER_CAP, flagColorOf, flagSizeOf,
   type PlazaFlagState,
@@ -143,6 +144,7 @@ export function createPlazaFlagView(parent: THREE.Object3D) {
   const frustum = new THREE.Frustum();
   const proj = new THREE.Matrix4();
   const camPos = new THREE.Vector3();
+  let wavePh = 0;
   const tmp = new THREE.Vector3();
 
   function makeFlag(f: PlazaFlagState): FlagObj {
@@ -312,6 +314,10 @@ export function createPlazaFlagView(parent: THREE.Object3D) {
 
   function tick(dt: number, camera: THREE.Camera) {
     if (!byK.size) return;
+    // 風：東石即時風力決定旗布擺幅與速度（相位用累加，風變時不跳）
+    const wind = liveWx.wind;
+    const amp = 0.55 + 1.15 * wind;
+    wavePh += Math.min(Math.max(dt, 0), 0.25) * (0.7 + 0.9 * wind);
     camera.getWorldPosition(camPos);
     proj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(proj);
@@ -331,10 +337,10 @@ export function createPlazaFlagView(parent: THREE.Object3D) {
       tmp.set(o.x, 1.4, o.z);
       const onScreen = frustum.containsPoint(tmp);
       if (o.fx >= 1 && d < WAVE_NEAR) {
-        const w = t * 2.1 + o.seed * 12;
-        o.cloth.rotation.y = Math.sin(w) * 0.06;
-        o.cloth.rotation.z = Math.sin(w * 0.73 + 0.4) * 0.03;
-        if (onScreen) bendCloth(o, t + o.seed * 7, 1);
+        const w = wavePh * 2.1 + o.seed * 12;
+        o.cloth.rotation.y = Math.sin(w) * 0.06 * amp;
+        o.cloth.rotation.z = Math.sin(w * 0.73 + 0.4) * 0.03 * amp;
+        if (onScreen) bendCloth(o, wavePh + o.seed * 7, amp);
       } else {
         o.cloth.rotation.y = 0;
         o.cloth.rotation.z = 0;

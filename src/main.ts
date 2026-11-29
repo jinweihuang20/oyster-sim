@@ -86,8 +86,9 @@ import {
 import { makeMeshHelpers } from './dm/mesh';
 import { RACK } from './plaza/boats/rackLogic';
 import { FISH, oysterLeft, taipeiDay } from './plaza/boats/fishLogic';
-import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing } from './plaza/boats/plazaBoats';
+import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing } from './plaza/boats/plazaBoats';
 import { nightK } from './plaza/boats/boatLogic';
+import { createPlazaWeather } from './plaza/plazaWeather';
 import { plazaBoatClient, plazaWorldView, plazaMyNick } from './plaza/session';
 import {
   plazaNearShed, SHED_DOORS, shedReturnSpawn, shedName,
@@ -502,6 +503,15 @@ water.receiveShadow = false;
 const WATER_Y0 = water.position.y;
 const skyDome = createSkyDome({ radius: 46, lo: matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 900px)').matches });
 scene.add(skyDome.mesh);
+// 廣場天氣：跟嘉義東石即時天氣連動（每 5 分鐘、純客戶端）
+const plazaWx = createPlazaWeather({
+  scene, hemi, sun, sky: skyDome, coarse: COARSE,
+  eco: () => !!mix.eco,
+  night: () => { const d = new Date(); return (globalThis as any).__nightK ?? nightK(d.getHours() + d.getMinutes() / 60); },
+  waterFog: (f) => plazaBoatsFog(f),
+  waterChop: (k) => plazaBoatsChop(k),
+});
+(window as any).__wx = plazaWx;
 const boats: THREE.Group[] = [];
 const flagCols = [0xd03030, 0x2a5ad0, 0xf0c020, 0x30a050];
 for (let i = 0; i < 5; i++) {
@@ -1718,7 +1728,8 @@ function updSky() {
   const horizon = _c1.setHex(skyHex).lerp(_c2.setHex(night ? 0x1a2838 : 0xe4f0f8), 0.5).getHex();
   skyDome.setColors(zenith, horizon, L(2));
   skyDome.setSun(_skySun.copy(sun.position).normalize(), Math.min(1.15, sun.intensity / 1.15));
-  skyDome.setClouds(mix.eco ? 0 : night ? 0.1 : dawnDusk ? 0.38 : 0.56);
+  const baseClouds = mix.eco ? 0 : night ? 0.1 : dawnDusk ? 0.38 : 0.56;
+  skyDome.setClouds(baseClouds);
   sun.color.setHex(0xffe8c4); hemi.groundColor.setHex(0x7a9a78);
   // 廣場夜晚：深藍夜空（不是全黑）、環境光略亮、月光。燈都用假光（自發光＋光暈＋光池貼花），不加即時光源
   if (plazaMode) {
@@ -1738,6 +1749,8 @@ function updSky() {
     plazaBoatsFog(scene.fog as THREE.Fog);
     plazaBoatsNight(nk, scene.background as THREE.Color);
   }
+  // 天氣疊在時段天色上（陰天變灰、日光變弱）
+  try { plazaWx.captureBase(baseClouds); } catch { /* 啟動時尚未建立 */ }
   try { applyShedLook(); } catch { /* 尚未初始化 */ }
   // 廣場期間 updSky→showLand／applyShedLook 可能又打開地標或重建棚，強制維持隱藏
   if (plazaMode) {
@@ -7521,6 +7534,7 @@ if (poseK > 0.001 && lastPose === 'lie' && plazaMode && walking && !tpv) camPitc
     ? 0
     : (mix.eco ? 18 : 26) + Math.sin(t * 1.3) * (mix.eco ? 0.5 : 1.0);
   skyDome.tick(viewCam(), t);
+  plazaWx.tick(rdt, viewCam(), plazaMode && isPlazaActive());
   renderSceneWithLocalAvatarOnTop(renderer, scene, viewCam(), plazaMode && plazaBoatsActive() ? null : plazaMe?.outer);
   scheduleFrame();
 }

@@ -1524,6 +1524,11 @@ function buildUi() {
 #plazaRoot *{box-sizing:border-box}
 /* 人數提示改走遊戲 #top；此層僅保留作內部狀態字串，預設隱藏以免蓋住 HUD */
 #pzHud{display:none}
+/* 東石即時天氣：左上按鈕列下方一行小字，不擋操作 */
+#pzWx{display:none;pointer-events:none;position:absolute;left:calc(var(--sa-left) + 10px);top:calc(var(--pz-fabs-top, calc(var(--sa-top) + 58px)) + 50px);align-items:center;gap:5px;max-width:min(64vw,300px);padding:3px 9px 3px 7px;border-radius:8px;background:rgba(16,34,52,.55);color:#e8f0f6;font-size:12px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1}
+#pzWx[data-on="1"]{display:inline-flex}
+#pzWx .ic{width:14px;height:14px;color:#bcd6ea}
+#pzWx span{overflow:hidden;text-overflow:ellipsis}
 #pzNet{display:none;pointer-events:none;position:absolute;top:calc(var(--sa-top) + 108px);left:50%;transform:translateX(-50%);max-width:min(86vw,360px);background:rgba(80,28,12,.92);border:2px solid #ffb08a;border-radius:12px;padding:8px 14px;font-weight:900;font-size:14px;color:#ffe0c0;text-align:center;line-height:1.35;z-index:4;box-shadow:0 4px 14px #0008}
 #pzNet.on{display:block}
 #pzNet.ok{background:rgba(20,48,28,.92);border-color:#9be37a;color:#d8ffc8}
@@ -1657,6 +1662,7 @@ body.pzChatKb #previewBadge{visibility:hidden!important}
   </div>
 </div>
 <div id="pzHud">準備中…</div>
+<div id="pzWx" role="status" aria-label="東石即時天氣"></div>
 <div id="pzNet" role="status" aria-live="polite"></div>
 <button id="pzChatFab" type="button" aria-label="聊天" title="聊天 (ENTER)"><i class="ic ic-chat"></i><span class="key"> (ENTER)</span><span class="pzBadge" aria-hidden="true">0</span></button>
 <button id="pzChatPeek" type="button" aria-label="打開聊天"></button>

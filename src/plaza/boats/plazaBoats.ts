@@ -1324,6 +1324,8 @@ export function plazaBoatsCam(cam: THREE.PerspectiveCamera, dt: number) {
 /** 夜晚：海面月光、碼頭燈、船頭燈、夜光藻航跡 */
 export function plazaBoatsNight(k: number, sky: THREE.Color) { sea?.setNight(k, sky); }
 export function plazaBoatsFog(f: THREE.Fog) { sea?.setFog(f); }
+/** 天氣：海面風浪倍率 */
+export function plazaBoatsChop(k: number) { sea?.setChop(k); }
 
 // ---------------- 測試／除錯 ----------------
 function placeFake(c: string, m: RemoteMountLike) {

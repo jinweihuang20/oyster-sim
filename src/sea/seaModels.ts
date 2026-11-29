@@ -47,7 +47,7 @@ export function makeHeightMap(L: Layout, rng: () => number) {
 export const sandLevel = (ebb: number) => 1 - (1 + SEA.shoalGrow * ebb) / SEA.shoalFall;
 
 const WATER_VS = /* glsl */`
-uniform float uTime, uHt; uniform sampler2D uMap; uniform vec4 uRect;
+uniform float uTime, uHt, uChop; uniform sampler2D uMap; uniform vec4 uRect;
 varying vec3 vW; varying vec3 vN; varying float vDepth;
 float wv(vec2 p, float t){ return 0.07*sin(dot(p,vec2(0.23,0.11))+t*1.25)+0.045*sin(dot(p,vec2(-0.13,0.31))+t*1.65)+0.025*sin(dot(p,vec2(0.47,-0.29))+t*2.4)+0.015*sin(dot(p,vec2(-0.61,-0.52))+t*3.1); }
 void main(){
@@ -55,8 +55,8 @@ void main(){
   vec2 uv = (wp.xz-uRect.xy)/uRect.zw;
   float above = texture2D(uMap, uv).r - uHt;
   float sea = 1.0 - smoothstep(-0.06, 0.0, above);
-  float y = wv(wp.xz, uTime), e = 0.5;
-  float hx = wv(wp.xz+vec2(e,0.0), uTime)-y, hz = wv(wp.xz+vec2(0.0,e), uTime)-y;
+  float y = wv(wp.xz, uTime)*uChop, e = 0.5;
+  float hx = wv(wp.xz+vec2(e,0.0), uTime)*uChop-y, hz = wv(wp.xz+vec2(0.0,e), uTime)*uChop-y;
   vN = normalize(vec3(-hx/e*sea, 1.0, -hz/e*sea));
   wp.y += y*sea + smoothstep(0.0, 0.08, above)*0.35;
   vW = wp.xyz;
@@ -64,7 +64,7 @@ void main(){
   gl_Position = projectionMatrix*mv;
 }`;
 const WATER_FS = /* glsl */`
-uniform float uTime, uHt, uFogN, uFogF, uNight; uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uSun, uFogC, uSky, uMoon;
+uniform float uTime, uHt, uFogN, uFogF, uNight, uChop; uniform sampler2D uMap; uniform vec4 uRect; uniform vec3 uSun, uFogC, uSky, uMoon;
 varying vec3 vW; varying vec3 vN; varying float vDepth;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y); }
@@ -86,7 +86,7 @@ void main(){
     float d = -above;
     col = mix(vec3(0.45,0.82,0.78), vec3(0.20,0.58,0.70), smoothstep(0.0, 0.12, d));
     col = mix(col, vec3(0.08,0.31,0.49), smoothstep(0.12, 0.6, d));
-    vec3 N = normalize(vN + vec3((vn(vW.xz*1.3 + uTime*0.35)-0.5)*0.3, 0.0, (vn(vW.zx*1.1 - uTime*0.3)-0.5)*0.3));
+    vec3 N = normalize(vN + vec3((vn(vW.xz*1.3 + uTime*0.35)-0.5)*0.3*uChop, 0.0, (vn(vW.zx*1.1 - uTime*0.3)-0.5)*0.3*uChop));
     col *= 0.78 + 0.22*max(dot(N, uSun), 0.0);
     // 夜晚：水色壓暗偏藍，太陽反光換成月光反射（一條拉長的月光帶）
     col = mix(col, col*vec3(0.30,0.40,0.62), uNight);
@@ -123,7 +123,7 @@ export function makeWater(scene: THREE.Scene | THREE.Object3D, map: THREE.Textur
     uniforms: {
       uTime: { value: 0 }, uHt: { value: sandLevel(0) }, uMap: { value: map }, uRect: { value: new THREE.Vector4(R.x0, R.z0, R.w, R.h) },
       uSun: { value: SUN }, uSky: { value: SKY.clone() }, uFogC: { value: fog.c }, uFogN: { value: fog.n }, uFogF: { value: fog.f },
-      uNight: { value: 0 }, uMoon: { value: new THREE.Vector3(-0.5, 0.35, -0.6).normalize() },
+      uNight: { value: 0 }, uChop: { value: 1 }, uMoon: { value: new THREE.Vector3(-0.5, 0.35, -0.6).normalize() },
     },
   });
   // 預設分段已壓過一輪；呼叫端可再傳 seg（出海／廣場）
@@ -142,6 +142,8 @@ export function makeWater(scene: THREE.Scene | THREE.Object3D, map: THREE.Textur
     set(t: number, ebb: number) { mat.uniforms.uTime.value = t; mat.uniforms.uHt.value = sandLevel(ebb); },
     /** 夜晚 0→1：水色壓暗、月光反射；sky＝反射用的天色 */
     setNight(k: number, sky?: THREE.Color) { mat.uniforms.uNight.value = k; if (sky) (mat.uniforms.uSky.value as THREE.Color).copy(sky); },
+    /** 風浪倍率（1＝原本；風大浪高、法線更碎） */
+    setChop(k: number) { mat.uniforms.uChop.value = k; },
     setFog(c: THREE.Color, n: number, f: number) { (mat.uniforms.uFogC.value as THREE.Color).copy(c); mat.uniforms.uFogN.value = n; mat.uniforms.uFogF.value = f; },
     dispose() { g.dispose(); outer?.geometry.dispose(); mat.dispose(); inner.removeFromParent(); outer?.removeFromParent(); },
   };
