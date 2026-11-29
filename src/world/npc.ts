@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rboxNpc } from '../core/geo';
+import { bakeParts } from './npcBake';
 
 export type NpcMeshDeps = {
   mat: (c: number, o?: Partial<THREE.MeshStandardMaterialParameters>) => THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
@@ -35,34 +36,39 @@ export function makeAma(top: number, hair: number, D: NpcMeshDeps): YardNpcMesh 
   const hairM = mat(hair);
   const sole = mat(0xf6f2ea);
   const strap = mat(0x3a6fc0);
+  // 小方塊都放進模板（不掛場景），最後依關節烘成一塊：板凳／下身／頭／左右手
+  const stoolT = tpl(g, 'npcStoolTpl');
+  const lowerT = tpl(g, 'npcLowerTpl');
 
   // 整體抬高，椅腳貼地、人不要沉進地板（對齊玩家凳面約 y0.4）
   const Y = 0.12;
-  mesh(rboxNpc(0.34, 0.08, 0.34), mat(0xd45a4a), [0, 0.28 + Y, 0.02], g);
+  mesh(rboxNpc(0.34, 0.08, 0.34), mat(0xd45a4a), [0, 0.28 + Y, 0.02], stoolT);
   for (const [x, z] of [[0.11, 0.11], [-0.11, 0.11], [0.11, -0.11], [-0.11, -0.11]] as const) {
-    mesh(rboxNpc(0.04, 0.28 + Y, 0.04), mat(0xb84838), [x, (0.28 + Y) / 2, z], g);
+    mesh(rboxNpc(0.04, 0.28 + Y, 0.04), mat(0xb84838), [x, (0.28 + Y) / 2, z], stoolT);
   }
 
+  // 上衣軀幹單獨一塊（花布衫要貼圖）
   const body = mesh(rboxNpc(0.5, 0.44, 0.32), bodyM, [0, 0.66 + Y, 0.02], g);
-  mesh(rboxNpc(0.14, 0.07, 0.14), skinM, [0, 0.92 + Y, 0.01], g);
-  mesh(rboxNpc(0.5, 0.14, 0.44), pants, [0, 0.38 + Y, -0.12], g);
+  mesh(rboxNpc(0.14, 0.07, 0.14), skinM, [0, 0.92 + Y, 0.01], lowerT);
+  mesh(rboxNpc(0.5, 0.14, 0.44), pants, [0, 0.38 + Y, -0.12], lowerT);
   const shinG = rboxNpc(0.12, 0.28, 0.12);
   for (const sx of [-0.12, 0.12]) {
-    mesh(shinG, pants, [sx, 0.18 + Y, -0.34], g);
-    mesh(rboxNpc(0.05, 0.05, 0.05), skinM, [sx, 0.06 + Y, -0.36], g);
-    mesh(rboxNpc(0.11, 0.04, 0.2), sole, [sx, 0.03 + Y, -0.4], g);
-    mesh(rboxNpc(0.11, 0.03, 0.035), strap, [sx, 0.055 + Y, -0.46], g);
-    mesh(rboxNpc(0.06, 0.045, 0.055), skinM, [sx, 0.045 + Y, -0.48], g);
+    mesh(shinG, pants, [sx, 0.18 + Y, -0.34], lowerT);
+    mesh(rboxNpc(0.05, 0.05, 0.05), skinM, [sx, 0.06 + Y, -0.36], lowerT);
+    mesh(rboxNpc(0.11, 0.04, 0.2), sole, [sx, 0.03 + Y, -0.4], lowerT);
+    mesh(rboxNpc(0.11, 0.03, 0.035), strap, [sx, 0.055 + Y, -0.46], lowerT);
+    mesh(rboxNpc(0.06, 0.045, 0.055), skinM, [sx, 0.045 + Y, -0.48], lowerT);
   }
 
   const head = new THREE.Group(); head.position.set(0, 1.06 + Y, 0.02); g.add(head);
-  mesh(rboxNpc(0.3, 0.3, 0.3), skinM, [0, 0, 0], head);
-  for (const s of [-1, 1]) mesh(rboxNpc(0.042, 0.08, 0.052), skinM, [s * 0.172, 0.0, 0.01], head);
-  const hairTop = mesh(rboxNpc(0.32, 0.1, 0.32), hairM, [0, 0.12, 0], head);
-  const hairBack = mesh(rboxNpc(0.32, 0.12, 0.1), hairM, [0, 0.02, 0.12], head);
-  const bun = mesh(rboxNpc(0.14, 0.12, 0.14), hairM, [0, 0.14, 0.16], head);
-  for (const s of [-1, 1]) mesh(rboxNpc(0.055, 0.055, 0.006), mat(0x111111), [s * 0.075, 0.02, -0.155], head);
-  mesh(rboxNpc(0.11, 0.035, 0.006), mat(0xa04040), [0, -0.08, -0.155], head);
+  const headT = tpl(head, 'npcHeadTpl');
+  mesh(rboxNpc(0.3, 0.3, 0.3), skinM, [0, 0, 0], headT);
+  for (const s of [-1, 1]) mesh(rboxNpc(0.042, 0.08, 0.052), skinM, [s * 0.172, 0.0, 0.01], headT);
+  const hairTop = mesh(rboxNpc(0.32, 0.1, 0.32), hairM, [0, 0.12, 0], headT);
+  const hairBack = mesh(rboxNpc(0.32, 0.12, 0.1), hairM, [0, 0.02, 0.12], headT);
+  const bun = mesh(rboxNpc(0.14, 0.12, 0.14), hairM, [0, 0.14, 0.16], headT);
+  for (const s of [-1, 1]) mesh(rboxNpc(0.055, 0.055, 0.006), mat(0x111111), [s * 0.075, 0.02, -0.155], headT);
+  mesh(rboxNpc(0.11, 0.035, 0.006), mat(0xa04040), [0, -0.08, -0.155], headT);
 
   // 手臂：沿本地 -Y 串接；肩 group.rotation.x 控制抬臂
   // 0=垂下，≈1.05=前下剝蚵，≈2.6=向上舉
@@ -72,22 +78,41 @@ export function makeAma(top: number, hair: number, D: NpcMeshDeps): YardNpcMesh 
     p.position.set(s * 0.26, 0.82 + Y, -0.02);
     p.rotation.x = 1.05;
     g.add(p);
-    const upper = mesh(rboxNpc(0.1, 0.2, 0.1), mat(top), [0, -0.1, 0], p);
+    const t = tpl(p, 'npcArmTpl');
+    const upper = mesh(rboxNpc(0.1, 0.2, 0.1), mat(top), [0, -0.1, 0], t);
     upper.userData.yardSleeveMesh = 1;
-    const fore = mesh(rboxNpc(0.085, 0.18, 0.085), mat(skin), [0, -0.28, 0], p);
+    const fore = mesh(rboxNpc(0.085, 0.18, 0.085), mat(skin), [0, -0.28, 0], t);
     fore.userData.yardForearm = 1;
-    const hand = mesh(rboxNpc(0.095, 0.09, 0.1), skinM, [0, -0.4, 0], p);
+    const hand = mesh(rboxNpc(0.095, 0.09, 0.1), skinM, [0, -0.4, 0], t);
     hand.userData.yardHand = 1;
     return p;
   };
-  return { g, body, head, pants, armL: arm(-1), armR: arm(1), hairTop, hairBack, bun };
+  const n: YardNpcMesh = { g, body, head, pants, armL: arm(-1), armR: arm(1), hairTop, hairBack, bun };
+  bakeYardNpc(n, D);
+  return n;
+}
+
+/** 模板 group：不掛場景，只拿來烘合併 mesh */
+function tpl(owner: THREE.Object3D, key: string) {
+  let t = owner.userData[key] as THREE.Group | undefined;
+  if (!t) { t = new THREE.Group(); owner.userData[key] = t; }
+  return t;
+}
+
+/** 依模板＋配件重烘 4 塊人身＋板凳（每塊各自材質，鏡頭貼臉只藏頭不影響別人） */
+function bakeYardNpc(n: YardNpcMesh, D: NpcMeshDeps) {
+  const vc = () => D.mat(0xffffff, { vertexColors: true });
+  bakeParts(n.g, 'npcStool', [n.g.userData.npcStoolTpl], vc);
+  bakeParts(n.g, 'npcLower', [n.g.userData.npcLowerTpl, n.g.userData.yardBodyAcc], vc);
+  bakeParts(n.head, 'npcHead', [n.head.userData.npcHeadTpl, n.head.userData.yardHeadAcc], vc);
+  for (const a of [n.armL, n.armR]) bakeParts(a, 'npcArm', [a.userData.npcArmTpl], vc);
 }
 
 function clearAcc(parent: THREE.Object3D, key: string) {
   const old = parent.userData[key] as THREE.Object3D | undefined;
   old?.removeFromParent();
+  // 配件也是模板：不掛場景，重烘時併進下身／頭那塊
   const g = new THREE.Group();
-  parent.add(g);
   parent.userData[key] = g;
   return g;
 }
@@ -112,7 +137,7 @@ function paintMesh(m: THREE.Mesh | undefined, hex: number) {
 }
 
 function forearmMesh(a: THREE.Group) {
-  return a.children.find(c => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).userData.yardForearm) as THREE.Mesh | undefined;
+  return (a.userData.npcArmTpl as THREE.Group).children.find(c => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).userData.yardForearm) as THREE.Mesh | undefined;
 }
 
 function setBodySolid(n: YardNpcMesh, hex: number, sleeveHex?: number) {
@@ -167,8 +192,9 @@ function setPants(n: YardNpcMesh, hex: number) {
 }
 
 function sleeveMesh(a: THREE.Group) {
-  return a.children.find(c => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).userData.yardSleeveMesh) as THREE.Mesh | undefined
-    ?? (a.children[0] as THREE.Mesh);
+  const t = a.userData.npcArmTpl as THREE.Group;
+  return t.children.find(c => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).userData.yardSleeveMesh) as THREE.Mesh | undefined
+    ?? (t.children[0] as THREE.Mesh);
 }
 
 /** 汗衫短袖：上臂留衣袖色，前臂＋手露皮膚；絕不縮放手臂幾何 */
@@ -215,6 +241,18 @@ const YARD_Y = 0.12;
  * 依角色名氣質套穿著（可浮誇）：阿嬤花布圍裙、阿伯汗衫、阿公斗笠、大姐髮箍等。
  */
 export function dressYardNpc(
+  n: YardNpcMesh,
+  look: YardLook,
+  hair: number,
+  pal: number[],
+  D: NpcMeshDeps,
+  initTex?: (t: THREE.Texture) => void,
+) {
+  dressYardNpcParts(n, look, hair, pal, D, initTex);
+  bakeYardNpc(n, D);
+}
+
+function dressYardNpcParts(
   n: YardNpcMesh,
   look: YardLook,
   hair: number,
@@ -272,7 +310,7 @@ export function dressYardNpc(
     // 深藍袖套蓋住前臂（蚵寮標配）
     for (const a of [n.armL, n.armR]) {
       paintMesh(forearmMesh(a), base);
-      const cover = mesh(rboxNpc(0.12, 0.16, 0.12), mat(0x2a3a6a), [0, -0.28, 0], a);
+      const cover = mesh(rboxNpc(0.12, 0.16, 0.12), mat(0x2a3a6a), [0, -0.28, 0], a.userData.npcArmTpl as THREE.Group);
       a.userData.yardSleeve = cover;
     }
     // 小玉耳環
