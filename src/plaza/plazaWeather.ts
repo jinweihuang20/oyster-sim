@@ -41,36 +41,108 @@ export function flashEnvelope(f: number): number {
 }
 
 
-/** 天氣小字掛在廣場頂部狀態列 #top，不要絕對定位在離開／地圖鈕下方。 */
-export const WX_HUD_PARENT_ID = 'top';
+/** 天氣小字掛在整個畫面右下角，避開右下角既有操作鈕。 */
+export const WX_HUD_SLOT = 'corner';
+export const WX_HUD_GAP = 8;
+export const WX_HUD_PAD = 10;
 
-/** 在 #top 裡插在右側按鈕群前面：玩家鈕簇優先，否則選單鈕；都沒有就放最後。 */
-export function weatherHudBeforeId(childIds: readonly string[]): string | null {
-  if (childIds.includes('pzCamCluster')) return 'pzCamCluster';
-  if (childIds.includes('hudMenuBtn')) return 'hudMenuBtn';
-  return null;
+export type WxBox = { left: number; right: number; top: number; bottom: number };
+
+/** 量測時要避開的右下／右側元件（單一按鈕，不用整塊 #btns，以免把左右旋轉鈕算進去）。 */
+export const WX_HUD_OBS_IDS = [
+  'poseBtn', 'jumpBtn', 'crouchBtn', 'lieBtn', 'medBtn', 'medList',
+  'throwBtn', 'umbBtn', 'stealBtn', 'puffBtn', 'giveUp', 'standBtn', 'quitBtn',
+  'mgFireBtn', 'mgReloadBtn', 'flagBtn', 'flagPullBtn',
+  'fishBar', 'fishMeter', 'fishPanel',
+  'boatDive', 'boatShell', 'boatAct',
+  'seatCard', 'pzChat', 'pzChatPeek', 'pzChatFab',
+  'rotR', 'top',
+] as const;
+
+function overlaps(a: WxBox, b: WxBox, gap: number) {
+  return a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap;
 }
 
 /**
- * 把天氣小字放進 #top，插在右側按鈕群（玩家／視角／選單）前面。
- * 這樣會跟著狀態列的安全區和換行走，釣魚狀態列、船用雷達、聊天窗都不會被擋住。
+ * 從畫面底緣往上，把右下角疊在一起的按鈕當成一疊，天氣小字放在這一疊上方。
+ * 半空中的旋轉鈕、上方面板不加入這一疊；若疊上去會跟它們打架或超出畫面，就藏起來。
  */
-export function placeWeatherHud(el: HTMLElement | null, topBar: HTMLElement | null): HTMLElement | null {
-  if (!topBar) return el && el.isConnected ? el : null;
-  const existing = (el && el.id === 'pzWx' ? el : null) ?? topBar.querySelector('#pzWx') as HTMLElement | null;
-  const node = existing ?? (typeof document !== 'undefined' ? document.createElement('span') : null);
+export function weatherHudCorner(
+  view: { width: number; height: number; saRight: number; saBottom: number; saTop?: number },
+  obstacles: readonly WxBox[],
+  hud: { width: number; height: number },
+  opts?: { gap?: number; pad?: number },
+): { bottom: number; right: number; hide: boolean } {
+  const gap = opts?.gap ?? WX_HUD_GAP;
+  const pad = opts?.pad ?? WX_HUD_PAD;
+  const right = Math.max(0, view.saRight) + pad;
+  const base = Math.max(0, view.saBottom) + pad;
+  const hudW = Math.max(1, hud.width);
+  const hudH = Math.max(1, hud.height);
+  const stripL = view.width - right - hudW;
+  const stripR = view.width - right;
+  const inStrip = (o: WxBox) => o.right > stripL - gap && o.left < stripR + gap && o.right > o.left && o.bottom > o.top;
+  const cands = obstacles.filter(inStrip);
+
+  // 從底緣往上串：只吃「腳貼著目前這一疊」的元件，避開半空中的 #rotR
+  let stackTop = view.height - base;
+  let changed = true;
+  const used = new Set<WxBox>();
+  while (changed) {
+    changed = false;
+    for (const o of cands) {
+      if (used.has(o)) continue;
+      if (o.bottom < stackTop - 24) continue;
+      used.add(o);
+      if (o.top < stackTop) stackTop = o.top;
+      changed = true;
+    }
+  }
+  const bottom = used.size ? Math.max(base, view.height - stackTop + gap) : base;
+  const box: WxBox = { left: stripL, right: stripR, top: view.height - bottom - hudH, bottom: view.height - bottom };
+  const saTop = Math.max(0, view.saTop ?? 0);
+  // 被推到狀態列附近就藏，避免跟 #top 重疊
+  if (box.top < saTop + 48) return { bottom: Math.round(bottom), right: Math.round(right), hide: true };
+  for (const o of cands) {
+    if (used.has(o)) continue;
+    if (overlaps(box, o, gap)) return { bottom: Math.round(bottom), right: Math.round(right), hide: true };
+  }
+  return { bottom: Math.round(bottom), right: Math.round(right), hide: false };
+}
+
+/** 把天氣小字放進 #plazaRoot，不掛在 #top，以免把狀態列擠成兩行。 */
+export function placeWeatherHud(el: HTMLElement | null, root: HTMLElement | null): HTMLElement | null {
+  const host = root ?? (typeof document !== 'undefined' ? document.getElementById('plazaRoot') : null);
+  const existing = (el && el.id === 'pzWx' ? el : null)
+    ?? host?.querySelector('#pzWx') as HTMLElement | null
+    ?? (typeof document !== 'undefined' ? document.getElementById('pzWx') : null);
+  const node = existing ?? (typeof document !== 'undefined' ? document.createElement('div') : null);
   if (!node) return null;
   if (node.id !== 'pzWx') {
     node.id = 'pzWx';
     node.setAttribute('role', 'status');
     node.setAttribute('aria-label', '東石即時天氣');
   }
-  if (node.parentElement !== topBar) {
-    const ids = Array.from(topBar.children).map((c) => (c as HTMLElement).id || '');
-    const bid = weatherHudBeforeId(ids);
-    topBar.insertBefore(node, bid ? topBar.querySelector('#' + bid) : null);
-  }
+  if (host && node.parentElement !== host) host.appendChild(node);
   return node;
+}
+
+function readSafeArea() {
+  if (typeof document === 'undefined') return { top: 0, right: 0, bottom: 0, left: 0 };
+  const cs = getComputedStyle(document.documentElement);
+  const n = (name: string) => {
+    const v = parseFloat(cs.getPropertyValue(name));
+    return Number.isFinite(v) ? v : 0;
+  };
+  return { top: n('--sa-top'), right: n('--sa-right'), bottom: n('--sa-bottom'), left: n('--sa-left') };
+}
+
+function visBox(el: HTMLElement | null): WxBox | null {
+  if (!el) return null;
+  const st = getComputedStyle(el);
+  if (st.display === 'none' || st.visibility === 'hidden') return null;
+  const r = el.getBoundingClientRect();
+  return r.width >= 1 && r.height >= 1 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
 }
 
 export function createPlazaWeather(d: PlazaWeatherDeps) {
@@ -95,18 +167,50 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
     syncHud();
   }
 
+  let hudW = 220, hudH = 24;
+
   function syncHud() {
-    hudEl = placeWeatherHud(hudEl, document.getElementById('top'));
+    hudEl = placeWeatherHud(hudEl, document.getElementById('plazaRoot'));
     if (!hudEl) return;
     const txt = on && obs ? weatherHudText(obs) : '';
-    if (txt === hudText && hudEl.dataset.on === (txt ? '1' : '')) return;
+    if (txt === hudText && hudEl.dataset.on === (txt ? '1' : '')) { layoutHud(); return; }
     hudText = txt;
     hudEl.dataset.on = txt ? '1' : '';
-    if (!txt) { hudEl.textContent = ''; hudEl.removeAttribute('title'); return; }
+    if (!txt) {
+      hudEl.textContent = '';
+      hudEl.removeAttribute('title');
+      hudEl.style.removeProperty('right');
+      hudEl.style.removeProperty('bottom');
+      delete hudEl.dataset.hide;
+      return;
+    }
     const ic = weatherIcon(obs!);
     hudEl.innerHTML = `<i class="ic ic-wx-${ic}" aria-hidden="true"></i><span></span>`;
     (hudEl.lastElementChild as HTMLElement).textContent = txt;
     hudEl.title = '嘉義東石即時天氣（每 5 分鐘更新）';
+    layoutHud();
+  }
+
+  function layoutHud() {
+    if (!hudEl || !on || !obs) return;
+    const sa = readSafeArea();
+    const w = innerWidth, h = innerHeight;
+    const size = hudEl.getBoundingClientRect();
+    if (size.width >= 1) hudW = size.width;
+    if (size.height >= 1) hudH = size.height;
+    const obstacles: WxBox[] = [];
+    for (const id of WX_HUD_OBS_IDS) {
+      const b = visBox(document.getElementById(id));
+      if (b) obstacles.push(b);
+    }
+    const pos = weatherHudCorner(
+      { width: w, height: h, saRight: sa.right, saBottom: sa.bottom, saTop: sa.top },
+      obstacles,
+      { width: hudW, height: hudH },
+    );
+    hudEl.style.right = `${pos.right}px`;
+    hudEl.style.bottom = `${pos.bottom}px`;
+    hudEl.dataset.hide = pos.hide ? '1' : '';
   }
 
   function ensureRain(): RainFx {
@@ -166,6 +270,11 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
       feed?.stop();
       flashT = -1;
       if (rain) rain.obj.visible = false;
+      if (hudEl) {
+        hudEl.style.removeProperty('right');
+        hudEl.style.removeProperty('bottom');
+        delete hudEl.dataset.hide;
+      }
       // 離開廣場：天空、光、海面回原樣
       apply(0);
       d.sky.setOvercast(0);
@@ -197,6 +306,7 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
     }
     rain?.tick(cam, dt);
     if (!hudEl?.isConnected && obs) syncHud();
+    else layoutHud();
   }
 
   return {

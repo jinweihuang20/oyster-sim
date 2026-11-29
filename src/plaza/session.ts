@@ -1657,6 +1657,7 @@ body.pzChatKb #previewBadge{visibility:hidden!important}
   </div>
 </div>
 <div id="pzHud">準備中…</div>
+<div id="pzWx" role="status" aria-label="東石即時天氣"></div>
 <div id="pzNet" role="status" aria-live="polite"></div>
 <button id="pzChatFab" type="button" aria-label="聊天" title="聊天 (ENTER)"><i class="ic ic-chat"></i><span class="key"> (ENTER)</span><span class="pzBadge" aria-hidden="true">0</span></button>
 <button id="pzChatPeek" type="button" aria-label="打開聊天"></button>

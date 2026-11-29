@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { weatherHudBeforeId, WX_HUD_PARENT_ID } from '../plaza/plazaWeather';
+import { weatherHudCorner, WX_HUD_SLOT, WX_HUD_PAD, WX_HUD_OBS_IDS } from '../plaza/plazaWeather';
 
 const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 const session = readFileSync(new URL('../plaza/session.ts', import.meta.url), 'utf8');
@@ -13,37 +13,92 @@ function rule(src: string, start: string): string {
   return j < 0 ? src.slice(i) : src.slice(i, j + 1);
 }
 
-describe('天氣小字掛在 #top，不擋其他 HUD', () => {
-  it('掛載位置是廣場頂部狀態列', () => {
-    expect(WX_HUD_PARENT_ID).toBe('top');
-    expect(wx).toMatch(/placeWeatherHud\([^)]*getElementById\('top'\)/);
-    expect(wx).toMatch(/weatherHudBeforeId/);
+const view = { width: 800, height: 400, saRight: 12, saBottom: 8, saTop: 16 };
+const hud = { width: 200, height: 24 };
+const corner = (o: { left: number; top: number; w: number; h: number }) => ({
+  left: o.left, right: o.left + o.w, top: o.top, bottom: o.top + o.h,
+});
+
+describe('天氣小字改掛畫面右下角', () => {
+  it('掛載位置是廣場根節點右下角，不是 #top', () => {
+    expect(WX_HUD_SLOT).toBe('corner');
+    expect(wx).toMatch(/placeWeatherHud\([^)]*getElementById\('plazaRoot'\)/);
+    expect(wx).toMatch(/weatherHudCorner\(/);
+    expect(session).toMatch(/id="pzWx"/);
+    expect(css).not.toMatch(/#top #pzWx/);
   });
 
-  it('插在右側按鈕群前面，避免擠到玩家／視角／選單', () => {
-    expect(weatherHudBeforeId(['openHud', 'pzCamCluster', 'hudMenuBtn'])).toBe('pzCamCluster');
-    expect(weatherHudBeforeId(['openHud', 'hudMenuBtn'])).toBe('hudMenuBtn');
-    expect(weatherHudBeforeId(['openHud', 'countHud'])).toBeNull();
+  it('右下沒有別的東西時，貼齊安全區', () => {
+    const p = weatherHudCorner(view, [], hud);
+    expect(p.hide).toBe(false);
+    expect(p.right).toBe(view.saRight + WX_HUD_PAD);
+    expect(p.bottom).toBe(view.saBottom + WX_HUD_PAD);
   });
 
-  it('樣式只作用在 #top 裡，不用絕對定位、不吃離開／地圖鈕的 --pz-fabs-top', () => {
-    const r = rule(css, 'body:is(.plazaMode,.plazaRoam) #top #pzWx[data-on="1"]{');
-    expect(r).toMatch(/#top #pzWx/);
-    expect(r).toMatch(/order:6/);
-    expect(r).toMatch(/max-width:/);
-    expect(r).toMatch(/text-overflow:ellipsis/);
-    expect(r).not.toMatch(/position:\s*absolute/);
-    expect(r).not.toMatch(/--pz-fabs-top/);
+  it('右下有動作鈕時，疊在按鈕上方', () => {
+    // 動作鈕約在右下：bottom = sa+10，高 48
+    const pose = corner({ left: 680, top: 334, w: 100, h: 48 });
+    const p = weatherHudCorner(view, [pose], hud);
+    expect(p.hide).toBe(false);
+    expect(p.bottom).toBe(view.height - pose.top + 8);
+    expect(p.bottom).toBeGreaterThan(view.saBottom + WX_HUD_PAD);
+    // 小字底緣在按鈕頂緣之上
+    expect(view.height - p.bottom).toBeLessThanOrEqual(pose.top - 8);
+  });
+
+  it('動作＋藥品疊在一起時，跟著整疊往上', () => {
+    const pose = corner({ left: 680, top: 334, w: 100, h: 48 });
+    const med = corner({ left: 680, top: 278, w: 100, h: 48 });
+    const p = weatherHudCorner(view, [pose, med], hud);
+    expect(p.hide).toBe(false);
+    expect(p.bottom).toBe(view.height - med.top + 8);
+  });
+
+  it('半空中的右旋鈕不把小字抬上去', () => {
+    const pose = corner({ left: 680, top: 334, w: 100, h: 48 });
+    const rot = corner({ left: 740, top: 220, w: 48, h: 48 });
+    const p = weatherHudCorner(view, [pose, rot], hud);
+    expect(p.hide).toBe(false);
+    expect(p.bottom).toBe(view.height - pose.top + 8);
+  });
+
+  it('左側搖桿、中間提示不影響右下角', () => {
+    const joy = corner({ left: 16, top: 250, w: 130, h: 130 });
+    const seat = corner({ left: 300, top: 180, w: 160, h: 80 });
+    const p = weatherHudCorner(view, [joy, seat], hud);
+    expect(p.hide).toBe(false);
+    expect(p.bottom).toBe(view.saBottom + WX_HUD_PAD);
+  });
+
+  it('拋竿列在右下時疊在上面；換餌面板佔滿右側就暫時藏起來', () => {
+    const bar = corner({ left: 620, top: 250, w: 160, h: 120 });
+    const overBar = weatherHudCorner(view, [bar], hud);
+    expect(overBar.hide).toBe(false);
+    expect(overBar.bottom).toBe(view.height - bar.top + 8);
+
+    const panel = corner({ left: 480, top: 40, w: 300, h: 340 });
+    const overPanel = weatherHudCorner(view, [panel], hud);
+    expect(overPanel.hide).toBe(true);
+  });
+
+  it('量測清單包含釣魚、開船、坐下、藥品窗、聊天等右下元件', () => {
+    for (const id of ['poseBtn', 'medBtn', 'medList', 'fishBar', 'fishPanel', 'boatDive', 'boatShell', 'puffBtn', 'seatCard', 'pzChat', 'throwBtn', 'top']) {
+      expect(WX_HUD_OBS_IDS).toContain(id);
+    }
+  });
+
+  it('樣式在右下角完整顯示，不截字、不擋點擊、不用 backdrop-filter', () => {
+    const r = rule(css, '#pzWx{');
+    expect(r).toMatch(/position:\s*absolute/);
+    expect(r).toMatch(/pointer-events:\s*none/);
+    expect(r).toMatch(/--sa-right/);
+    expect(r).toMatch(/--sa-bottom/);
+    expect(r).toMatch(/white-space:\s*nowrap/);
+    expect(r).not.toMatch(/text-overflow:\s*ellipsis/);
+    expect(r).not.toMatch(/max-width:/);
     expect(r).not.toMatch(/backdrop-filter/);
-    expect(css).toMatch(/#pzWx\{display:none\}/);
-    // 橫向手機再縮，避免把狀態列擠成兩行去擋釣魚列
-    const land = rule(css, 'body:is(.plazaMode,.plazaRoam) #top #pzWx[data-on="1"]{max-width:min(28vw,160px)');
-    expect(land).toMatch(/max-width:min\(28vw,160px\)/);
-  });
-
-  it('廣場 UI 不再把 #pzWx 絕對定位在離開／地圖鈕下面', () => {
-    expect(session).not.toMatch(/#pzWx\{[^}]*position:\s*absolute/);
-    expect(session).not.toMatch(/#pzWx\{[^}]*--pz-fabs-top/);
-    expect(session).not.toMatch(/id="pzWx"/);
+    expect(r).not.toMatch(/overflow:\s*hidden/);
+    expect(css).toMatch(/#pzWx\[data-on="1"\]:not\(\[data-hide="1"\]\)\{display:inline-flex\}/);
+    expect(css).toMatch(/#pzWx,#pzNet|#pzWx,#pzCamCluster/);
   });
 });
