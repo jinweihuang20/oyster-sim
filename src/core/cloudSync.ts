@@ -17,6 +17,16 @@ let status: Status = 'idle';
 let lastErr = '';
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let listeners: Array<(s: Status, err: string) => void> = [];
+/**
+ * 開機比對雲端之前（booted＝false）：本機照常存檔，但不升 rev、不上傳。
+ * 以前開機時遊戲自己存一次檔（每日上工費、上次上線日…）就把 rev 升成「現在時間」，
+ * 一定比另一台留在雲端的 rev 大，結果這台的舊存檔反過來蓋掉雲端（另一台賺的錢不見）。
+ */
+let booted = false;
+let bootDirty = false;
+/** 已套用雲端存檔、等 reload：之後不能再寫本機存檔或上傳（記憶體裡是舊存檔） */
+let applied = false;
+export const cloudFrozen = () => applied;
 
 const notify = () => { for (const f of listeners) try { f(status, lastErr); } catch { /* */ } };
 export const onCloudStatus = (f: (s: Status, err: string) => void) => { listeners.push(f); f(status, lastErr); return () => { listeners = listeners.filter(x => x !== f); }; };
@@ -88,7 +98,21 @@ export function collectCloudData(): Record<string, unknown> {
   return o;
 }
 
+/** 存檔裡的累計收入（只增不減，用來判斷哪份進度比較多） */
+export function saveEarn(v: unknown): number {
+  let o: unknown = v;
+  if (typeof v === 'string') { try { o = JSON.parse(v); } catch { return 0; } }
+  const e = o && typeof o === 'object' ? Number((o as Record<string, unknown>).earn) : 0;
+  return Number.isFinite(e) && e > 0 ? Math.floor(e) : 0;
+}
+/** 本機有雲端沒看過的收入（累計收入比雲端多）：兩台各自玩過，不能直接用雲端蓋掉本機 */
+export function localAhead(remote: Record<string, unknown> | undefined, localSave: string | null): boolean {
+  if (!remote || !localSave) return false;
+  return saveEarn(localSave) > saveEarn(remote['oyster-sim']);
+}
+
 export function applyCloudData(data: Record<string, unknown>, rev: number, newPid: string) {
+  applied = true;
   for (const [k, v] of Object.entries(data)) {
     if (typeof k !== 'string' || !k.startsWith('oyster')) continue;
     if (isCloudSkipKey(k) || k === REV_KEY) continue;
@@ -135,7 +159,7 @@ function cloudAuthHeaders(): Record<string, string> {
   return h;
 }
 
-async function putCloud(rev: number, data: Record<string, unknown>): Promise<'ok' | 'stale' | 'fail' | 'too_large'> {
+async function putCloud(rev: number, data: Record<string, unknown>, retried = false): Promise<'ok' | 'stale' | 'fail' | 'too_large'> {
   try {
     const r = await fetch(`${API}/cloud`, {
       method: 'POST', mode: 'cors',
@@ -151,7 +175,14 @@ async function putCloud(rev: number, data: Record<string, unknown>): Promise<'ok
       return 'ok';
     }
     if (j?.err === 'stale' && j.data) {
-      applyCloudData(j.data as Record<string, unknown>, Number(j.rev) || 0, String(j.pid || pid));
+      const cur = j.data as Record<string, unknown>, cRev = Number(j.rev) || 0;
+      // 另一台在這段時間上傳了較新的 rev，但本機累計收入比較多：留本機、rev 拉到雲端之上再傳一次
+      if (!retried && localAhead(cur, LS.getItem('oyster-sim'))) {
+        const nr = Math.max(cRev + 1, Date.now());
+        try { LS.setItem(REV_KEY, String(nr)); } catch { /* */ }
+        return putCloud(nr, { ...data, [REV_KEY]: String(nr) }, true);
+      }
+      applyCloudData(cur, cRev, String(j.pid || pid));
       return 'stale';
     }
     return 'fail';
@@ -162,6 +193,14 @@ async function putCloud(rev: number, data: Record<string, unknown>): Promise<'ok
 export function cloudInit(playerId: string, ls: CloudLS) {
   pid = playerId;
   LS = ls;
+  booted = false; bootDirty = false; applied = false;
+  if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+}
+
+/** 開機比對完：之後的存檔才升 rev、上傳；比對前有存過檔就補傳一次 */
+function finishBoot() {
+  booted = true;
+  if (bootDirty) { bootDirty = false; cloudTouch(); }
 }
 
 /** 開機：雲端較新就套用並 reload；本機較新就上傳。回傳 true＝即將 reload。 */
@@ -170,40 +209,48 @@ export async function cloudBoot(playerId?: string, ls?: CloudLS): Promise<boolea
   if (ls) LS = ls;
   setStatus('syncing');
   const remote = await getCloud();
-  if (!remote) { setStatus('offline', '連不上雲端'); return false; }
+  if (!remote) { setStatus('offline', '連不上雲端'); finishBoot(); return false; }
   const loc = localRev();
   if (!remote.found) {
     const rev = loc > 0 ? loc : bumpRev();
     const put = await putCloud(rev, collectCloudData());
     setPutStatus(put, '首次上傳失敗');
+    finishBoot();
     return false;
   }
   const rRev = remote.rev ?? 0;
-  if (rRev > loc) {
+  if (rRev > loc && !localAhead(remote.data, LS.getItem('oyster-sim'))) {
     applyCloudData(remote.data || {}, rRev, remote.pid || pid);
     setStatus('ok');
     location.reload();
     return true;
   }
-  if (loc > rRev) {
-    const put = await putCloud(loc, collectCloudData());
+  if (rRev > loc) {
+    // 雲端 rev 較新、但本機累計收入比較多：留本機，rev 拉到雲端之上再上傳
+    try { LS.setItem(REV_KEY, String(Math.max(rRev + 1, Date.now()))); } catch { /* */ }
+  }
+  if (localRev() > rRev) {
+    const put = await putCloud(localRev(), collectCloudData());
     if (put === 'stale') { setStatus('ok'); location.reload(); return true; }
     setPutStatus(put, '上傳失敗');
+    finishBoot();
     return false;
   }
   setStatus('ok');
+  finishBoot();
   return false;
 }
 
 export function cloudTouch() {
-  if (!pid || !LS) return;
+  if (!pid || !LS || applied) return;
+  if (!booted) { bootDirty = true; return; }
   bumpRev();
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = setTimeout(() => { void cloudFlush(); }, 4000);
 }
 
 export async function cloudFlush(): Promise<boolean> {
-  if (!pid || !LS) return false;
+  if (!pid || !LS || !booted || applied) return false;
   if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
   setStatus('syncing');
   const rev = localRev() || bumpRev();

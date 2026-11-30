@@ -99,3 +99,11 @@ describe('cookDex / cookDish 壓縮存檔', () => {
     }));
   });
 });
+
+describe('週榜／釣魚成就紀錄重新整理後保留', () => {
+  test('podium、fishAch 讀回存檔', () => {
+    const s = loadSave(mem({ 'oyster-sim': JSON.stringify({ v: 3, money: 1, podium: { n: 3, wins: 9, best: 1 }, fishAch: ['hall', 5, 'whale800'] }) }));
+    assert.deepEqual(s.podium, { n: 3, wins: 3, best: 1 });
+    assert.deepEqual(s.fishAch, ['hall', 'whale800']);
+  });
+});

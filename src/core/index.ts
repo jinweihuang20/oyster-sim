@@ -4,7 +4,7 @@ export { installBackGuard } from './backguard';
 export { rbox, rboxNpc, rboxEnv, crease, rcyl, setGeoLowDetail, geoLowDetail } from './geo';
 export { importMove, escapeInApp } from './inapp';
 export {
-  cloudInit, cloudBoot, cloudTouch, cloudFlush, cloudMakeLink, cloudClaimLink,
+  cloudInit, cloudBoot, cloudTouch, cloudFlush, cloudFrozen, cloudMakeLink, cloudClaimLink,
   installCloudLifecycle, onCloudStatus, cloudStatus, cloudApplyRemote, cloudSetPid,
 } from './cloudSync';
 export {

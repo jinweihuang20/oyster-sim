@@ -17,6 +17,10 @@ export type Save = {
   namePrompted?: number; tpv?: number; legendDry?: number; legendN?: number;
   /** 生涯玩法收入（工寮／廣場收工、死鬥獎金）；不含禮物／簽到／成就金 */
   earn: number;
+  /** 週榜頒獎台紀錄（伺服器 /s/me 的 podium，只增不減） */
+  podium?: { n: number; wins: number; best: number };
+  /** 釣魚成就紀錄 id（伺服器 /s/me 的 fish，只增不減） */
+  fishAch?: string[];
   /** 生涯各難度入碗蚵肉數 [易, 普通, 硬, 超硬] */
   bowlByDiff: [number, number, number, number];
   /** 上次離開廣場的站位（含坐著離開時記住的椅旁站點） */
@@ -186,6 +190,11 @@ export function loadSave(LS: SaveStorage): Save {
       }
     }
   }
+  if (raw.podium && typeof raw.podium === 'object') {
+    const p = raw.podium, n = Math.max(0, Math.floor(num(p.n))), wins = Math.min(n, Math.max(0, Math.floor(num(p.wins))));
+    if (n > 0) out.podium = { n, wins, best: Math.min(3, Math.max(0, Math.floor(num(p.best)))) };
+  }
+  if (Array.isArray(raw.fishAch)) { const f = raw.fishAch.filter((x: unknown) => typeof x === 'string' && x.length <= 16).slice(0, 20); if (f.length) out.fishAch = f; }
   if (Array.isArray(raw.foodSeen)) out.foodSeen = raw.foodSeen.filter((x: unknown) => typeof x === 'string').slice(0, 40);
   return out;
 }

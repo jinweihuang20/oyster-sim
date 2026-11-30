@@ -10,7 +10,7 @@ import {
   defaultSave, loadSave as loadSaveFrom, writeSave, todayKey, dayDiff, installNoZoom,
   eco, fetchEconomy, syncEconomyTables, plazaPayMult, plazaNoAdminLocMult,
   writeShiftDraft, clearShiftDraft, takeShiftDraft,
-  cloudInit, cloudBoot, cloudTouch, cloudFlush, cloudMakeLink, cloudClaimLink, installCloudLifecycle, onCloudStatus,
+  cloudInit, cloudBoot, cloudTouch, cloudFlush, cloudFrozen, cloudMakeLink, cloudClaimLink, installCloudLifecycle, onCloudStatus,
   cloudApplyRemote,
   authInit, authBoot, startProvider, requestEmailCode, verifyEmailCode, refreshAuthStatus, onAuthChange, authChoicePending, setAuthChoicePending,
   authConfigured, authBound, authEnabledProviders, authLinks, logoutThisDevice, unbindAccount,
@@ -1015,7 +1015,7 @@ function pickTrack(): string {
 }
 initAudio({
   getMix: () => mix,
-  persistMix: () => { try { LS.setItem('oyster-mix', JSON.stringify(mix)); cloudTouch(); } catch { } },
+  persistMix: () => { if (cloudFrozen()) return; try { LS.setItem('oyster-mix', JSON.stringify(mix)); cloudTouch(); } catch { } },
   pickTrack,
   rnd,
 });
@@ -1053,7 +1053,7 @@ const dstatStr = () => dStat.flat().join(',');
 function loadSave(): Save { return loadSaveFrom(LS); }
 const save: Save = loadSave();
 initPersist({
-  write: () => writeSave(LS, save),
+  write: () => { if (!cloudFrozen()) writeSave(LS, save); },
   cloudTouch,
   achCheck,
 });
@@ -6834,16 +6834,18 @@ $('resetSave').onclick = () => { if (confirm('確定要重置存檔？錢、圖�
   $('authKeepCloud').onclick = async () => {
     $('authConflict').classList.remove('show');
     setAuthChoicePending(false);
-    await chooseKeepCloud(authOpts);
+    if (!await chooseKeepCloud(authOpts)) void cloudBoot();
   };
   $('authKeepDevice').onclick = async () => {
     $('authConflict').classList.remove('show');
     setAuthChoicePending(false);
     await chooseKeepDevice(authOpts);
+    void cloudBoot(); // 衝突對話時開機同步先停著，選完再比對
   };
   $('authConflictClose').onclick = () => {
     $('authConflict').classList.remove('show');
     setAuthChoicePending(false);
+    void cloudBoot();
   };
   $('authSafariHintClose').onclick = () => $('authSafariHint').classList.remove('show');
 }

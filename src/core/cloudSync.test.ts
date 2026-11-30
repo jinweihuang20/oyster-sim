@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { COMBO_TOTAL, comboHasFood } from '../cook/combo.ts';
 import { defaultSave, writeSave, type SaveStorage } from './save.ts';
 import {
-  applyCloudData, collectCloudData, cloudInit, cloudFlush, cloudStatus,
+  applyCloudData, collectCloudData, cloudInit, cloudBoot, cloudStatus,
   isCloudSkipKey, packCloudValue, unpackCloudValue,
 } from './cloudSync.ts';
 
@@ -107,8 +107,10 @@ describe('雲端 payload 不再雙重編碼，並能讀舊字串格式', () => {
 
   test('POST 413 顯示存檔過大，無法同步到雲端', async () => {
     writeSave(mem as SaveStorage, defaultSave());
-    globalThis.fetch = (async () => new Response('too large', { status: 413 })) as typeof fetch;
-    await cloudFlush();
+    globalThis.fetch = (async (_u: unknown, o?: RequestInit) => o?.method === 'POST'
+      ? new Response('too large', { status: 413 })
+      : new Response(JSON.stringify({ ok: true, found: false }), { status: 200 })) as typeof fetch;
+    await cloudBoot();
     assert.equal(cloudStatus().err, '存檔過大，無法同步到雲端');
     assert.equal(cloudStatus().status, 'err');
   });
