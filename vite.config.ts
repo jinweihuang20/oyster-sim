@@ -5,7 +5,6 @@ import { readFileSync } from 'fs';
 import { buildCatalog } from './scripts/catalog.mjs';
 const sh = (c: string) => { try { return execSync(c).toString().trim(); } catch { return ''; } };
 const VER = (sh('git rev-parse --short HEAD') || 'dev') + '-' + Date.now().toString(36);
-const TITLE = sh('git log -1 --pretty=%s');
 const d = new Date(Date.now() + 8 * 3600e3).toISOString();
 const preview = process.env.PREVIEW === '1';
 export default defineConfig({
@@ -26,7 +25,7 @@ export default defineConfig({
     name: 'version-json',
     apply: 'build',
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: VER, title: TITLE }) });
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: VER }) });
       this.emitFile({
         type: 'asset',
         fileName: 'catalog.json',
