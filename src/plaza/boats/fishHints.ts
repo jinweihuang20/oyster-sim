@@ -144,7 +144,7 @@ export const FISH_REQ: Readonly<Record<string, FishReqHint>> = {
   nitari: { hint: '天剛亮的外海，長尾巴追著在水面下 S 形逃竄的小魚', when: '清晨 05–07 或黃昏 17–19・深水', bait: '表層滑行的大假魚，或拖飛魚', items: ['stickbait', 'flyfish'] },
   shirokajiki: { hint: '潮水流起來時，外海最大的那種會跟在船後追飛魚', when: '漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，飛魚最好', items: ['flyfish', 'trollskirt'] },
   mekajiki: { hint: '白天在很深的地方，只有半夜會浮上來追會發光的東西', when: '深夜 22–04・深水', bait: '深夜深水，發光的鐵板或魷魚', items: ['glowjig', 'squid'] },
-  megamouth: { hint: '最深的夜、潮水流動的時候，會發光的東西也許能引牠來', when: '深夜 22–04 而且漂流潮（整點後 10 分鐘）・深水', bait: '只認會發光的那種', items: ['glowjig'], only: true },
+  megamouth: { hint: '最深的夜、潮水流動的時候，會發光的東西也許能引牠來', when: '深夜 22–04 而且漂流潮（每小時整點後 10 分鐘）・深水', bait: '只認會發光的那種', items: ['glowjig'], only: true },
 };
 /** 釣過／到過對的時段地點：明確出沒條件 */
 export function fishReqLine(sp: string): string | null {

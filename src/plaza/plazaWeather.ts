@@ -3,6 +3,7 @@ import type { SkyDome } from '../world/sky';
 import { approachVisual, defaultVisual, liveWx, weatherHudText, weatherIcon, weatherVisual, type WeatherObs, type WxVisual } from '../world/weather';
 import { browserWeatherDeps, createWeatherFeed, type WeatherFeed } from '../world/weatherFeed';
 import { createRainFx, type RainFx } from '../world/rainFx';
+import { tideHudText } from './tideClock';
 
 /**
  * 廣場天氣：跟嘉義東石即時天氣連動（每 5 分鐘、純客戶端）。
@@ -159,6 +160,10 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
   let nextFlash = 8;
   let hudText = '';
   let hudEl: HTMLElement | null = null;
+  /** 釣魚中：天氣小字多一行漂流潮（null＝不顯示）；每秒最多重算一次 */
+  let tide: { txt: string; on: boolean } | null = null;
+  let tideAcc = 1;
+  let tideWant = false;
 
   function onObs(o: WeatherObs | null) {
     obs = o;
@@ -172,7 +177,9 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
   function syncHud() {
     hudEl = placeWeatherHud(hudEl, document.getElementById('plazaRoot'));
     if (!hudEl) return;
-    const txt = on && obs ? weatherHudText(obs) : '';
+    const wx = on && obs ? weatherHudText(obs) : '';
+    const td = on && tide ? tide : null;
+    const txt = wx || td ? `${wx}|${td?.txt ?? ''}|${td?.on ? 1 : 0}` : '';
     if (txt === hudText && hudEl.dataset.on === (txt ? '1' : '')) { layoutHud(); return; }
     hudText = txt;
     hudEl.dataset.on = txt ? '1' : '';
@@ -184,15 +191,19 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
       delete hudEl.dataset.hide;
       return;
     }
-    const ic = weatherIcon(obs!);
-    hudEl.innerHTML = `<i class="ic ic-wx-${ic}" aria-hidden="true"></i><span></span>`;
-    (hudEl.lastElementChild as HTMLElement).textContent = txt;
-    hudEl.title = '嘉義東石即時天氣（每 5 分鐘更新）';
+    // 天氣一行＋（釣魚中）漂流潮一行；兩行時直排，寬度不變、不會往左擠到操作鈕
+    hudEl.innerHTML = (wx ? `<span class="wxRow"><i class="ic ic-wx-${weatherIcon(obs!)}" aria-hidden="true"></i><span></span></span>` : '')
+      + (td ? `<span class="wxTide"${td.on ? ' data-tide="1"' : ''}><i class="ic ic-tide" aria-hidden="true"></i><span></span></span>` : '');
+    const rows = hudEl.querySelectorAll<HTMLElement>(':scope > span > span');
+    if (wx) rows[0].textContent = wx;
+    if (td) rows[wx ? 1 : 0].textContent = td.txt;
+    hudEl.dataset.rows = wx && td ? '2' : '1';
+    hudEl.title = td ? '嘉義東石即時天氣（每 5 分鐘更新）；漂流潮＝每小時整點後 10 分鐘，海上有漂流箱、有些魚只在這時候出現' : '嘉義東石即時天氣（每 5 分鐘更新）';
     layoutHud();
   }
 
   function layoutHud() {
-    if (!hudEl || !on || !obs) return;
+    if (!hudEl || !on || (!obs && !tide)) return;
     const sa = readSafeArea();
     const w = innerWidth, h = innerHeight;
     const size = hudEl.getBoundingClientRect();
@@ -285,9 +296,16 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
   }
 
   /** 每幀（廣場中） */
-  function tick(dt: number, cam: THREE.Camera, active: boolean) {
+  function tick(dt: number, cam: THREE.Camera, active: boolean, fishing = false, now = Date.now()) {
     setActive(active);
     if (!on) return;
+    // 漂流潮小字：開始／結束釣魚馬上換，其餘每秒最多算一次（文字一分鐘才變一次）
+    tideAcc += dt;
+    if (fishing !== tideWant || (fishing && tideAcc >= 1)) {
+      tideWant = fishing; tideAcc = 0;
+      const nt = fishing ? tideHudText(now) : null;
+      if (nt?.txt !== tide?.txt || nt?.on !== tide?.on) { tide = nt; syncHud(); }
+    }
     const moving = approachVisual(cur, target, dt, 12);
     // 雷雨：偶爾閃一下（只是調亮既有的光和天色，不加光源）
     let flash = 0;
@@ -305,7 +323,7 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
       apply(flash);
     }
     rain?.tick(cam, dt);
-    if (!hudEl?.isConnected && obs) syncHud();
+    if (!hudEl?.isConnected && (obs || tide)) syncHud();
     else layoutHud();
   }
 
@@ -319,6 +337,8 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
       return 'ok';
     },
     refresh: () => feed?.fetchNow(),
+    /** 測試：目前漂流潮那一行 */
+    tide: () => tide,
   };
 }
 

@@ -7577,7 +7577,7 @@ if (poseK > 0.001 && lastPose === 'lie' && plazaMode && walking && !tpv) camPitc
   // 亮度 0 的點光仍會讓每個像素多算一盞燈（著色器照燈數迴圈）；廣場直接拿掉（CR-46）
   if (lamp.visible === plazaMode) lamp.visible = !plazaMode;
   skyDome.tick(viewCam(), t);
-  plazaWx.tick(rdt, viewCam(), plazaMode && isPlazaActive());
+  plazaWx.tick(rdt, viewCam(), plazaMode && isPlazaActive(), plazaMode && plazaFishing());
   // 手機自適應 DPR：只吃 60fps 遊玩中的幀（選單 15／靜止 30／外海／省電／錄影不計）
   if (COARSE) {
     const dprOk = !mix.eco && state === 'play' && minMs < 20 && renderDprBoost() == null
