@@ -13,7 +13,7 @@ const NEW: LureKey[] = ['stickbait', 'trollskirt', 'slowjig', 'egi'];
 
 describe('進階大物路亞：12 種假魚', () => {
   it('名單、價格、名字、說明', () => {
-    expect(LURE_KEYS).toEqual(['minnow', 'jig', 'soft', 'popper', 'stickbait', 'trollskirt', 'slowjig', 'egi', 'vib', 'tairubber', 'deepcrank', 'squidjig', 'glowjig', 'flyfish']);
+    expect(LURE_KEYS).toEqual(['minnow', 'jig', 'soft', 'popper', 'stickbait', 'trollskirt', 'slowjig', 'egi', 'vib', 'tairubber', 'deepcrank', 'squidjig', 'glowjig', 'flyfish', 'sunjig']);
     expect(FISH.lures.map(l => l.k)).toEqual(LURE_KEYS);
     const px = Object.fromEntries(FISH.lures.map(l => [l.id, l.price]));
     expect(px).toMatchObject({ fishLureStickbait: 4_000, fishLureTrollSkirt: 5_500, fishLureSlowJig: 4_800, fishLureEgi: 3_200 });
@@ -21,7 +21,7 @@ describe('進階大物路亞：12 種假魚', () => {
     expect(isLure('shrimp')).toBe(false); expect(isLure('oyster')).toBe(false);
   });
   it('拋竿距離（伺服器 FishLureCastMax 同值）', () => {
-    const want: Record<LureKey, number> = { minnow: 26, jig: 40, soft: 22, popper: 30, stickbait: 34, trollskirt: 28, slowjig: 42, egi: 24, vib: 32, tairubber: 30, deepcrank: 28, squidjig: 26, glowjig: 42, flyfish: 30 };
+    const want: Record<LureKey, number> = { minnow: 26, jig: 40, soft: 22, popper: 30, stickbait: 34, trollskirt: 28, slowjig: 42, egi: 24, vib: 32, tairubber: 30, deepcrank: 28, squidjig: 26, glowjig: 42, flyfish: 30, sunjig: 42 };
     for (const k of LURE_KEYS) { expect(castRange(k)).toEqual({ min: 5, max: want[k] }); expect(castDist(1, k)).toBe(want[k]); expect(castDist(0, k)).toBe(5); }
     expect(castDist(1, 'slowjig')).toBeGreaterThan(castDist(1, 'jig'));
   });
@@ -82,7 +82,7 @@ describe('進階大物路亞：12 種假魚', () => {
 
 describe('37 種魚（含巨物、韓國魚）', () => {
   it('舊的 16 種順序不變、後來的接在後面；巨物是第 3 級；韓國魚是普通', () => {
-    expect(FISH_SPECIES.length).toBe(52);
+    expect(FISH_SPECIES.length).toBe(62);
     expect(FISH_SPECIES.slice(0, 16).map(s => s.id)).toEqual(['kurodai', 'kisu', 'aigo', 'aji', 'hata', 'isaki', 'tachiuo', 'suzuki', 'katsuo', 'kanpachi', 'torahata', 'shiira', 'gt', 'tamakai', 'kajiki', 'maguro']);
     expect(FISH_SPECIES.slice(16, 25).map(s => [s.id, s.tier])).toEqual([['sawara', 1], ['sugi', 1], ['aoriika', 1], ['kouika', 1], ['kurokajiki', 2], ['mebachi', 2], ['shumoku', 3], ['manbou', 3], ['hanguoyu', 0]]);
     expect(FISH_TIER).toEqual(['普通', '稀有', '傳說', '巨物']);

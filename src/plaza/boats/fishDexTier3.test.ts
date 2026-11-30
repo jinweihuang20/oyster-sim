@@ -32,10 +32,12 @@ describe('魚類圖鑑：魚種、巨物', () => {
     expect((html.match(/data-sil="1"/g) || []).length).toBe(FISH_SPECIES.length);
     for (const s of FISH_SPECIES) { expect(html).not.toContain(s.name); expect(html).not.toContain(FISH_DESC[s.id]); }
     expect(html).not.toMatch(/餌|碼頭|拖釣|木蝦|鐵板/);
-    // 巨物：十張 t3 卡、標籤寫「巨物」（2026-11-30 加 5 種）
-    expect((html.match(/fdxCard t3 no/g) || []).length).toBe(10);
-    expect((html.match(/>巨物</g) || []).length).toBe(10);
-    expect((html.match(/>傳說</g) || []).length).toBe(13);
+    // 巨物／傳說張數跟 FISH_SPECIES 一致
+    const n3 = FISH_SPECIES.filter(s => s.tier === 3).length;
+    const n2 = FISH_SPECIES.filter(s => s.tier === 2).length;
+    expect((html.match(/fdxCard t3 no/g) || []).length).toBe(n3);
+    expect((html.match(/>巨物</g) || []).length).toBe(n3);
+    expect((html.match(/>傳說</g) || []).length).toBe(n2);
     expect((html.match(/>稀有</g) || []).length).toBe(17);
     v.stop(false);
   });
@@ -52,7 +54,7 @@ describe('魚類圖鑑：魚種、巨物', () => {
     v.stop(false);
   });
   it('韓國魚用上傳照片：沒釣過是灰色剪影，釣過顯示原圖與指定說明', () => {
-    expect(FISH_SPECIES.length).toBe(52);
+    expect(FISH_SPECIES.length).toBe(62);
     expect(FISH_SPECIES[24]).toEqual({ id: 'hanguoyu', name: '韓國魚', tier: 0 });
     expect(isPhotoFish('hanguoyu')).toBe(true);
     expect(FISH_PHOTO.hanguoyu).toMatch(/hanguoyu/);

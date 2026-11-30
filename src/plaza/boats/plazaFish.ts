@@ -101,7 +101,7 @@ const LURE_LOOK: Record<LureKey, { c: number; s: number }> = {
   minnow: { c: 0xd8e0e8, s: 0.75 }, jig: { c: 0xc4ccd6, s: 0.7 }, soft: { c: 0xd88a5a, s: 0.7 }, popper: { c: 0xf0e0a0, s: 0.8 },
   stickbait: { c: 0xeef4fa, s: 0.9 }, trollskirt: { c: 0xe24a8a, s: 0.95 }, slowjig: { c: 0xf0c040, s: 0.85 }, egi: { c: 0xf07a2a, s: 0.85 },
   vib: { c: 0x8fb4dc, s: 0.75 }, tairubber: { c: 0xe0502a, s: 0.75 }, deepcrank: { c: 0xc8dc3a, s: 0.8 }, squidjig: { c: 0xff8ab8, s: 0.8 },
-  glowjig: { c: 0x9af0c8, s: 0.85 }, flyfish: { c: 0x5a8ad0, s: 0.95 },
+  glowjig: { c: 0x9af0c8, s: 0.85 }, flyfish: { c: 0x5a8ad0, s: 0.95 }, sunjig: { c: 0xf0c430, s: 0.85 },
 };
 
 type HoldFish = { sp: string; name: string; tier: number; kg: number; val: number };
@@ -466,7 +466,7 @@ async function castOnServer(n: NonNullable<ReturnType<FishCtx['net']>>, p: numbe
   return r;
 }
 /** 客戶端釣魚版本：2＝認得 2026-11-30 新魚種（伺服器 FishCast2 才會給新魚） */
-export const FISH_CLIENT_V = 2;
+export const FISH_CLIENT_V = 3;
 const cast2 = { old: false };
 /** 拋竿：新伺服器用 FishCast2（帶版本）；舊伺服器沒有這個方法就退回 FishCast（之後都直接用舊的） */
 export async function fishCastV(n: Pick<BoatNet, 'fish'>, st: { old: boolean }, gear: Gear, item: ItemKey, p: number, h: number) {

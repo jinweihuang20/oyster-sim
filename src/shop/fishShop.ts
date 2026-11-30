@@ -25,6 +25,7 @@ export const LURE_GOOD: Record<LureKey, string> = {
   squidjig: '路亞：中底層輕抽短停，專釣軟絲、花枝、章魚，白帶魚也愛',
   glowjig: '進階大物：天黑才會發光，深夜沉到最深處輕抽慢落，引出被光吸引的深海大傢伙',
   flyfish: '進階大物：像一條逃命的飛魚，坐船拖釣、船開越快越像，外海追飛魚的快速大魚最愛',
+  sunjig: '進階大物：白天深水會反光，太陽愈亮愈像小魚，輕抽慢落引出日間深海大傢伙；晚上幾乎沒用',
 };
 
 export type FishShopRow = {

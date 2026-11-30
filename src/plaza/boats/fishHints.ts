@@ -33,6 +33,9 @@ export const FISH_TAGS: Readonly<Record<string, readonly FishTag[]>> = {
   gomafuedai: ['bottom', 'rack', 'night', 'pred'], hamo: ['bottom', 'night'], nodoguro: ['bottom', 'deep'],
   barramundi: ['pred', 'surf', 'night'], karasumi: ['float', 'rack'], kihada: ['deep', 'troll', 'pred'], wahoo: ['troll', 'pred'], gusoku: ['bottom', 'deep', 'night'],
   itachizame: ['giant', 'deep', 'night'], nitari: ['giant', 'surf', 'deep', 'troll'], shirokajiki: ['giant', 'troll', 'deep'], mekajiki: ['giant', 'deep', 'night'], megamouth: ['giant', 'deep', 'night'],
+  // 2026-12-01 白天傳說／巨物
+  nanyouhata: ['bottom', 'rack', 'pred'], hiramasa: ['troll', 'pred'], amadai: ['bottom', 'deep'], ishidai: ['bottom', 'pred'], akafude: ['bottom', 'deep'],
+  aozame: ['giant', 'deep', 'troll'], yoshikiri: ['giant', 'deep', 'troll'], kue: ['giant', 'bottom', 'deep'], ushizame: ['giant', 'pred', 'surf'], shirowani: ['giant', 'pred'],
 };
 
 /** 伺服器 FishLikes：餌／假魚本身吸引的標籤（垂釣竿另外再加 float） */
@@ -40,23 +43,24 @@ export const ITEM_LIKES: Readonly<Record<ItemKey, readonly FishTag[]>> = {
   minnow: ['pred'], jig: ['deep'], soft: ['bottom'], popper: ['surf'], stickbait: ['surf', 'pred'], trollskirt: ['troll'],
   slowjig: ['deep', 'bottom'], egi: ['squid', 'bottom'], vib: ['pred', 'deep'], tairubber: ['bottom', 'deep'], deepcrank: ['pred', 'bottom'],
   squidjig: ['squid', 'night'], worm: ['bottom'], squid: ['night'], oyster: [], shrimp: [],
-  glowjig: ['deep', 'night'], flyfish: ['troll', 'pred'], mackerel: ['bottom', 'night'],
+  glowjig: ['deep', 'night'], flyfish: ['troll', 'pred'], mackerel: ['bottom', 'night'], sunjig: ['deep', 'bottom'],
 };
 
 /** 伺服器 FishLureFav：假魚特別對味的魚 */
 export const LURE_FAV: Readonly<Partial<Record<LureKey, readonly string[]>>> = {
-  stickbait: ['gt', 'shiira', 'sawara', 'kurokajiki', 'mebachi', 'shumoku', 'manta'],
-  trollskirt: ['kurokajiki', 'kajiki', 'shiira', 'maguro', 'mebachi', 'shumoku', 'jinbei'],
-  slowjig: ['tamakai', 'torahata', 'kanpachi', 'sugi', 'mebachi', 'manbou', 'shumoku', 'jinbei'],
+  stickbait: ['gt', 'shiira', 'sawara', 'kurokajiki', 'mebachi', 'shumoku', 'manta', 'hiramasa', 'ushizame'],
+  trollskirt: ['kurokajiki', 'kajiki', 'shiira', 'maguro', 'mebachi', 'shumoku', 'jinbei', 'hiramasa', 'aozame', 'yoshikiri'],
+  slowjig: ['tamakai', 'torahata', 'kanpachi', 'sugi', 'mebachi', 'manbou', 'shumoku', 'jinbei', 'nanyouhata', 'amadai', 'ishidai', 'akafude', 'kue', 'shirowani'],
   egi: ['aoriika', 'kouika', 'tako'],
   vib: ['kamasu', 'kanpachi', 'sawara', 'katsuo', 'suzuki', 'ryugu', 'gt', 'aji', 'manta'],
-  tairubber: ['madai', 'hirame', 'akahata', 'torahata', 'tamakai', 'ei', 'fugu', 'hata'],
+  tairubber: ['madai', 'hirame', 'akahata', 'torahata', 'tamakai', 'ei', 'fugu', 'hata', 'nanyouhata', 'amadai', 'ishidai', 'akafude', 'kue'],
   deepcrank: ['madai', 'suzuki', 'akahata', 'bora', 'torahata', 'kamasu', 'shiira', 'ei'],
   squidjig: ['tachiuo', 'tako', 'aoriika', 'kouika', 'daiouika', 'ryugu', 'madai'],
   glowjig: ['mekajiki', 'megamouth', 'gusoku', 'nodoguro', 'ryugu', 'daiouika'],
-  flyfish: ['kihada', 'wahoo', 'shirokajiki', 'nitari', 'kurokajiki', 'shiira'],
+  flyfish: ['kihada', 'wahoo', 'shirokajiki', 'nitari', 'kurokajiki', 'shiira', 'aozame', 'yoshikiri'],
+  sunjig: ['nanyouhata', 'amadai', 'ishidai', 'akafude', 'kue', 'aozame', 'shirowani', 'ushizame'],
 };
-export const BIG_LURES: readonly LureKey[] = ['stickbait', 'trollskirt', 'slowjig', 'glowjig', 'flyfish'];
+export const BIG_LURES: readonly LureKey[] = ['stickbait', 'trollskirt', 'slowjig', 'glowjig', 'flyfish', 'sunjig'];
 export const SQUID_LURES: readonly LureKey[] = ['egi', 'squidjig'];
 const BAIT_KEYS: readonly BaitKey[] = ['oyster', 'shrimp', 'worm', 'squid', 'mackerel'];
 const isBait = (k: ItemKey): k is BaitKey => (BAIT_KEYS as readonly string[]).includes(k);
@@ -119,6 +123,7 @@ export const ITEM_HINT: Readonly<Record<ItemKey, ItemHint>> = {
   mackerel: { tag: '垂釣・大餌', how: '垂釣・血味重的大餌・夜裡大魚多', fish: ['hamo', 'gomafuedai', 'ei'], big: '有機會中巨物（虎鯊只吃這個）', bigFish: ['itachizame'] },
   glowjig: { tag: '深夜・大物', how: '深水・天黑 19:00–05:00 才發光・被光吸引・大物加成', fish: ['nodoguro', 'gusoku', 'ryugu'], big: '有機會中深海巨物（劍旗魚、巨口鯊）', bigFish: ['mekajiki', 'megamouth'] },
   flyfish: { tag: '拖釣・大物', how: '坐船拖釣・船越快越像飛魚・大物加成', fish: ['shiira', 'kurokajiki', 'kihada', 'wahoo'], big: '有機會中巨物（立翅旗魚、長尾鯊）', bigFish: ['shirokajiki', 'nitari'] },
+  sunjig: { tag: '白天・大物', how: '深水・白天會反光・晚上幾乎沒用・大物加成', fish: ['nanyouhata', 'amadai', 'akafude'], big: '有機會中日間深海巨物（鞍帶石斑、灰鯖鯊、錐齒鯊）', bigFish: ['kue', 'aozame', 'shirowani'] },
 };
 
 // ---------------- 2026-11-30 新魚種的出現條件（伺服器 PlazaWorld.FishReq.cs） ----------------
@@ -145,6 +150,17 @@ export const FISH_REQ: Readonly<Record<string, FishReqHint>> = {
   shirokajiki: { hint: '潮水流起來時，外海最大的那種會跟在船後追飛魚', when: '漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，飛魚最好', items: ['flyfish', 'trollskirt'] },
   mekajiki: { hint: '白天在很深的地方，只有半夜會浮上來追會發光的東西', when: '深夜 22–04・深水', bait: '深夜深水，發光的鐵板或魷魚', items: ['glowjig', 'squid'] },
   megamouth: { hint: '最深的夜、潮水流動的時候，會發光的東西也許能引牠來', when: '深夜 22–04 而且漂流潮（每小時整點後 10 分鐘）・深水', bait: '只認會發光的那種', items: ['glowjig'], only: true },
+  // 2026-12-01 白天傳說／巨物（t2211u）
+  nanyouhata: { hint: '白天的蚵棚或水泥塊邊，貼底慢動或會反光的東西會引來有斑點的魚', when: '白天 07–17・蚵棚附近或壽島馬桶（不能在深水、不能拖釣）', bait: '貼底慢收，或白天會反光的鐵板', items: ['tairubber', 'soft', 'slowjig', 'sunjig', 'shrimp'] },
+  hiramasa: { hint: '大白天的外海，金色的魚會跟著船後會游的假魚走', when: '白天 08–16・深水・坐船拖釣', bait: '坐船拖釣，裙尾或表層滑行的大假魚', items: ['trollskirt', 'stickbait', 'flyfish'] },
+  amadai: { hint: '白天很深的海底，方頭的魚只看貼底慢慢動的東西', when: '白天 07–17・深水・不能拖釣', bait: '垂釣貼底，或深水底層慢收的假餌', items: ['tairubber', 'worm', 'shrimp'] },
+  ishidai: { hint: '白天岸邊的水泥岩岸，寬黑帶的魚在找貼底爬的軟餌', when: '白天 07–17・碼頭邊或壽島馬桶（不能在深水、不能拖釣）', bait: '垂釣貼底，沙蟲最好', items: ['worm', 'soft', 'tairubber', 'oyster'] },
+  akafude: { hint: '白天潮水流動時，深水底層會反光的鐵板能引出暗紅色的魚', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或深水底層慢收', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'] },
+  aozame: { hint: '白天船開得夠快，鐵青背的大鯊魚才追得上飛魚和會反光的鐵板', when: '白天 08–16・深水・坐船拖釣，船速要開到拖釣最快的那一段', bait: '快速拖釣的飛魚，或白天會反光的鐵板', items: ['flyfish', 'trollskirt', 'sunjig'] },
+  yoshikiri: { hint: '白天潮水流動的外海，亮藍色的細長鯊魚跟在船後', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，裙尾或飛魚', items: ['trollskirt', 'flyfish', 'mackerel'] },
+  kue: { hint: '白天潮水流動時，深水底層會反光的鐵板或大塊魚肉，能引出尾柄有黑帶的巨大石斑', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或整條魚的大餌', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'] },
+  ushizame: { hint: '白天潮水來到港邊淺水時，整條魚的血味會把吻短的大鯊魚引進來', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・碼頭邊或壽島馬桶（不能在深水）', bait: '整條魚的大餌，或表層滑行的大假魚', items: ['mackerel', 'stickbait', 'sunjig'] },
+  shirowani: { hint: '白天水泥塊附近，長牙外露的鯊魚會咬整條魚，也會追會反光的鐵板', when: '白天 08–16・壽島馬桶（不能拖釣）', bait: '整條魚的大餌，或白天會反光的鐵板', items: ['mackerel', 'sunjig', 'slowjig'] },
 };
 /** 釣過／到過對的時段地點：明確出沒條件 */
 export function fishReqLine(sp: string): string | null {
@@ -184,8 +200,8 @@ export function fishClue(sp: string, seen = false): string {
 /** 這條魚最對味的假魚（最多 n 個，照對味程度排；同分照雜貨店順序） */
 export function fishBestLures(sp: string, n = 3): LureKey[] {
   return LURE_KEYS.map((k, i) => ({ k, i, x: itemScore(k, sp) }))
-    // 夜光鐵板白天幾乎沒用：只推給夜釣標籤的魚
-    .filter(o => o.x >= 3 && (o.k !== 'glowjig' || hasTag(sp, 'night')))
+    // 夜光鐵板白天幾乎沒用：只推給夜釣標籤的魚；日光鐵板晚上幾乎沒用：不推給夜釣標籤的魚
+    .filter(o => o.x >= 3 && (o.k !== 'glowjig' || hasTag(sp, 'night')) && (o.k !== 'sunjig' || !hasTag(sp, 'night')))
     .sort((a, b) => b.x - a.x || a.i - b.i)
     .slice(0, n).map(o => o.k);
 }

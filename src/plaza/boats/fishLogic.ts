@@ -12,7 +12,7 @@ import { toiletFishable, onToiletLand } from '../toiletMark';
 
 export type Gear = 'float' | 'lure';
 export type BaitKey = 'oyster' | 'shrimp' | 'worm' | 'squid' | 'mackerel';
-export type LureKey = 'minnow' | 'jig' | 'soft' | 'popper' | 'stickbait' | 'trollskirt' | 'slowjig' | 'egi' | 'vib' | 'tairubber' | 'deepcrank' | 'squidjig' | 'glowjig' | 'flyfish';
+export type LureKey = 'minnow' | 'jig' | 'soft' | 'popper' | 'stickbait' | 'trollskirt' | 'slowjig' | 'egi' | 'vib' | 'tairubber' | 'deepcrank' | 'squidjig' | 'glowjig' | 'flyfish' | 'sunjig';
 export type ItemKey = BaitKey | LureKey;
 
 export const FISH = {
@@ -49,6 +49,8 @@ export const FISH = {
     // 2026-11-30 新假餌（進階大物）
     { k: 'glowjig', n: '夜光鐵板', id: 'fishLureGlowJig', price: 6_500 },
     { k: 'flyfish', n: '飛魚假餌', id: 'fishLureFlyFish', price: 7_500 },
+    // 2026-12-01 白天傳說／巨物（t2211u）
+    { k: 'sunjig', n: '日光鐵板', id: 'fishLureSunJig', price: 6_800 },
   ] as readonly { k: LureKey; n: string; id: string; price: number }[],
   oysterPerDay: 20,
   /** 拋竿：最近／最遠（公尺，伺服器同值）、力道條來回一次幾秒、拋出去飛幾秒 */
@@ -58,7 +60,7 @@ export const FISH = {
    * 真實 8～9 呎岸拋竿：鐵板 50～80 m、波趴 30～60 m、米諾 30～50 m、軟蟲 25～45 m。
    * 2026-11 全部拉長約 1.5 倍（垂釣竿 16→24、浮標拖太遠 22→32）。
    */
-  lureCastMin: 5, lureCast: { minnow: 26, soft: 22, popper: 30, jig: 40, stickbait: 34, trollskirt: 28, slowjig: 42, egi: 24, vib: 32, tairubber: 30, deepcrank: 28, squidjig: 26, glowjig: 42, flyfish: 30 } as Record<LureKey, number>,
+  lureCastMin: 5, lureCast: { minnow: 26, soft: 22, popper: 30, jig: 40, stickbait: 34, trollskirt: 28, slowjig: 42, egi: 24, vib: 32, tairubber: 30, deepcrank: 28, squidjig: 26, glowjig: 42, flyfish: 30, sunjig: 42 } as Record<LureKey, number>,
   /** 伺服器：每 2 秒擲一次咬餌、收竿時間窗 0.8 秒 */
   rollS: 2, windowS: 0.8,
   /** 駕駛船速超過就自動收線；拖釣船速範圍（乘客、米諾／鐵板／船拖裙尾假餌／大鉛筆餌） */
@@ -79,7 +81,7 @@ export const ITEM_NAME: Record<ItemKey, string> = {
   oyster: '蚵仔肉', shrimp: '蝦仔餌', worm: '沙蟲', squid: '魷魚條', minnow: '米諾', jig: '鐵板', soft: '軟蟲', popper: '波趴',
   stickbait: '大鉛筆餌', trollskirt: '船拖裙尾假餌', slowjig: '慢搖鐵板', egi: '大號木蝦',
   vib: '顫泳餌', tairubber: '鯛魚頭', deepcrank: '深潛胖胖餌', squidjig: '小透抽軟餌',
-  mackerel: '整尾鯖魚餌', glowjig: '夜光鐵板', flyfish: '飛魚假餌',
+  mackerel: '整尾鯖魚餌', glowjig: '夜光鐵板', flyfish: '飛魚假餌', sunjig: '日光鐵板',
 };
 export const LURE_TIP: Record<LureKey, string> = {
   minnow: '一直收線、偶爾抽竿：假魚左右閃，掠食魚會追',
@@ -96,8 +98,9 @@ export const LURE_TIP: Record<LureKey, string> = {
   squidjig: '沉到中底層，輕輕抽一下、停一下：專釣軟絲、花枝、章魚，白帶魚也愛',
   glowjig: '讓它沉到深處，輕抽慢落：天黑（19～05 點）才會發光，白天幾乎沒用',
   flyfish: '坐船拖釣最好，拋出去就一直快收：外海追飛魚的大魚最愛',
+  sunjig: '讓它沉到深處，輕抽慢落：白天會反光，晚上幾乎沒用',
 };
-export const LURE_KEYS: readonly LureKey[] = ['minnow', 'jig', 'soft', 'popper', 'stickbait', 'trollskirt', 'slowjig', 'egi', 'vib', 'tairubber', 'deepcrank', 'squidjig', 'glowjig', 'flyfish'];
+export const LURE_KEYS: readonly LureKey[] = ['minnow', 'jig', 'soft', 'popper', 'stickbait', 'trollskirt', 'slowjig', 'egi', 'vib', 'tairubber', 'deepcrank', 'squidjig', 'glowjig', 'flyfish', 'sunjig'];
 export const isLure = (k: string): k is LureKey => (LURE_KEYS as readonly string[]).includes(k);
 /** 可以拖釣的假魚（伺服器 FishTrollLures 同一份） */
 export const TROLL_LURES: readonly LureKey[] = ['minnow', 'jig', 'trollskirt', 'stickbait', 'vib', 'deepcrank', 'flyfish'];
@@ -156,6 +159,7 @@ export const LURE_DEPTH: Record<LureKey, { min: number; max: number }> = {
   squidjig: { min: 0.45, max: 1 },
   glowjig: { min: 0.45, max: 1 },
   flyfish: { min: 0, max: 0.45 },
+  sunjig: { min: 0.45, max: 1 },
 };
 /**
  * 各假餌在水裡的物理（沒列的用預設）：sink＝不收線時下沉速度倍率、rise＝收線往上浮的倍率、
@@ -205,6 +209,8 @@ export function rhythmOk(item: LureKey, s: LureSt) {
     case 'glowjig': return s.jerk >= 0.4 && s.jerk <= 2.5 && s.hold < 0.45;
     // 飛魚假餌：拋投時一直快收、維持在上層（跟船拖裙尾一樣）
     case 'flyfish': return s.spd >= 1.6;
+    // 日光鐵板：跟慢搖／夜光鐵板一樣沉深、輕抽加停頓
+    case 'sunjig': return s.jerk >= 0.4 && s.jerk <= 2.5 && s.hold < 0.45;
   }
 }
 

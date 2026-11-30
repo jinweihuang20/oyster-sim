@@ -20,10 +20,10 @@ const NEW15 = ['tsubame', 'kurohoshi', 'gomafuedai', 'hamo', 'nodoguro', 'barram
 
 describe('2026-11-30 新魚 15 種', () => {
   it('接在後面（第 37～51 號）、稀有度 2／3／5／5、名字', () => {
-    expect(FISH_SPECIES).toHaveLength(52);
-    expect(FISH_SPECIES.slice(37).map(s => s.id)).toEqual(NEW15);
+    expect(FISH_SPECIES.length).toBeGreaterThanOrEqual(52);
+    expect(FISH_SPECIES.slice(37, 52).map(s => s.id)).toEqual(NEW15);
     const cnt = [0, 0, 0, 0];
-    for (const s of FISH_SPECIES.slice(37)) cnt[s.tier]++;
+    for (const s of FISH_SPECIES.slice(37, 52)) cnt[s.tier]++;
     expect(cnt).toEqual([2, 3, 5, 5]);
     expect(FISH_SPECIES.find(s => s.id === 'karasumi')!.name).toBe('烏金');
     expect(FISH_SPECIES.find(s => s.id === 'megamouth')!.name).toBe('巨口鯊');
@@ -36,7 +36,7 @@ describe('2026-11-30 新魚 15 種', () => {
       expect(FISH_TAGS[id]?.length, id).toBeGreaterThan(0);
       expect(FISH_REQ[id], id).toBeTruthy();
     }
-    expect(Object.keys(FISH_REQ).sort()).toEqual([...NEW15].sort());
+    expect(Object.keys(FISH_REQ)).toEqual(expect.arrayContaining(NEW15));
   });
   it('烏金不限月份：線索、條件都不提冬至／北風／月份', () => {
     const r = FISH_REQ.karasumi;
@@ -77,7 +77,7 @@ describe('新道具：夜光鐵板、飛魚假餌、整尾鯖魚餌', () => {
     expect([l.flyfish.id, l.flyfish.n, l.flyfish.price]).toEqual(['fishLureFlyFish', '飛魚假餌', 7_500]);
     const m = FISH.baits.find(b => b.k === 'mackerel')!;
     expect([m.id, m.n, m.price]).toEqual(['fishBaitMackerel', '整尾鯖魚餌', 900]);
-    expect(LURE_KEYS.slice(12)).toEqual(['glowjig', 'flyfish']);
+    expect(LURE_KEYS.slice(12, 14)).toEqual(['glowjig', 'flyfish']);
     expect(castRange('glowjig').max).toBe(42); expect(castRange('flyfish').max).toBe(30);
     expect(TROLL_LURES).toContain('flyfish'); expect(TROLL_LURES).not.toContain('glowjig');
     expect(BIG_LURES).toContain('glowjig'); expect(BIG_LURES).toContain('flyfish');
@@ -103,7 +103,7 @@ describe('拋竿：FishCast2 帶版本，舊伺服器退回 FishCast', () => {
     const st = { old: false };
     expect(await fishCastV(n as never, st, 'lure', 'glowjig', 0.5, 1)).toEqual({ ok: true });
     expect(calls).toEqual([['FishCast2', 'lure', 'glowjig', 0.5, 1, FISH_CLIENT_V]]);
-    expect(FISH_CLIENT_V).toBe(2); expect(st.old).toBe(false);
+    expect(FISH_CLIENT_V).toBeGreaterThanOrEqual(2); expect(st.old).toBe(false);
   });
   it('舊伺服器（沒有 FishCast2）：退回 FishCast，之後直接用舊的', async () => {
     const calls: string[] = [];

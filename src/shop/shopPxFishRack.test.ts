@@ -13,13 +13,13 @@ type Cat = { id: string; name: string; category: string; price: number };
 const items = fishRackItems(fishSrc, rackSrc) as Cat[];
 
 describe('後台商店價格：釣具、蚵棚進 catalog.json', () => {
-  it('釣具全部 20 樣（2 竿＋4 餌＋14 假魚），key 和雜貨店購買用的 item-<id> 一樣、原價一致', () => {
+  it('釣具全部 21 樣（2 竿＋4 餌＋15 假魚），key 和雜貨店購買用的 item-<id> 一樣、原價一致', () => {
     const fish = items.filter(i => i.category === 'fish');
     const rows = fishShopRows();
     expect(fish.map(i => i.id)).toEqual(rows.map(r => 'item-' + r.id));
     for (const r of rows) expect(fish.find(i => i.id === 'item-' + r.id)!.price).toBe(r.price);
-    expect(fish).toHaveLength(20);
-    for (const k of ['vib', 'tairubber', 'deepcrank', 'squidjig', 'glowjig', 'flyfish']) {
+    expect(fish).toHaveLength(21);
+    for (const k of ['vib', 'tairubber', 'deepcrank', 'squidjig', 'glowjig', 'flyfish', 'sunjig']) {
       const l = FISH.lures.find(x => x.k === k)!;
       expect(fish.find(i => i.id === 'item-' + l.id)).toMatchObject({ name: l.n, price: l.price });
     }
@@ -35,7 +35,7 @@ describe('後台商店價格：釣具、蚵棚進 catalog.json', () => {
     const main = ['src/main.ts', 'src/shop/yardShop.ts', 'src/plaza/flags.ts', 'src/shop/meds.ts', 'src/shop/shopEquip.ts', 'src/world/locs.ts'].map(f => readFileSync(f, 'utf8')).join('\n');
     const c = buildCatalog(main, 't', readFileSync('src/shop/oddities.ts', 'utf8'), readFileSync('src/dm/weapons.ts', 'utf8'), readFileSync('src/shop/pets.ts', 'utf8'), readFileSync('src/food/ingredients.ts', 'utf8'), fishSrc, rackSrc);
     const all = c.items as Cat[];
-    expect(all.filter(i => i.category === 'fish')).toHaveLength(20);
+    expect(all.filter(i => i.category === 'fish')).toHaveLength(21);
     expect(all.filter(i => i.category === 'rack')).toHaveLength(1);
     const keys = all.filter(i => i.category === 'fish' || i.category === 'rack').map(i => i.id);
     expect(new Set(keys).size).toBe(keys.length);

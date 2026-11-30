@@ -10,8 +10,8 @@ const nm = (id: string) => FISH_SPECIES.find(s => s.id === id)!.name;
 const ALL_ITEMS: ItemKey[] = [...LURE_KEYS, 'oyster', 'shrimp', 'worm', 'squid', 'mackerel'];
 
 describe('CR-23 假餌／餌料提示', () => {
-  it('14 種假魚＋5 種餌都有水層釣法和目標魚，寫的魚都真的對味（伺服器標籤或 FishLureFav）', () => {
-    expect(LURE_KEYS.length).toBe(14);
+  it('假魚＋5 種餌都有水層釣法和目標魚，寫的魚都真的對味（伺服器標籤或 FishLureFav）', () => {
+    expect(LURE_KEYS.length).toBe(15);
     for (const k of ALL_ITEMS) {
       const h = ITEM_HINT[k];
       expect(h.how.length, k).toBeGreaterThan(2);
@@ -53,8 +53,8 @@ describe('CR-23 假餌／餌料提示', () => {
 });
 
 describe('CR-23 圖鑑線索／推薦', () => {
-  it('52 種魚都有線索（不洩露魚名）和推薦', () => {
-    expect(FISH_SPECIES.length).toBe(52);
+  it('每種魚都有線索（不洩露魚名）和推薦', () => {
+    expect(FISH_SPECIES.length).toBe(62);
     for (const s of FISH_SPECIES) {
       expect(FISH_TAGS[s.id], s.id).toBeTruthy();
       const c = fishClue(s.id), r = fishRecLine(s.id);
@@ -119,7 +119,7 @@ describe('CR-23 圖鑑線索／推薦', () => {
 });
 
 // 旁邊有伺服器原始碼（開發機）就逐表比對；CI 沒有就跳過
-const SRV = '/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.Fish.cs';
+const SRV = ['/workspace/gss-fish-day/StatsServer/Plaza/PlazaWorld.Fish.cs', '/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.Fish.cs'].find(p => existsSync(p)) ?? '';
 describe.skipIf(!existsSync(SRV))('跟伺服器 PlazaWorld.Fish.cs 一致', () => {
   const src = existsSync(SRV) ? readFileSync(SRV, 'utf8') : '';
   const arr = (s: string) => [...s.matchAll(/"([a-z]+)"/g)].map(m => m[1]);
