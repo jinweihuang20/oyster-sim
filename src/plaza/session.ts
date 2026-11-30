@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PB } from './boats/boatLogic';
 import { PROM_MAX_Z, PROM_MIN_Z, promWalkClamp } from './promenade';
 import { ISLET, isletWalkClamp } from './islet';
+import { TOILET_MARK, toiletWalkClamp } from './toiletMark';
 import { PlazaClient } from './hubClient';
 import {
   PILE_COUNT, SLOTS_PER_PILE, PLAZA_CAPACITY, WALK_BOUND, SIT_DIST, plazaWalkBounds, plazaClampWalk, plazaCafeObstacles, NORTH_DOCK,
@@ -320,7 +321,8 @@ export function plazaWalkRect() {
   }
   // 一般廣場：西側長碼頭可以走到尾端（出了西緣只准在碼頭寬度內，見 plazaWalkClamp）
   // 南／北緣外：海堤步道＋觀景台（CR-38）。西緣外：碼頭，以及更西的沙洲（CR-39，見 isletWalkClamp）
-  return { ...plazaWalkBounds(), minX: ISLET.cx - ISLET.r - 0.8, minZ: PROM_MIN_Z, maxZ: PROM_MAX_Z };
+  // 壽島馬桶（t2170u）在西北海上，z 比步道還北：範圍放到塊外一點（實際能不能站由 toiletWalkClamp 管）
+  return { ...plazaWalkBounds(), minX: ISLET.cx - ISLET.r - 0.8, minZ: Math.min(PROM_MIN_Z, TOILET_MARK.z - 3), maxZ: PROM_MAX_Z };
 }
 /** 西側碼頭：出了廣場西緣只准在碼頭木板上（往位移較小的方向推回） */
 function pierWalkClamp(p: { x: number; z: number }) {
@@ -343,7 +345,8 @@ export function plazaWalkClamp(p: { x: number; z: number }, prevX = p.x, prevZ =
     return;
   }
   // 沙洲上：只准留在沙洲／棧橋（不要再套碼頭夾限，免得被拉回碼頭西端）
-  if (isletWalkClamp(p, prevX, prevZ)) {
+  // 壽島馬桶上（t2170u）：只准在水泥塊上
+  if (toiletWalkClamp(p, prevX, prevZ) || isletWalkClamp(p, prevX, prevZ)) {
     foodPinWalk(p);
     if (mySeat != null) { const sp = cookSeatPos(mySeat); p.x = sp.x; p.z = sp.z; }
     return;

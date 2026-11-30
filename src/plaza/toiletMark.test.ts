@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TOILET_MARK as T, toiletFogDist, toiletNear } from './toiletMark';
-import { PB, dockSlot, distToLand } from './boats/boatLogic';
+import { PB, dockSlot, distToPier } from './boats/boatLogic';
 import { ISLET } from './islet';
 import { PLAT } from './promenade';
 import { toiletParts } from './boats/toiletGeo';
@@ -17,7 +17,8 @@ describe('壽島馬桶地標', () => {
     const R = T.r * T.scale;
     expect(T.x - R).toBeGreaterThan(PB.sea.x0); expect(T.x + R).toBeLessThan(PB.sea.x1);
     expect(T.z - R).toBeGreaterThan(PB.sea.z0); expect(T.z + R).toBeLessThan(PB.sea.z1);
-    expect(distToLand(T.x, T.z)).toBeGreaterThan(20);
+    // 離碼頭／本島岸都遠（自己現在也算岸，t2170u）
+    expect(Math.min(distToPier(T.x, T.z), PB.shoreX - T.x)).toBeGreaterThan(20);
     for (let i = 0; i < PB.count; i++) { const s = dockSlot(i); expect(Math.hypot(s.x - T.x, s.z - T.z)).toBeGreaterThan(30); }
     expect(Math.hypot(ISLET.cx - T.x, ISLET.cz - T.z)).toBeGreaterThan(40);
     expect(PLAT.x0 - T.x).toBeGreaterThan(40);

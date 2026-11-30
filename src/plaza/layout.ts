@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { promGroundY } from './promenade';
 import { isletGroundY } from './islet';
+import { toiletGroundY } from './toiletMark';
 
 export const PILE_COUNT = 16;
 export const SLOTS_PER_PILE = 4;
@@ -146,6 +147,9 @@ export function plazaGroundY(x: number, z: number): number {
   // 西邊海上沙洲（CR-39）
   const iy = isletGroundY(x, z);
   if (iy > 0) return iy;
+  // 壽島馬桶的水泥塊（t2170u）
+  const ty = toiletGroundY(x, z);
+  if (ty > 0) return ty;
   // 西南／西北角海堤步道＋觀景台（CR-38）
   return promGroundY(x, z);
 }

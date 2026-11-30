@@ -17,7 +17,7 @@ import {
   distToLand, landSpot, hullPts, knockSpot, boatBob, pierNearest, dockEdge, avoidBoxes, nearestDrift, type ScreenBox, DRIFT, type Hull,
 } from './boatLogic';
 import { onIsletWalk, isletDiveSpot, isletFogDist } from '../islet';
-import { TOILET_MARK, toiletFogDist, toiletNear } from '../toiletMark';
+import { TOILET_MARK, toiletFogDist, toiletNear, onToiletWalk, toiletDiveSpot } from '../toiletMark';
 import { fogCullHidden, beyondFogFar, fogDrawRange } from '../fogCull';
 import { plazaSfxAudible } from '../sfxHear';
 import { poseRider, swimPetSpot } from './boatPose';
@@ -173,7 +173,7 @@ function syncUi() {
     ui.act.classList.toggle('dis', p.kind === 'full' || busy);
   }
   ui.shell.classList.toggle('on', mode === 'boat');
-  ui.dive.classList.toggle('on', mode === 'boat' || (mode === 'walk' && !!D && onIsletWalk(D.walkPos.x, D.walkPos.z)));
+  ui.dive.classList.toggle('on', mode === 'boat' || (mode === 'walk' && !!D && (onIsletWalk(D.walkPos.x, D.walkPos.z) || onToiletWalk(D.walkPos.x, D.walkPos.z))));
   document.body.classList.toggle('plazaBoating', mode !== 'walk');
   document.body.classList.toggle('plazaSwimming', mode === 'swim');
 }
@@ -590,10 +590,11 @@ async function jumpIn() {
 async function diveFromIslet() {
   if (mode !== 'walk' || !D || busy) return;
   const p = D.walkPos;
-  const spot = isletDiveSpot(p.x, p.z); if (!spot) { toast('走到沙洲邊上再下水', '#ffb08a'); return; }
+  const onT = onToiletWalk(p.x, p.z);
+  const spot = onT ? toiletDiveSpot(p.x, p.z) : isletDiveSpot(p.x, p.z); if (!spot) { toast(onT ? '走到水泥塊邊上再下水' : '走到沙洲邊上再下水', '#ffb08a'); return; }
   const h = Math.atan2(-(spot.x - p.x), -(spot.z - p.z));
   if (localOnly) { becomeSwimmer(spot.x, spot.z, h); return; }
-  if (!net?.swimDive) { toast('伺服器還沒更新，暫時不能從沙洲下水', '#ffb08a'); return; }
+  if (!net?.swimDive) { toast(onT ? '伺服器還沒更新，暫時不能從這裡下水' : '伺服器還沒更新，暫時不能從沙洲下水', '#ffb08a'); return; }
   busy = true;
   const r = await net.swimDive(spot.x, spot.z).finally(() => { busy = false; });
   if (!r.ok) { toast(ERR[r.err ?? ''] ?? '跳不下去', '#ffb08a'); return; }
@@ -651,7 +652,7 @@ export function plazaBoatsKey(code: string): boolean {
   if (!D) return false;
   if (fishKey(code)) return true;
   if (code === 'KeyE' && prompt && D.canAct()) { doPrompt(); return true; }
-  if (code === 'KeyX' && mode === 'walk' && onIsletWalk(D.walkPos.x, D.walkPos.z)) { void diveFromIslet(); return true; }
+  if (code === 'KeyX' && mode === 'walk' && (onIsletWalk(D.walkPos.x, D.walkPos.z) || onToiletWalk(D.walkPos.x, D.walkPos.z))) { void diveFromIslet(); return true; }
   if (mode === 'walk') return false;
   if (code === 'KeyF' && mode === 'boat') { throwFromBoat(); return true; }
   if (code === 'KeyX' && mode === 'boat') { void jumpIn(); return true; }
@@ -1270,7 +1271,7 @@ function findPrompt(): Prompt | null {
     // 伺服器量船中心（4.6 m）；這裡略嚴，免得按了被拒
     for (const b of boats) { const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < bd) { bd = d; best = b; } }
     if (!best) {
-      if (onIsletWalk(p.x, p.z)) return { kind: 'dive', label: '下水' };
+      if (onIsletWalk(p.x, p.z) || onToiletWalk(p.x, p.z)) return { kind: 'dive', label: '下水' };
       return null;
     }
     if (!best.seats[0]) return { kind: 'board', label: '上船開', boat: best.id };

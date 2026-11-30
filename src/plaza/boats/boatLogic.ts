@@ -6,6 +6,7 @@
 import { SEA } from '../../sea/seaLogic';
 import { promPushOut } from '../promenade';
 import { distToIslet, isletLandSpot, isletPushOut, onIsletLand } from '../islet';
+import { distToToilet, toiletLandSpot, toiletPushOut, onToiletLand } from '../toiletMark';
 
 /** 調整用數字（改這裡就好） */
 export const PB = {
@@ -83,11 +84,11 @@ export function distToPier(x: number, z: number) {
 /** 到可上岸地方（碼頭、廣場西緣、或西邊沙洲）的距離 */
 export function distToLand(x: number, z: number) {
   const shore = Math.abs(z) <= PB.shoreZ ? Math.max(0, PB.shoreX - x) : 999;
-  return Math.min(shore, distToPier(x, z), distToIslet(x, z));
+  return Math.min(shore, distToPier(x, z), distToIslet(x, z), distToToilet(x, z));
 }
 /** 站得住的岸上位置（碼頭上、廣場裡、或西邊沙洲／棧橋） */
 export function onLand(x: number, z: number) {
-  return x >= PB.shoreX - 0.05 || (x >= PB.pierX1 - 0.05 && Math.abs(z) <= PB.pierHalfW + 0.05) || onIsletLand(x, z);
+  return x >= PB.shoreX - 0.05 || (x >= PB.pierX1 - 0.05 && Math.abs(z) <= PB.pierHalfW + 0.05) || onIsletLand(x, z) || onToiletLand(x, z);
 }
 /** 從船／水裡上岸的落點：碼頭上（離邊 0.35）、廣場西緣、或沙洲／棧橋；太遠回 null */
 export function landSpot(x: number, z: number, maxD: number = PB.landR): { x: number; z: number } | null {
@@ -97,6 +98,9 @@ export function landSpot(x: number, z: number, maxD: number = PB.landR): { x: nu
   const ds = Math.abs(z) <= PB.shoreZ ? Math.max(0, PB.shoreX - x) : 999;
   const islet = isletLandSpot(x, z, maxD);
   const di = distToIslet(x, z);
+  // 壽島馬桶（t2170u）：離其他岸都很遠，靠近了就上這塊
+  const dt = distToToilet(x, z);
+  if (dt <= maxD && dt <= di && dt <= dp && dt <= ds) { const t = toiletLandSpot(x, z, maxD); if (t) return t; }
   if (Math.min(dp, ds, di) > maxD) return null;
   if (di <= dp && di <= ds && islet) return islet;
   if (dp <= ds) return pier;
@@ -130,6 +134,9 @@ export function pushStatic(b: Hull) {
   // 西邊沙洲（CR-39）：用船心＋船長半徑一次推，避免兩頭對向互抵、船卡在沙洲中間
   _hp.x = b.x; _hp.z = b.z;
   if (isletPushOut(_hp, r + PB.hullHalf)) { b.x = _hp.x; b.z = _hp.z; hit = true; }
+  // 壽島馬桶的水泥塊＋碎石（t2170u）
+  _hp.x = b.x; _hp.z = b.z;
+  if (toiletPushOut(_hp, r + PB.hullHalf)) { b.x = _hp.x; b.z = _hp.z; hit = true; }
   const S = PB.sea;
   b.x = clamp(b.x, S.x0, S.x1); b.z = clamp(b.z, S.z0, S.z1);
   if (hit) b.v *= PB.pierBump;
@@ -164,6 +171,7 @@ export function stepSwim(s: Swimmer, thr: number, steer: number, dt: number) {
   if (s.x > PB.shoreX - 0.4) s.x = PB.shoreX - 0.4;
   promPushOut(s, 0.45);
   isletPushOut(s, 0.45);
+  toiletPushOut(s, 0.45);
   const S = PB.sea;
   s.x = clamp(s.x, S.x0, S.x1); s.z = clamp(s.z, S.z0, S.z1);
 }
