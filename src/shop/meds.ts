@@ -51,6 +51,9 @@ const medOn = () => MEDS.filter(m => (medT[m.id] ?? 0) > 0);
 export function medM(k: MedKey) { let v = 1; for (const m of medOn()) v *= m.m?.[k] ?? 1; return v; }
 export function medA(_k: 'luck') { let v = 0; for (const m of medOn()) v += m.luck ?? 0; return v; }
 let medDrawT = 0;
+/** 上次寫進按鈕／效果列的 HTML；沒變就不要重寫，避免圖示每秒重建閃一下 */
+let lastMedBtnHtml = '';
+let lastMedActHtml = '';
 
 export function tickMeds(dt: number) {
   let ch = false;
@@ -66,10 +69,15 @@ export function tickMeds(dt: number) {
 export function drawMeds() {
   const save = D.getSave();
   const el = document.getElementById('medAct');
-  if (el) el.innerHTML = medOn().map(m => `<span>${m.emo}${Math.ceil(medT[m.id])}s</span>`).join('') + (D.getSaltNext() ? '<span>🧂下一粒</span>' : '');
+  const actHtml = medOn().map(m => `<span>${m.emo}${Math.ceil(medT[m.id])}s</span>`).join('') + (D.getSaltNext() ? '<span>🧂下一粒</span>' : '');
+  if (el && actHtml !== lastMedActHtml) { el.innerHTML = actHtml; lastMedActHtml = actHtml; }
   const n = MEDS.reduce((a, m) => a + (save.meds[m.id] ?? 0), 0) + D.getItems().reduce((a, m) => a + (save.meds[m.id] ?? 0), 0);
   const b = document.getElementById('medBtn');
-  if (b) { b.innerHTML = '<i class="ic ic-pill"></i> 藥品/道具' + '<span class="key"> (N)</span>' + (n ? '' : '<small>去雜貨店買</small>'); b.classList.toggle('empty', !n); }
+  const btnHtml = '<i class="ic ic-pill"></i> 藥品/道具' + '<span class="key"> (N)</span>' + (n ? '' : '<small>去雜貨店買</small>');
+  if (b) {
+    if (btnHtml !== lastMedBtnHtml) { b.innerHTML = btnHtml; lastMedBtnHtml = btnHtml; }
+    b.classList.toggle('empty', !n);
+  }
   const L = document.getElementById('medList'); if (L && L.classList.contains('show')) renderMedList();
 }
 

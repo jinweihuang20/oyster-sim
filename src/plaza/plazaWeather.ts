@@ -111,6 +111,34 @@ export function weatherHudCorner(
   return { bottom: Math.round(bottom), right: Math.round(right), hide: false };
 }
 
+
+export type WxHudPos = { bottom: number; right: number; hide: boolean };
+
+/**
+ * 天氣小字定位：差不到 2 px 就沿用上次，避免量測抖動每幀改 style。
+ * 顯示／隱藏要連續同意幾次才換，避免跟右下鈕搶位置時一閃一閃。
+ */
+export function settleWxHudPos(
+  prev: WxHudPos | null,
+  next: WxHudPos,
+  hideVotes: number,
+  slop = 2,
+  hideNeed = 3,
+): { pos: WxHudPos; votes: number; write: boolean } {
+  const curHide = prev?.hide ?? false;
+  let hide = next.hide;
+  let votes = hideVotes;
+  if (hide !== curHide) {
+    votes++;
+    if (votes < hideNeed) hide = curHide;
+    else votes = 0;
+  } else votes = 0;
+  if (prev && prev.hide === hide && Math.abs(prev.right - next.right) < slop && Math.abs(prev.bottom - next.bottom) < slop) {
+    return { pos: prev, votes, write: false };
+  }
+  return { pos: { right: next.right, bottom: next.bottom, hide }, votes, write: true };
+}
+
 /** 把天氣小字放進 #plazaRoot，不掛在 #top，以免把狀態列擠成兩行。 */
 export function placeWeatherHud(el: HTMLElement | null, root: HTMLElement | null): HTMLElement | null {
   const host = root ?? (typeof document !== 'undefined' ? document.getElementById('plazaRoot') : null);
@@ -143,7 +171,10 @@ function visBox(el: HTMLElement | null): WxBox | null {
   const st = getComputedStyle(el);
   if (st.display === 'none' || st.visibility === 'hidden') return null;
   const r = el.getBoundingClientRect();
-  return r.width >= 1 && r.height >= 1 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+  return r.width >= 1 && r.height >= 1 ? {
+    left: Math.round(r.left), right: Math.round(r.right),
+    top: Math.round(r.top), bottom: Math.round(r.bottom),
+  } : null;
 }
 
 export function createPlazaWeather(d: PlazaWeatherDeps) {
@@ -164,6 +195,9 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
   let tide: { txt: string; on: boolean } | null = null;
   let tideAcc = 1;
   let tideWant = false;
+  let hudPos: WxHudPos | null = null;
+  let hideVotes = 0;
+  let layoutAcc = 0;
 
   function onObs(o: WeatherObs | null) {
     obs = o;
@@ -189,6 +223,8 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
       hudEl.style.removeProperty('right');
       hudEl.style.removeProperty('bottom');
       delete hudEl.dataset.hide;
+      hudPos = null;
+      hideVotes = 0;
       return;
     }
     // 天氣一行＋（釣魚中）漂流潮一行；兩行時直排，寬度不變、不會往左擠到操作鈕
@@ -219,9 +255,13 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
       obstacles,
       { width: hudW, height: hudH },
     );
-    hudEl.style.right = `${pos.right}px`;
-    hudEl.style.bottom = `${pos.bottom}px`;
-    if ((hudEl.dataset.hide ?? '') !== (pos.hide ? '1' : '')) hudEl.dataset.hide = pos.hide ? '1' : '';
+    const settled = settleWxHudPos(hudPos, pos, hideVotes);
+    hideVotes = settled.votes;
+    if (!settled.write) return;
+    hudPos = settled.pos;
+    hudEl.style.right = `${settled.pos.right}px`;
+    hudEl.style.bottom = `${settled.pos.bottom}px`;
+    if ((hudEl.dataset.hide ?? '') !== (settled.pos.hide ? '1' : '')) hudEl.dataset.hide = settled.pos.hide ? '1' : '';
   }
 
   function ensureRain(): RainFx {
@@ -285,6 +325,8 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
         hudEl.style.removeProperty('right');
         hudEl.style.removeProperty('bottom');
         delete hudEl.dataset.hide;
+        hudPos = null;
+        hideVotes = 0;
       }
       // 離開廣場：天空、光、海面回原樣
       apply(0);
@@ -323,8 +365,12 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
       apply(flash);
     }
     rain?.tick(cam, dt);
+    // 定位跟右下鈕同一節奏（0.12 秒），內容變時 syncHud 會立刻排一次
     if (!hudEl?.isConnected && (obs || tide)) syncHud();
-    else layoutHud();
+    else {
+      layoutAcc += dt;
+      if (layoutAcc >= 0.12) { layoutAcc = 0; layoutHud(); }
+    }
   }
 
   return {

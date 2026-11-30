@@ -33,4 +33,9 @@ describe('右下操作鈕排成同一欄（t2181u／t2182u）', () => {
   it('天氣小字會避開釣魚／蚵棚欄', () => {
     expect(WX_HUD_OBS_IDS).toContain('boatRackBar');
   });
+  it('高度取整、bottom 沒變不重寫，避免右下鈕閃爍', () => {
+    const boats = src('./plazaBoats.ts');
+    expect(boats).toContain('Math.round(r.height)');
+    expect(boats).toMatch(/getPropertyValue\('bottom'\) !== v/);
+  });
 });

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { weatherHudCorner, WX_HUD_SLOT, WX_HUD_PAD, WX_HUD_OBS_IDS } from '../plaza/plazaWeather';
+import { weatherHudCorner, settleWxHudPos, WX_HUD_SLOT, WX_HUD_PAD, WX_HUD_OBS_IDS } from '../plaza/plazaWeather';
 
 const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 const session = readFileSync(new URL('../plaza/session.ts', import.meta.url), 'utf8');
@@ -100,5 +100,41 @@ describe('天氣小字改掛畫面右下角', () => {
     expect(r).not.toMatch(/overflow:\s*hidden/);
     expect(css).toMatch(/#pzWx\[data-on="1"\]:not\(\[data-hide="1"\]\)\{display:inline-flex\}/);
     expect(css).toMatch(/#pzWx,#pzNet|#pzWx,#pzCamCluster/);
+  });
+});
+
+describe('天氣小字定位不要每幀重寫（t2198u）', () => {
+  it('差 1 px 的量測抖動不寫 DOM；移動超過 2 px 才更新', () => {
+    const a = { right: 22, bottom: 80, hide: false };
+    const first = settleWxHudPos(null, a, 0);
+    expect(first.write).toBe(true);
+    expect(settleWxHudPos(first.pos, { ...a, bottom: 81 }, 0).write).toBe(false);
+    expect(settleWxHudPos(first.pos, { ...a, bottom: 83 }, 0).write).toBe(true);
+  });
+
+  it('顯示／隱藏要連續同意才換，單幀閃一下不會藏起來', () => {
+    let prev = { right: 22, bottom: 80, hide: false };
+    let votes = 0;
+    for (let i = 0; i < 4; i++) {
+      const hide = i % 2 === 0;
+      const r = settleWxHudPos(prev, { ...prev, hide }, votes);
+      votes = r.votes;
+      if (r.write) prev = r.pos;
+    }
+    expect(prev.hide).toBe(false);
+
+    votes = 0;
+    for (let i = 0; i < 3; i++) {
+      const r = settleWxHudPos(prev, { ...prev, hide: true }, votes);
+      votes = r.votes;
+      if (r.write) prev = r.pos;
+    }
+    expect(prev.hide).toBe(true);
+  });
+
+  it('每幀最多只在內容變或每 0.12 秒排一次位置，而且位置沒變不寫 style', () => {
+    expect(wx).toContain('settleWxHudPos(');
+    expect(wx).toMatch(/layoutAcc >= 0\.12/);
+    expect(wx).toMatch(/if \(!settled\.write\) return;/);
   });
 });

@@ -193,10 +193,16 @@ function layoutActStack() {
   const hs = els.map(e => {
     if (!e) return 0;
     const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return 0;
-    const cs = getComputedStyle(e); return cs.display === 'none' || cs.visibility === 'hidden' ? 0 : r.height;
+    const cs = getComputedStyle(e); return cs.display === 'none' || cs.visibility === 'hidden' ? 0 : Math.round(r.height);
   });
   const bs = stackActs(hs, sa + 16, 8);
-  els.forEach((e, i) => { if (e && bs[i] >= 0) e.style.setProperty('bottom', bs[i] + 'px', 'important'); });
+  els.forEach((e, i) => {
+    if (!e) return;
+    if (bs[i] >= 0) {
+      const v = bs[i] + 'px';
+      if (e.style.getPropertyValue('bottom') !== v) e.style.setProperty('bottom', v, 'important');
+    }
+  });
 }
 function clearActStack() { for (const id of ACT_STACK_IDS) document.getElementById(id)?.style.removeProperty('bottom'); }
 function note(s: string) { if (ui) { ui.note.textContent = s; ui.note.classList.toggle('on', !!s); } }
