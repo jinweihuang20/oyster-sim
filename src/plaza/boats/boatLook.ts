@@ -39,3 +39,43 @@ export function tiltLook(cam: V3, look: V3, add: number, out: V3): V3 {
   out.z = cam.z + hz * Math.cos(el) * len;
   return out;
 }
+
+/**
+ * 開船／坐船／游泳的追船鏡頭左右轉（純邏輯）：左右滑（拖曳）把鏡頭繞著船轉，跟岸上一樣「往左滑＝往右看」的方向慣例
+ * （同 main 的 tYaw：yaw −＝ dx）。不碰駕駛搖桿、方向鍵轉向、拋竿方向（站起來釣魚用自己的第三人稱鏡頭）。
+ * 放開以後：船停著＝留在原地（可以慢慢看四周）；船在跑（或在游）＝停一下再慢慢轉回船後面，免得一直倒著開。
+ */
+export const BOAT_YAW = {
+  /** 觸控拖曳靈敏度（同岸上 0.006 × 設定靈敏度） */
+  touchK: 0.006,
+  /** 滑鼠鎖定靈敏度（同岸上 0.0022 × 設定靈敏度） */
+  mouseK: 0.0022,
+  /** 放開後先停多久（秒）才開始轉回 */
+  holdS: 1.2,
+  /** 轉回速度（每秒剩下的比例 1−e^(−k·dt)） */
+  backK: 1.8,
+  /** 速度超過這個（公尺／秒）才轉回 */
+  moveV: 1.2,
+} as const;
+
+/** 角度包到 −π～π */
+export const wrapYaw = (a: number) => (Number.isFinite(a) ? Math.atan2(Math.sin(a), Math.cos(a)) : 0);
+
+/** 拖曳：起點偏角＋手指水平位移（dx＞0＝往右滑＝鏡頭往左轉，同岸上）；invX＝設定裡的左右反轉 */
+export function boatYawDrag(start: number, dx: number, sens: number, invX: boolean, k: number = BOAT_YAW.touchK) {
+  return wrapYaw(start - dx * k * sens * (invX ? -1 : 1));
+}
+
+export type BoatYawSt = { off: number; idle: number };
+export const newBoatYaw = (): BoatYawSt => ({ off: 0, idle: 0 });
+
+/** 每幀：held＝手指／滑鼠正在轉；speed＝船（或游泳）的速度。回傳 off */
+export function stepBoatYaw(st: BoatYawSt, dt: number, held: boolean, speed: number): number {
+  if (held) { st.idle = 0; return st.off; }
+  st.idle += dt;
+  if (st.off !== 0 && Math.abs(speed) > BOAT_YAW.moveV && st.idle > BOAT_YAW.holdS) {
+    st.off *= Math.exp(-BOAT_YAW.backK * dt);
+    if (Math.abs(st.off) < 0.002) st.off = 0;
+  }
+  return st.off;
+}

@@ -32,7 +32,7 @@ import { FISH_SYNC, newFishSync, copyFishSync, fishSyncDue, fishSyncLost, fishBa
 import { makeFishMesh } from './fishModel';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
-import { clampBoatLook, tiltLook } from './boatLook';
+import { clampBoatLook, tiltLook, newBoatYaw, stepBoatYaw, wrapYaw } from './boatLook';
 import { makeBoatNet, type BoatNet, type BoatDto, type SwimDto, type RamDto, type BoatPosesDto, type BoatsSnap, type DriftBox, type DriftSnap, type DriftClaimed, type DriftShare, type DriftTide, type DriftPull } from './boatNet';
 
 export type BoatSfx = 'splash' | 'bump' | 'hit' | 'dock' | 'launch' | 'warn';
@@ -1303,7 +1303,7 @@ export function plazaBoatsCam(cam: THREE.PerspectiveCamera, dt: number) {
   if (!D || mode === 'walk') return false;
   // 上船／落水／站起來釣魚：仰角回正
   const lm = mode + (stand.on ? ':stand' : '');
-  if (lm !== lookMode) { lookMode = lm; lookPitch = 0; }
+  if (lm !== lookMode) { lookMode = lm; lookPitch = 0; lookYaw.off = 0; lookYaw.idle = 0; }
   const b = mode === 'boat' ? boats[myBoat] : null;
   if (b && stand.on && D.getYaw) {
     // 站在甲板上釣魚：跟岸上一樣的第三人稱，鏡頭繞著人（拖曳轉向），看哪就往哪拋
@@ -1318,7 +1318,11 @@ export function plazaBoatsCam(cam: THREE.PerspectiveCamera, dt: number) {
     cam.updateMatrixWorld();
     return true;
   }
-  const x = b ? b.x : mySwim.x, z = b ? b.z : mySwim.z, h = b ? b.h : mySwim.h;
+  const x = b ? b.x : mySwim.x, z = b ? b.z : mySwim.z;
+  // 左右滑轉鏡頭：繞著船／人轉 off；船在跑（或在游）放開一下就慢慢轉回後面，停著就留著
+  const spd = b ? b.v : (dt > 0 ? Math.hypot(x - lookLast.x, z - lookLast.z) / dt : 0);
+  lookLast.x = x; lookLast.z = z;
+  const h = (b ? b.h : mySwim.h) + stepBoatYaw(lookYaw, dt, lookYawHeld, spd);
   const [fx, fz] = fwd(h);
   const back = (b ? 7.6 : 4.6) * camFront, up = (b ? 4.4 : 2.6) * Math.abs(camFront);
   const tx = x - fx * back, tz = z - fz * back, ty = up + (b ? Math.sin(t * 2.1) * 0.05 : 0);
@@ -1359,6 +1363,16 @@ export function plazaBoatsFpCam(cam: THREE.PerspectiveCamera, pitchOf: (look: nu
 /** 船上／水裡上下看：額外仰角（弧度）；給值＝設定（自動夾範圍），回傳目前值 */
 let lookPitch = 0, lookMode = '';
 const _lookT = new THREE.Vector3();
+const lookYaw = newBoatYaw(), lookLast = { x: 0, z: 0 };
+let lookYawHeld = false;
+/** 追船鏡頭左右轉（相對船頭／游的方向）：v＝新的偏角；held＝手指／滑鼠正在轉（放開才會轉回）。站起來釣魚不用這個（用自己的第三人稱 yaw） */
+export function plazaBoatsLookYaw(v?: number, held?: boolean) {
+  if (v !== undefined) lookYaw.off = wrapYaw(v);
+  if (held !== undefined) { lookYawHeld = held; if (held) lookYaw.idle = 0; }
+  return lookYaw.off;
+}
+/** 現在是追船鏡頭（開船、坐船、游泳；不是站起來釣魚） */
+export function plazaBoatsChaseCam() { return !!D && mode !== 'walk' && !(mode === 'boat' && stand.on); }
 export function plazaBoatsLook(v?: number) {
   if (v !== undefined) lookPitch = clampBoatLook(v);
   return lookPitch;

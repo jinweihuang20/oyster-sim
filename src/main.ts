@@ -91,9 +91,9 @@ import { makeMeshHelpers } from './dm/mesh';
 import { RACK } from './plaza/boats/rackLogic';
 import { FISH, oysterLeft, taipeiDay } from './plaza/boats/fishLogic';
 import { openPlazaFireworks, closePlazaFireworks, tickPlazaFireworks } from './plaza/fireworks/plazaFireworks';
-import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, plazaBoatsLook, plazaBoatsFpCam, plazaFishFp, plazaFishFpVm } from './plaza/boats/plazaBoats';
+import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, plazaBoatsLook, plazaBoatsLookYaw, plazaBoatsChaseCam, plazaBoatsFpCam, plazaFishFp, plazaFishFpVm } from './plaza/boats/plazaBoats';
 import { FP_PITCH, FP_VM_LAYER, fpPitchFromTp, fpPitchFromBoat } from './plaza/boats/fishFp';
-import { boatLookDrag, BOAT_LOOK, tiltLook } from './plaza/boats/boatLook';
+import { boatLookDrag, BOAT_LOOK, tiltLook, boatYawDrag, BOAT_YAW } from './plaza/boats/boatLook';
 import { PLAZA_LOOK, clampTpPitch, plazaTpOrbit, plazaCamFloorY } from './world/plazaLook';
 const _tpTilt = new THREE.Vector3();
 import { nightK } from './plaza/boats/boatLogic';
@@ -3928,7 +3928,7 @@ function renderDex() {
 renderDex();
 
 // ---------- 操作 ----------
-let down: { x: number; y: number; id: number; drag: boolean; yaw: number; pitch: number; tp?: number; rotMode: boolean; leftNoLook?: boolean; leftRotZone?: boolean; lx: number; lt: number; swiped?: boolean; lx0?: number; ly0?: number; lookOn?: boolean; boatP?: number } | null = null;
+let down: { x: number; y: number; id: number; drag: boolean; yaw: number; pitch: number; tp?: number; rotMode: boolean; leftNoLook?: boolean; leftRotZone?: boolean; lx: number; lt: number; swiped?: boolean; lx0?: number; ly0?: number; lookOn?: boolean; boatP?: number; boatY?: number } | null = null;
 /** 手機橫向＋坐下＋第一人稱（不含機關槍／吸菸／烤蚵桌——烤桌左側仍可轉視角） */
 function landFpSitPeeling() {
   if (!(COARSE && !walking && !tpv && state === 'play')) return false;
@@ -4083,7 +4083,11 @@ canvas.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; }
   // 按住環視鈕時：這根或另一根手指只轉鏡頭，不轉角色、也不當剝殼點選
   if (flHeld && e.pointerId !== flPtr) { flStartDrag(e); return; }
-  if (walking) { down = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: true, yaw: tYaw, pitch: tPitch, tp: tpPitch, rotMode: false, lx: e.clientX, lt: performance.now(), boatP: plazaBoatsLook() }; return; }
+  if (walking) {
+    down = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: true, yaw: tYaw, pitch: tPitch, tp: tpPitch, rotMode: false, lx: e.clientX, lt: performance.now(), boatP: plazaBoatsLook(), boatY: plazaBoatsLookYaw() };
+    if (plazaMode && plazaBoatsChaseCam()) plazaBoatsLookYaw(undefined, true);
+    return;
+  }
   if (e.button === 2) {
     if (mgActive && plazaOnMg()) { mgFireHeld = true; void tryMgFireOnce(); return; }
     throwShell(); return;
@@ -4104,7 +4108,7 @@ canvas.addEventListener('pointerdown', e => {
 });
 let lastMoveT = performance.now();
 /** Pointer Lock 滑鼠位移累積：改在每幀套用，避免與 pe／puff 鏡頭搶寫造成準心頓挫 */
-let lookMx = 0, lookMy = 0;
+let lookMx = 0, lookMy = 0, boatMouseT = 0;
 function applyLookAccum() {
   if (!lookMx && !lookMy) return;
   const mx = lookMx, my = lookMy;
@@ -4114,6 +4118,8 @@ function applyLookAccum() {
   const xS = mix.invX ? -1 : 1;
   yaw = tYaw = clamp(tYaw - mx * k * xS, -yl(), yl());
   if (plazaMode && plazaBoatsActive()) plazaBoatsLook(boatLookDrag(plazaBoatsLook(), my, mix.sens, !!mix.invY, BOAT_LOOK.mouseK));
+  // 開船／坐船／游泳：滑鼠左右＝追船鏡頭繞著船轉（滑鼠停了就算放開，船在跑會慢慢轉回船後面）
+  if (plazaMode && plazaBoatsChaseCam() && mx) { plazaBoatsLookYaw(boatYawDrag(plazaBoatsLookYaw(), mx, mix.sens, !!mix.invX, BOAT_YAW.mouseK), true); boatMouseT = performance.now(); }
   if (plazaTpWalkLockPitch()) {
     pitch = tPitch = PLAZA_WALK_PITCH;
     if (tpPitchFree()) tpPitch = clampTpPitch(tpPitch + my * k * 0.8);
@@ -4168,6 +4174,8 @@ window.addEventListener('pointermove', e => {
     yaw = tYaw; pitch = tPitch;
     // 船上／水裡：上下滑抬頭／低頭（看煙火）；搖桿、轉向、拋竿不受影響
     if (plazaMode && plazaBoatsActive()) plazaBoatsLook(boatLookDrag(down.boatP ?? 0, lyd, mix.sens, !!mix.invY));
+    // 開船／坐船／游泳：左右滑＝追船鏡頭繞著船轉（搖桿、按鈕不是畫布，不會進來）
+    if (plazaMode && plazaBoatsChaseCam()) plazaBoatsLookYaw(boatYawDrag(down.boatY ?? 0, lxd, mix.sens, !!mix.invX), true);
   }
 });
 function release() { if (!holding) return; const h = hold; holding = false; hold = 0; gauge.classList.remove('on'); void h; }
@@ -4176,7 +4184,7 @@ const up = (e: PointerEvent) => {
   if (flDown && e.pointerId === flDragId) { flDown = null; flDragId = -1; return; }
   if (mgActive && (e.button === 0 || e.button === 2)) mgFireHeld = false;
   if (moonAimOn && down && down.id === e.pointerId) { const d = down; down = null; if (!d.drag) moonTapAt(e.clientX, e.clientY); return; }
-  if (down && down.id === e.pointerId && walking) { down = null; return; }
+  if (down && down.id === e.pointerId && walking) { down = null; plazaBoatsLookYaw(undefined, false); return; }
   if (!(down && down.id === e.pointerId)) return;
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
   // 坐下已預設 drag：小位移仍當點選；左側點按門檻略寬。有滑過轉蚵就不当點
@@ -7491,6 +7499,7 @@ function frameBody(ts?: number) {
     applySmokeSitFpHands();
   }
   applyLookAccum();
+  if (boatMouseT && performance.now() - boatMouseT > 150) { boatMouseT = 0; plazaBoatsLookYaw(undefined, false); }
   if (!swipePhase()) { yaw = tYaw; pitch = tPitch; }
   flTick(rdt);
   // 廣場坐下：TP 鎖 0；FP 夾在 ±90°
