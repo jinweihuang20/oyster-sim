@@ -7,9 +7,9 @@ const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 describe('右下操作鈕排成同一欄（t2181u／t2182u）', () => {
   it('由下往上一顆接一顆，看不到的不佔位，不會疊', () => {
-    const hs = [48, 48, 0, 0, 50, 0, 0, 0, 50];
+    const hs = [48, 48, 0, 0, 50, 0, 0, 0, 0, 0, 50];
     const bs = stackActs(hs, 16, 8);
-    expect(bs).toEqual([16, 72, -1, -1, 128, -1, -1, -1, 186]);
+    expect(bs).toEqual([16, 72, -1, -1, 128, -1, -1, -1, -1, -1, 186]);
     const vis = bs.map((b, i) => [b, b + hs[i]]).filter(([b]) => b >= 0);
     for (let i = 1; i < vis.length; i++) expect(vis[i][0]).toBeGreaterThanOrEqual(vis[i - 1][1] + 8);
   });
@@ -18,6 +18,9 @@ describe('右下操作鈕排成同一欄（t2181u／t2182u）', () => {
     expect(ix('poseBtn')).toBe(0);
     expect(ix('medBtn')).toBeLessThan(ix('boatDive'));
     expect(ix('boatDive')).toBeLessThan(ix('fishBar'));
+    expect(ix('puffBtn')).toBeLessThan(ix('mgFireBtn'));
+    expect(ix('mgFireBtn')).toBeLessThan(ix('mgReloadBtn'));
+    expect(ix('mgReloadBtn')).toBeLessThan(ix('fishBar'));
     expect(ix('fishBar')).toBeLessThan(ix('boatRackBar'));
   });
   it('站在沙洲／水泥塊上不另外冒「下水」提示；動作選單展開時照原本 CSS', () => {

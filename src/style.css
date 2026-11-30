@@ -2765,6 +2765,22 @@ body.poseOpen #lieBtn.on{bottom:calc(var(--sa-bottom,0px) + 244px)!important}
     display:flex!important;align-items:center;justify-content:center;gap:6px;white-space:nowrap!important;
   }
   body.plazaRoam.poseOpen #medBtn.on{bottom:calc(var(--sa-bottom,0px) + 240px)!important}
+  /* 抽煙／休息／機槍座位：右欄單一直行，右緣對齊，間距與 layoutActStack 相同（藥品在底、額外動作鈕在上） */
+  body.plazaRoam.plazaSmokeSit:not(.plazaBoating) #medBtn.on,
+  body.plazaRoam.plazaSmokeSit:not(.plazaBoating) #puffBtn.on,
+  body.plazaRoam.plazaMgSit:not(.plazaBoating) #medBtn.on,
+  body.plazaRoam.plazaMgSit:not(.plazaBoating) #mgFireBtn,
+  body.plazaRoam.plazaMgSit:not(.plazaBoating) #mgReloadBtn{
+    position:fixed!important;right:calc(var(--sa-right,0px) + 12px)!important;left:auto!important;top:auto!important;
+    margin:0!important;z-index:30;box-sizing:border-box;
+    height:48px!important;min-height:48px!important;padding:0 14px!important;
+    display:flex!important;align-items:center;justify-content:center;gap:6px;white-space:nowrap!important;
+  }
+  body.plazaRoam.plazaSmokeSit:not(.plazaBoating) #medBtn.on,
+  body.plazaRoam.plazaMgSit:not(.plazaBoating) #medBtn.on{bottom:calc(var(--sa-bottom,0px) + 16px)!important}
+  body.plazaRoam.plazaSmokeSit:not(.plazaBoating) #puffBtn.on{bottom:calc(var(--sa-bottom,0px) + 72px)!important}
+  body.plazaRoam.plazaMgSit:not(.plazaBoating) #mgFireBtn{bottom:calc(var(--sa-bottom,0px) + 72px)!important}
+  body.plazaRoam.plazaMgSit:not(.plazaBoating) #mgReloadBtn{bottom:calc(var(--sa-bottom,0px) + 128px)!important}
 }
 @media (pointer:coarse) and (orientation:landscape){
   body.plazaRoam #poseBtn.on{bottom:calc(var(--sa-bottom,0px) + 10px)!important}

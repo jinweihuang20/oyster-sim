@@ -2860,7 +2860,7 @@ function collectChatObstacles(skip: HTMLElement[]) {
   // 不含 #pzLeftFabs：頂部離開／地圖列已用 padT 避開。若把它當障礙物，
   // 「上方」模式會把視窗一路抬到左上角，看起來跟舊版沒變。
   // 不含 #seatCard：座位／阿婆選項應被聊天蓋住，不可把視窗往上擠開。
-  const ids = ['joy', 'medBtn', 'standBtn', 'giveUp', 'poseBtn', 'jumpBtn', 'crouchBtn', 'lieBtn', 'flagBtn', 'flagPullBtn', 'rotL', 'rotR'];
+  const ids = ['joy', 'medBtn', 'standBtn', 'giveUp', 'poseBtn', 'jumpBtn', 'crouchBtn', 'lieBtn', 'flagBtn', 'flagPullBtn', 'rotL', 'rotR', 'puffBtn', 'mgFireBtn', 'mgReloadBtn'];
   const out: DOMRect[] = [];
   for (const id of ids) {
     const el = document.getElementById(id);
@@ -2871,7 +2871,7 @@ function collectChatObstacles(skip: HTMLElement[]) {
   return out;
 }
 
-function applyChatDock(el: HTMLElement, mode: 'above' | 'right', dock: { left: number; right: number; top: number; bottom: number }, obstacles: DOMRect[]) {
+function applyChatDock(el: HTMLElement, mode: 'above' | 'right', dock: { left: number; right: number; top: number; bottom: number }, obstacles: DOMRect[], align: 'start' | 'end' = 'start') {
   const root = ui!.getBoundingClientRect();
   const view = chatViewBox();
   const sa = chatSaInsets();
@@ -2904,12 +2904,14 @@ function applyChatDock(el: HTMLElement, mode: 'above' | 'right', dock: { left: n
   if (h > maxH) h = maxH;
 
   // 先貼齊錨點：直向＝底緣在錨點上方；橫向＝左緣在錨點右方、底緣對齊
-  let left = mode === 'above' ? dock.left : dock.right + gap;
+  // align=end：上方模式改貼齊錨點右緣（右欄有額外動作鈕時）
+  let left = mode === 'above' ? (align === 'end' ? dock.right - w : dock.left) : dock.right + gap;
   let top = mode === 'above' ? dock.top - gap - h : dock.bottom - h;
 
   const clampPad = () => {
     if (w > padR - padL) w = padR - padL;
     if (h > padB - padT) h = padB - padT;
+    if (mode === 'above' && align === 'end') left = dock.right - w;
     if (left + w > padR) left = padR - w;
     if (left < padL) left = padL;
     if (top + h > padB) top = padB - h;
@@ -2961,7 +2963,7 @@ function applyChatDock(el: HTMLElement, mode: 'above' | 'right', dock: { left: n
   else el.style.removeProperty('height');
 }
 
-/** 手機：聊天鈕與視窗同一錨點——直向坐著在藥品／道具上方、站著在搖桿上方；橫向坐著在換位置右方、站著在搖桿右方。電腦維持左下常駐列。 */
+/** 手機：聊天鈕與視窗同一錨點——直向坐著在藥品／道具上方、站著在搖桿上方；橫向坐著在換位置右方、站著在搖桿右方。抽煙／機槍／休息座位藥品在右欄時，改貼齊右欄上緣右緣。電腦維持左下常駐列。 */
 function placePlazaChat(force = false) {
   if (!ui) { plazaChatLayoutKey = ''; return; }
   const chat = ui.querySelector('#pzChat') as HTMLElement | null;
@@ -2981,19 +2983,37 @@ function placePlazaChat(force = false) {
   const standEl = document.getElementById('standBtn');
   const giveEl = document.getElementById('giveUp');
   const cornerEl = document.getElementById('btnsCorner');
+  const puffEl = document.getElementById('puffBtn');
+  const mgFireEl = document.getElementById('mgFireBtn');
+  const mgReloadEl = document.getElementById('mgReloadBtn');
   const joy = visHudBox(joyEl);
   const med = visHudBox(medEl);
   const stand = visHudBox(standEl);
   const give = visHudBox(giveEl);
   const corner = visHudBox(cornerEl);
+  const puff = visHudBox(puffEl);
+  const mgFire = visHudBox(mgFireEl);
+  const mgReload = visHudBox(mgReloadEl);
   const walking = !seated && !!joy;
+  const rightColSit = !walking && (
+    document.body.classList.contains('plazaSmokeSit')
+    || document.body.classList.contains('plazaMgSit')
+  );
   let mode: 'above' | 'right' = land ? 'right' : 'above';
+  let align: 'start' | 'end' = 'start';
   let anchor: DOMRect | null = null;
   let skip: HTMLElement[] = [];
   if (walking) {
     anchor = joy;
     skip = joyEl ? [joyEl] : [];
     mode = land ? 'right' : 'above';
+  } else if (rightColSit) {
+    // 抽煙／機槍／休息座位：藥品與額外動作鈕在右欄，聊天鈕貼齊整欄上緣右緣
+    const col = [med, puff, mgFire, mgReload].filter((b): b is DOMRect => !!b);
+    anchor = col[0] || stand || give || corner;
+    skip = [standEl, medEl, giveEl, cornerEl, puffEl, mgFireEl, mgReloadEl].filter((e): e is HTMLElement => !!e);
+    mode = 'above';
+    align = 'end';
   } else if (land) {
     // 橫向坐下：貼在「換位置」右方；沒顯示時改用藥品或左下角簇
     anchor = stand || med || give || corner;
@@ -3017,7 +3037,15 @@ function placePlazaChat(force = false) {
   }
 
   const dock = { left: anchor.left, right: anchor.right, top: anchor.top, bottom: anchor.bottom };
-  if (mode === 'above' && !walking) {
+  if (rightColSit) {
+    for (const b of [med, puff, mgFire, mgReload]) {
+      if (!b) continue;
+      dock.left = Math.min(dock.left, b.left);
+      dock.right = Math.max(dock.right, b.right);
+      dock.top = Math.min(dock.top, b.top);
+      dock.bottom = Math.max(dock.bottom, b.bottom);
+    }
+  } else if (mode === 'above' && !walking) {
     for (const b of [med, stand, give, corner]) {
       if (!b) continue;
       if (Math.min(dock.right, b.right) - Math.max(dock.left, b.left) > 8)
@@ -3029,17 +3057,17 @@ function placePlazaChat(force = false) {
   const open = chat.classList.contains('open') ? 1 : 0;
   const peekOn = peek?.classList.contains('on') ? 1 : 0;
   const kb = chatKbVisible() ? 1 : 0;
-  const key = `${land ? 'L' : 'P'}|${walking ? 'W' : 'S'}|${mode}|${Math.round(dock.left)}|${Math.round(dock.top)}|${Math.round(dock.right)}|${Math.round(dock.bottom)}|${open}|${peekOn}|${kb}|${vkey}`;
+  const key = `${land ? 'L' : 'P'}|${walking ? 'W' : 'S'}|${mode}|${align}|${Math.round(dock.left)}|${Math.round(dock.top)}|${Math.round(dock.right)}|${Math.round(dock.bottom)}|${open}|${peekOn}|${kb}|${vkey}`;
   if (!force && key === plazaChatLayoutKey) return;
   plazaChatLayoutKey = key;
 
   const obstacles = collectChatObstacles(skip);
   // 開著：視窗佔錨點；收合：聊天鈕佔同一錨點，未讀預覽貼在鈕上方
-  applyChatDock(chat, mode, dock, obstacles);
+  applyChatDock(chat, mode, dock, obstacles, align);
   if (fab) {
     fab.classList.add('mobDock');
     fab.classList.toggle('dockHidden', !!open);
-    if (!open) applyChatDock(fab, mode, dock, obstacles);
+    if (!open) applyChatDock(fab, mode, dock, obstacles, align);
   }
   if (peek) {
     const fabBox = !open && fab ? visHudBox(fab) : null;

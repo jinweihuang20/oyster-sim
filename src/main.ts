@@ -180,6 +180,11 @@ function wantShuckBtns() {
   return isShedShift() && !walking;
 }
 
+/** 抽煙／休息／機槍等閒逛座位：藥品在右欄，不要佔左下格線 */
+function shuckKeepMedRight() {
+  return document.body.classList.contains('plazaRoam');
+}
+
 /** 放棄在藥品上方，藥品／換位置同一列；關閉時還原工寮左下列 */
 function syncPlazaShuckBtns(on: boolean) {
   const corner = document.getElementById('btnsCorner');
@@ -190,7 +195,11 @@ function syncPlazaShuckBtns(on: boolean) {
   if (!med || !stand || !give) return;
   if (on && corner) {
     corner.appendChild(give);
-    corner.appendChild(med);
+    if (!shuckKeepMedRight()) corner.appendChild(med);
+    else {
+      const btns = document.getElementById('btns');
+      if (btns && med.parentElement !== btns) btns.appendChild(med);
+    }
     corner.appendChild(stand);
     corner.classList.add('pzShuckBtns');
   } else {
