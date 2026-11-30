@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { FISH, LURE_KEYS, TROLL_LURES, ITEM_NAME, castRange } from './fishLogic';
 import { FISH_SPECIES, FISH_DESC, buildFishGeometry, makeFishMesh, fishModelIds } from './fishModel';
-import { FISH_REQ, FISH_TAGS, fishClue, fishReqLine, fishRecLine, LURE_FAV, BIG_LURES } from './fishHints';
+import { FISH_REQ, FISH_TAGS, fishClue, fishReqLine, fishRecLine, fishBestLures, fishBestBaits, itemHintLine, LURE_FAV, BIG_LURES } from './fishHints';
+import { LURE_GOOD, fishShopRows } from '../../shop/fishShop';
 import { fishSeen, fishSeenMerge, fishSeenResetForTest } from './fishDex';
 import { fishCastV, FISH_CLIENT_V, fishDbg } from './plazaFish';
 
@@ -49,6 +50,7 @@ describe('2026-11-30 新魚 15 種', () => {
       expect(a).not.toContain(name); expect(b).not.toContain(name);
       expect(b.length).toBeGreaterThan(a.length);
       expect(b).toContain(FISH_REQ[id].when);
+      expect(b).toContain(`餌：${FISH_REQ[id].bait}`); expect(a).not.toContain('餌：');
       expect(fishReqLine(id)).toBe(`出沒：${FISH_REQ[id].when}`);
       for (const k of FISH_REQ[id].items) expect(fishRecLine(id)).toContain(ITEM_NAME[k]);
     }
@@ -111,5 +113,30 @@ describe('拋竿：FishCast2 帶版本，舊伺服器退回 FishCast', () => {
     expect(await fishCastV(n as never, st, 'float', 'shrimp', 0.5, 0)).toEqual({ ok: true });
     expect(calls).toEqual(['FishCast2', 'FishCast', 'FishCast']);
     expect(st.old).toBe(true);
+  });
+});
+
+describe('線索關鍵詞對得到雜貨店說明（t2190u）', () => {
+  const shop = (k: string) => `${fishShopRows().find(r => r.tk === k)?.good ?? ''}${itemHintLine(k as never)}`;
+  it('第 1 段線索的關鍵詞，在指定道具的說明裡找得到', () => {
+    const pairs: [string, string, string][] = [
+      ['kurohoshi', '蚵', 'oyster'], ['itachizame', '血', 'mackerel'], ['gomafuedai', '大塊魚肉', 'mackerel'],
+      ['megamouth', '發光', 'glowjig'], ['mekajiki', '發光', 'glowjig'], ['gusoku', '光', 'glowjig'],
+      ['kihada', '飛魚', 'flyfish'], ['shirokajiki', '飛魚', 'flyfish'], ['wahoo', '逃命', 'flyfish'],
+      ['nitari', 'S 形', 'stickbait'], ['barramundi', '追小魚', 'minnow'],
+    ];
+    for (const [id, kw, item] of pairs) { expect(FISH_REQ[id].hint, id).toContain(kw); expect(shop(item), item).toContain(kw === '追小魚' ? '會游' : kw === '大塊魚肉' ? '整條魚' : kw); }
+    expect(FISH_REQ.barramundi.bait).toContain('會游、會潛'); expect(shop('deepcrank')).toContain('會游'); expect(shop('popper')).toContain('晚上沒用');
+  });
+  it('圖鑑線索用「表層」，不再寫「水面系」', () => {
+    expect(fishClue('suzuki')).toContain('表層'); expect(fishClue('suzuki')).not.toContain('水面系');
+  });
+  it('自動推薦：整尾鯖魚餌只給稀有以上、夜光鐵板只給夜釣的魚；普通魚仍是「什麼餌都行」', () => {
+    for (const id of ['isaki', 'hata', 'fugu', 'kurodai', 'madai']) expect(fishBestBaits(id), id).not.toContain('mackerel');
+    for (const id of ['tamakai', 'kajiki', 'manbou', 'gt']) expect(fishBestLures(id), id).not.toContain('glowjig');
+    expect(fishBestLures('ryugu')).toContain('glowjig');
+    expect(fishRecLine('kurodai')).toBe('推薦：垂釣什麼餌都行');
+    expect(fishBestBaits('torahata')).toContain('mackerel');
+    expect(LURE_GOOD.flyfish).toContain('船開越快');
   });
 });
