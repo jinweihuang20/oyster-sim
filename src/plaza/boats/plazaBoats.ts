@@ -17,6 +17,7 @@ import {
   distToLand, landSpot, hullPts, knockSpot, boatBob, pierNearest, dockEdge, avoidBoxes, nearestDrift, type ScreenBox, DRIFT, type Hull,
 } from './boatLogic';
 import { onIsletWalk, isletDiveSpot, isletFogDist } from '../islet';
+import { TOILET_MARK, toiletFogDist, toiletNear } from '../toiletMark';
 import { fogCullHidden, beyondFogFar, fogDrawRange } from '../fogCull';
 import { plazaSfxAudible } from '../sfxHear';
 import { poseRider, swimPetSpot } from './boatPose';
@@ -126,6 +127,7 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), _cp = { x: 0,
 let camSnap = true;
 /** 沙洲被霧蓋住時不畫（獨立 mesh） */
 let isletFogHid = false;
+let toiletFogHid = false, toiletHinted = false;
 const _o = new THREE.Object3D(), _v = new THREE.Vector3(), _e = new THREE.Euler();
 
 const fwd = (h: number) => [-Math.sin(h), -Math.cos(h)] as const;
@@ -183,7 +185,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
   D = deps;
   sea = makePlazaSea(deps.scene, { coarse: deps.coarse, fog: deps.fog(), plazaLamps: deps.plazaLamps });
   boats = Array.from({ length: PB.count }, (_, i) => newBoat(i));
-  drifts = []; driftBusy = false; driftCd = 0; isletFogHid = false;
+  drifts = []; driftBusy = false; driftCd = 0; isletFogHid = false; toiletFogHid = false; toiletHinted = false;
   swimmers.clear(); mode = 'walk'; myBoat = mySeat = -1; localOnly = false; localNoticed = false; prompt = null; busy = false; camSnap = true;
   buildUi();
   const c = deps.client();
@@ -841,6 +843,10 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
   sea.setPerf({ eco: !!D.coarse, x: cx, z: cz, fogFar });
   isletFogHid = fogCullHidden(isletFogDist(cx, cz), fogFar, isletFogHid);
   if (sea.islet.visible === isletFogHid) sea.islet.visible = !isletFogHid;
+  toiletFogHid = fogCullHidden(toiletFogDist(cx, cz), fogFar, toiletFogHid);
+  if (sea.toilet.visible === toiletFogHid) sea.toilet.visible = !toiletFogHid;
+  // 開船／游泳靠近地標：提示一次名字（每次進廣場一次）
+  if (!toiletHinted && mode !== 'walk' && toiletNear(cx, cz)) { toiletHinted = true; toast(`東石壽島地標：${TOILET_MARK.name}`, '#e8f2ff'); }
   sea.begin();
   for (const b of boats) {
     const mine = mode === 'boat' && b.id === myBoat;

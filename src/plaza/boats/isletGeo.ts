@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { ISLET } from '../islet';
 
 const _c = new THREE.Color();
-function tint(g: THREE.BufferGeometry, hex: number) {
+export function tint(g: THREE.BufferGeometry, hex: number) {
   const gg = g.index ? g.toNonIndexed() : g;
   if (gg !== g) g.dispose();
   for (const k of Object.keys(gg.attributes)) if (k !== 'position' && k !== 'normal') gg.deleteAttribute(k);

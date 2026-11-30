@@ -13,6 +13,7 @@ import { RACK_DRAW } from './rackLogic';
 import { RACK_BEACON } from './rackRadar';
 import { promenadeParts } from './promenadeGeo';
 import { isletParts } from './isletGeo';
+import { toiletParts } from './toiletGeo';
 
 const lam = (c: number, o: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 
@@ -234,6 +235,12 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
   const isletGeo = mergeGeometries(isletBits); isletBits.forEach(p => p.dispose());
   const islet = new THREE.Mesh(isletGeo, dockMat.clone());
   islet.name = 'plazaIslet'; group.add(islet);
+  // 壽島馬桶地標：水泥塊（霧面）＋白瓷（亮面）兩個 mesh，霧遠平面外整組不畫
+  const tg = toiletParts(!!o.coarse);
+  const toilet = new THREE.Group(); toilet.name = 'plazaToilet';
+  toilet.add(new THREE.Mesh(tg.concrete, dockMat.clone()));
+  toilet.add(new THREE.Mesh(tg.porcelain, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x777777 })));
+  group.add(toilet);
   // 燈頭（白天是霧白燈罩、晚上自發光）：一個 mesh
   const headParts = ALL_LAMPS.map(p => { const g = new THREE.SphereGeometry(0.15, 10, 6); g.translate(p.x, LAMP_H - 0.12, p.z); return g; });
   const lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xd8d4c8 });
@@ -314,7 +321,7 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
   const lampOn = new THREE.Color(0xffd890), lampOff = new THREE.Color(0xd8d4c8);
 
   return {
-    group, water, fx, near, far, dock, islet,
+    group, water, fx, near, far, dock, islet, toilet,
     /** 每幀：eco、鏡頭、霧遠（夜間光暈超出霧就不畫） */
     setPerf(p: { eco?: boolean; x?: number; z?: number; fogFar?: number }) {
       if (p.eco != null) perfEco = p.eco;
@@ -424,7 +431,7 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
     makeOwnRaft(): Raft { return makeRaft(group, { trim: 0x2a5a86, crew: [] }); },
     stats() {
       let tris = 0; const per = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
-      tris += per(water.inner.geometry) + (water.outer ? per(water.outer.geometry) : 0) + per(dock.geometry) + per(islet.geometry) + per(lampHeads.geometry);
+      tris += per(water.inner.geometry) + (water.outer ? per(water.outer.geometry) : 0) + per(dock.geometry) + per(islet.geometry) + (toilet.visible ? toilet.children.reduce((a, m) => a + per((m as THREE.Mesh).geometry), 0) : 0) + per(lampHeads.geometry);
       return { nearTris: per(nearGeo), farTris: per(far.geometry), staticTris: Math.round(tris), dockMeshes: 3, water: water.outer ? 2 : 1 };
     },
     dispose() {
