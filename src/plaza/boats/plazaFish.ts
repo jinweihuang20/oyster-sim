@@ -387,7 +387,8 @@ export const fishActive = () => sm.phase !== 'off';
 /** 第一人稱釣魚：偏好開著、正在釣（岸上或船上）、不是回放、不是在游泳 */
 export function fishFpOn() { return fpPref && sm.phase !== 'off' && !rp && !!C && C.mode() !== 'swim'; }
 /** 第一人稱前景（給 main 最後一趟畫）；沒在用＝null */
-export function fishFpVm() { return fpLive && fpVm?.root.visible ? fpVm.root : null; }
+/** 前景手和竿（只有現場第一人稱才畫；回放、錄影、第三人稱都不畫） */
+export function fishFpVm() { return fpLive && !rp && fishFpOn() && fpVm?.root.visible ? fpVm.root : null; }
 export function setFishFp(on: boolean) {
   fpPref = on; saveFishFp((() => { try { return localStorage; } catch { return null; } })(), on);
   if (ui) syncFpBtn(ui.acts);
@@ -1349,7 +1350,8 @@ export function fishReeling() {
 export function fishPostPose(dt: number) {
   if (!C) return;
   // 精彩回放：人物竿子／魚／線／鏡頭都由回放片段擺（不送任何同步）
-  if (rp) { if (replayOk()) { drawReplay(dt); return; } stopReplay(); }
+  // 回放／錄影一律第三人稱：前景手和竿要先藏起來（不然 fpLive 留著上一幀的 true，main 會把它疊畫在回放畫面上）
+  if (rp) { fpLive = false; fpVm?.hide(); if (replayOk()) { drawReplay(dt); return; } stopReplay(); }
   const rig = C.me();
   if (sm.phase !== 'off' && rig) {
     if (!myRod || myRod.kind !== sm.gear) { myRod?.dispose(); myRod = makeRod(sm.gear); }
