@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { newFishPose, stepFishPose, applyFishPose, solveFishHands, newFishHands, ARM, type FishPoseIn } from './fishPose';
 import { makeRod, ROD_GRIP } from './fishRod';
-import { makeFpViewmodel } from './fishFp';
+import { makeFpViewmodel, FP_ARM } from './fishFp';
 import { makePlayerAvatar } from '../../dm/character';
 import { makeMeshHelpers } from '../../dm/mesh';
 
@@ -103,6 +103,35 @@ describe('第一人稱：手跟著竿子（照第三人稱）', () => {
       }
       // 手跟著往那邊移
       expect(gx[2]).toBeGreaterThan(gx[1] + 0.1); expect(gx[0]).toBeLessThan(gx[1] - 0.1);
+      vm.dispose();
+    });
+  }
+});
+
+describe('第一人稱左右拉：手腕不亂轉、前臂從下面接過來（t2167u）', () => {
+  for (const [w, h] of [[390, 844], [1280, 800]]) for (const g of ['lure', 'float'] as const) {
+    it(`${w}x${h} ${g}：往左／往右拉到底，竿子穿過拳頭、手腕彎不超過 ${Math.round(FP_ARM.wrist * 57.3)}°、前臂往下往鏡頭、不從反方向過來`, () => {
+      const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, w / h, 0.05, 100);
+      const vm = makeFpViewmodel(scene, true);
+      const st = newFishPose(); st.pitch = 1.3; st.bend = 0.6; st.hy = 0.3; st.hz = -0.2; st.hx = 0.08;
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 90; i++) { cam.position.set(0, 1.5, 0); cam.rotation.set(-0.1, 0, 0, 'YXZ'); vm.update(cam, g, st, { phase: 'fight', twitch: 0, fight: { steer: s, pull: 0, ten: 0.6 } }, i / 60, 1 / 60); }
+        const arms = vm.root.children.filter(c => (c as THREE.Mesh).isMesh) as THREE.Mesh[];
+        const rd = new THREE.Vector3(0, 1, 0).applyQuaternion(vm.rod!.g.parent!.quaternion);
+        for (const [side, m] of [[1, arms[0]], [-1, arms[1]]] as const) {
+          const Y = new THREE.Vector3(0, 1, 0).applyQuaternion(m.quaternion), Z = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion);
+          const tag = `s=${s} ${side > 0 ? '右' : '左'}手`;
+          // 拳頭不會自己繞前臂轉：拳頭的 +Y 就是竿子在「垂直前臂的平面」上的方向
+          const proj = rd.clone().addScaledVector(Z, -rd.dot(Z)).normalize();
+          expect(Y.angleTo(proj) * 57.3, `${tag} 手掌扭轉`).toBeLessThan(3);
+          // 手腕彎（竿子跟拳頭方向）在範圍內＝前臂跟竿子大約垂直
+          expect(Y.angleTo(rd), `${tag} 手腕彎`).toBeLessThan(FP_ARM.wrist + 0.02);
+          // 前臂從畫面下面往鏡頭接過來、不從反方向橫過去
+          expect(Z.y, `${tag} 前臂往下`).toBeLessThan(-0.3);
+          expect(Z.z, `${tag} 前臂往鏡頭`).toBeGreaterThan(0.3);
+          expect(Z.x * side, `${tag} 前臂不從另一邊過來`).toBeGreaterThan(-0.1);
+        }
+      }
       vm.dispose();
     });
   }

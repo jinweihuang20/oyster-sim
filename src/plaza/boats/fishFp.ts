@@ -194,6 +194,44 @@ const _pinVm: FishPoseIn = { phase: 'fight', power: 0, reel: true, tension: 0, l
 /** 肩膀（鏡頭座標，畫面外） */
 const SH_R = new THREE.Vector3(0.3, -0.5, 0.2), SH_L = new THREE.Vector3(-0.32, -0.52, 0.2);
 
+/**
+ * 拉魚左右拉時的前景手臂（t2167u）：拳頭跟前臂是一塊（手腕不另外轉），竿子穿過拳頭（拳頭 +Y＝竿子方向、大拇指在上），
+ * 竿子倒向一邊是整條前臂跟著轉（像真的旋前／旋後），不是手腕手掌自己轉。
+ * 前臂方向＝從手往手肘：肩膀（畫面外）到手做兩段 IK，手肘往外、往下（右手往右下、左手往左下），
+ * 跟第三人稱的肩－肘－手同一個做法；再限制前臂跟竿子的夾角在 90°±wrist（手腕不會往後折）。
+ * limb＝上臂／前臂各是肩到手距離的幾倍（越大手肘越彎）。
+ */
+export const FP_ARM = { wrist: 0.65, limb: 0.62, poleOut: 0.35, poleDown: 1, poleBack: 1.2 } as const;
+const _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _fc = new THREE.Vector3(), _fm = new THREE.Matrix4();
+/** 前臂方向（從手往手肘，root 座標）；side＝+1 右手、-1 左手；g＝拳頭握的竿子方向（單位向量） */
+export function fpForearmDir(hand: THREE.Vector3, shoulder: THREE.Vector3, g: THREE.Vector3, side: number, out: THREE.Vector3) {
+  _fa.copy(shoulder).sub(hand);
+  const L = Math.max(1e-4, _fa.length()); _fa.multiplyScalar(1 / L);
+  const u = FP_ARM.limb * L, a = L / 2, h = Math.sqrt(Math.max(0, u * u - a * a));
+  _fb.set(side * FP_ARM.poleOut, -FP_ARM.poleDown, FP_ARM.poleBack);
+  _fb.addScaledVector(_fa, -_fb.dot(_fa));
+  if (_fb.lengthSq() < 1e-8) _fb.set(side, 0, 0); else _fb.normalize();
+  out.copy(_fa).multiplyScalar(a).addScaledVector(_fb, h).normalize();
+  // 手腕：前臂跟竿子的夾角夾在 90°±wrist
+  const c = out.dot(g), lim = Math.sin(FP_ARM.wrist);
+  if (Math.abs(c) > lim) {
+    _fc.copy(out).addScaledVector(g, -c);
+    if (_fc.lengthSq() < 1e-8) _fc.set(0, -1, 0).addScaledVector(g, -g.y);
+    _fc.normalize();
+    out.copy(_fc).multiplyScalar(Math.cos(FP_ARM.wrist)).addScaledVector(g, Math.sign(c) * lim).normalize();
+  }
+  return out;
+}
+/** 拳頭＋前臂的方向：+Z＝前臂（往手肘）、+Y＝竿子穿過拳頭的方向（去掉沿前臂的分量） */
+export function fpArmQuat(fore: THREE.Vector3, g: THREE.Vector3, out: THREE.Quaternion) {
+  _fb.copy(g).addScaledVector(fore, -g.dot(fore));
+  if (_fb.lengthSq() < 1e-8) _fb.set(0, 1, 0).addScaledVector(fore, -fore.y);
+  _fb.normalize();
+  _fc.crossVectors(_fb, fore).normalize();
+  _fm.makeBasis(_fc, _fb, fore);
+  return out.setFromRotationMatrix(_fm);
+}
+
 export function makeFpViewmodel(scene: THREE.Object3D, lo: boolean): FpViewmodel {
   const root = new THREE.Group(); root.name = 'fishFpVm'; root.visible = false; root.matrixAutoUpdate = true;
   const pivot = new THREE.Group(); pivot.rotation.order = 'YXZ'; root.add(pivot);
@@ -208,13 +246,21 @@ export function makeFpViewmodel(scene: THREE.Object3D, lo: boolean): FpViewmodel
   const sv = newFpSteer(), hands = newFishHands();
   const setLayer = () => root.traverse(o => o.layers.set(FP_VM_LAYER));
   setLayer();
-  /** 手臂放在 at（root 座標），朝肩膀 to */
-  const place = (m: THREE.Mesh, at: THREE.Vector3, to: THREE.Vector3, roll: number) => {
+  const rodDir = new THREE.Vector3(), fore = new THREE.Vector3(), qFight = new THREE.Quaternion();
+  /**
+   * 手臂放在 at（root 座標），朝肩膀 to；拉魚（fk）淡入成「拳頭跟前臂一塊、竿子穿過拳頭、前臂從手肘來」
+   * （以前一直是直直指向肩膀＋固定扭一下：竿子倒向一邊時看起來像手腕手掌在轉、往右拉手臂從反方向過來）
+   */
+  const place = (m: THREE.Mesh, at: THREE.Vector3, to: THREE.Vector3, roll: number, side: number, fk: number) => {
     m.position.copy(at);
     // lookAt 在 root 底下：先算世界的肩膀點
     m.up.set(0, 1, 0);
     m.lookAt(sh.copy(to).applyMatrix4(root.matrixWorld));
     m.rotateZ(roll);
+    if (fk > 0.001) {
+      fpArmQuat(fpForearmDir(at, to, rodDir, side, fore), rodDir, qFight);
+      m.quaternion.slerp(qFight, Math.min(1, fk));
+    }
   };
   return {
     root,
@@ -254,7 +300,10 @@ export function makeFpViewmodel(scene: THREE.Object3D, lo: boolean): FpViewmodel
       // 右手握握把（竿子在拳頭裡）；左手：路亞＝捏著搖把（跟著轉），垂釣＝握在前面的竿身
       // 肩膀跟著身體側傾／轉向（第三人稱同一份）
       shR.copy(SH_R).add(sv.shR); shL.copy(SH_L).add(sv.shL);
-      place(armR, v.copy(pivot.position).add(sh.set(0.012, -0.012, 0.01)), shR, 0.2);
+      rodDir.set(0, 1, 0).applyQuaternion(pivot.quaternion);
+      // 只在左右拉的時候換成新的手臂（拉魚正中間維持原本的樣子）：拉越多越淡入
+      const sa = Math.min(1, Math.abs(fight.s) / 0.6), fk = fight.k * sa * sa * (3 - 2 * sa);
+      place(armR, v.copy(pivot.position).add(sh.set(0.012, -0.012, 0.01)), shR, 0.2, 1, fk);
       // 拋竿（蓄力／甩）：左手改握竿尾（雙手握把），不然竿子立起來時左手臂會橫過整個畫面
       const castHold = inp.phase === 'charge' || inp.phase === 'cast';
       // 垂釣竿拉魚：左手握在右手上面一點（不要握到前面竿身，左右擺的時候手臂才不會橫過畫面）
@@ -267,7 +316,7 @@ export function makeFpViewmodel(scene: THREE.Object3D, lo: boolean): FpViewmodel
       } else rod.handLLocal(v);
       rod.g.localToWorld(v); root.worldToLocal(v);
       if (gear === 'lure' && !castHold) v.x -= 0.03;
-      place(armL, v, shL, -0.3);
+      place(armL, v, shL, -0.3, -1, fk);
       root.updateMatrixWorld(true);
     },
     tipWorld(out) {
