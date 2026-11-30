@@ -580,6 +580,20 @@ export class PlazaClient {
     try { await this.conn.invoke('LeaveSeat'); } catch { /* ignore */ }
   }
 
+  /**
+   * 整頁重開進廣場：清掉伺服器沿用的休眠座位／船／游泳，回到岸上站立。
+   * 中途斷線重連不要呼叫。舊伺服器沒有這個方法時回 ok=false。
+   */
+  async resetToShore(): Promise<{ ok: boolean; err?: string; snap?: PlazaSnapshot }> {
+    if (!this.conn) return { ok: false, err: 'no_conn' };
+    try {
+      const r: any = await this.conn.invoke('ResetToShore');
+      return { ok: !!r?.ok, err: r?.err, snap: r?.snap };
+    } catch (e: any) {
+      return { ok: false, err: e?.message || 'reset_fail' };
+    }
+  }
+
   /** 主動離開：立刻清伺服器身影（不走切 App 休眠寬限） */
   async depart() {
     if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return;

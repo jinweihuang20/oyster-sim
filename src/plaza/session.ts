@@ -991,6 +991,19 @@ async function boot(D: PlazaDeps) {
   if (!raceMode && !partyMode && r.grills) view?.grill.syncAll(r.grills);
   applyChatHistory(r.chat);
   void plazaPushOutfit();
+  if (!raceMode && !partyMode) {
+    // 整頁重開（不是中途斷線重連）：伺服器會沿用 120 秒休眠的座位／船／游泳
+    // （直接關遊戲沒走 Depart）。本地卻一律 enterWalk，會變成看起來在岸上、
+    // 伺服器仍當你在船上或座位上，上船／釣魚回「先站起來」或「你已經在船上了」。
+    const rr = await client.resetToShore();
+    if (!active || !client) return;
+    if (rr.ok && rr.snap) {
+      snap = normalizeSnap(rr.snap);
+      view?.syncRoster(snap, D.id);
+    } else {
+      try { await client.leaveSeat(); } catch { /* 舊服沒有 ResetToShore 時，至少先離座 */ }
+    }
+  }
   // 休閒房：先寫 HUD 代碼，再 enterWalk（toast 才帶得上房號）
   if (partyMode && D.party?.onState && r.snap) D.party.onState(r.snap);
   // 先 enterWalk（掛 plazaMode／plazaRoam）再 sync，否則玩家鈕不會掛上
