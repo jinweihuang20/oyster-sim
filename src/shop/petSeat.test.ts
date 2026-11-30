@@ -15,7 +15,7 @@ import {
   type FpSeatedCam,
 } from './petSeat.ts';
 
-const GROUND_IDS = ['pt_akang', 'pt_apo', 'pt_amei'] as const;
+const GROUND_IDS = ['pt_akang', 'pt_apo', 'pt_amei', 'pt_parrot', 'pt_hfrog'] as const;
 const PET_BODY_Y = 0.12;
 const PET_HEAD_Y = 0.26;
 

@@ -1,6 +1,7 @@
 /** 寵物：剝蚵時的被動產出夥伴。只有一隻在線上，買了可開關 */
 import * as THREE from 'three';
 import { rbox } from '../core/geo';
+import { makeParrot, makeHornedFrog, PARROT_ID, HFROG_ID } from './petsWild';
 
 export type PetFx = {
   /** 每多少秒給一塊肉 */
@@ -60,7 +61,27 @@ export const PETS: Pet[] = [
     eff: '每 10 秒碗裡 +1 塊簡單蚵仔肉（掛機自動暫停）',
     fx: { tickSec: 10, perTick: 1, meatDiff: 0 },
   },
+  {
+    id: 'pt_parrot',
+    n: '太陽鸚鵡',
+    price: 3000,
+    desc: '橘紅臉、黃橘身體、綠色翅膀的小鸚鵡。會跟在腳邊一蹦一蹦地走，走快了還會拍拍翅膀；停下來會歪頭看你。每 10 秒丟一塊簡單蚵仔肉進碗。超過 10 秒沒動作會把頭埋起來睡覺，睡著時暫停產肉。',
+    eff: '每 10 秒碗裡 +1 塊簡單蚵仔肉（掛機自動暫停）',
+    fx: { tickSec: 10, perTick: 1, meatDiff: 0 },
+  },
+  {
+    id: 'pt_hfrog',
+    n: '角蛙',
+    price: 3000,
+    desc: '又寬又扁、嘴巴超大的萊姆綠角蛙，背上有深色斑紋，眼睛上面兩根小角。跟著你一跳一跳地走，停下來就趴著鼓喉嚨。每 10 秒丟一塊簡單蚵仔肉進碗。超過 10 秒沒動作會閉眼睡覺，睡著時暫停產肉。',
+    eff: '每 10 秒碗裡 +1 塊簡單蚵仔肉（掛機自動暫停）',
+    fx: { tickSec: 10, perTick: 1, meatDiff: 0 },
+  },
 ];
+
+/** 貼地跟著走的寵物（不站頭上）：取景、縮放、縮圖角度共用 */
+export const GROUND_PET_IDS: readonly string[] = ['pt_akang', 'pt_apo', 'pt_amei', PARROT_ID, HFROG_ID];
+const isGroundId = (id: string | null | undefined) => !!id && GROUND_PET_IDS.includes(id);
 
 export const defaultPetId = 'pt_oyster_baby';
 export const findPet = (id: string | undefined | null): Pet | undefined =>
@@ -175,19 +196,19 @@ export function petRidesHead(id: string | null | undefined): boolean {
 
 /** 場景裡的縮放：蚵仔寶寶較小以免擋頭，阿康站腳邊用原尺寸 */
 export function petWorldScale(id: string | null | undefined): number {
-  return id === 'pt_akang' || id === 'pt_apo' || id === 'pt_amei' ? 1 : 0.7;
+  return isGroundId(id) ? 1 : 0.7;
 }
 
 /** 商店／預覽鏡頭：後備值；實際取景請用 fitPetCamera */
 export function petPreviewFrame(id: string): { pos: THREE.Vector3; look: THREE.Vector3; fov: number; dist?: number } {
-  if (id === 'pt_akang' || id === 'pt_apo' || id === 'pt_amei') {
+  if (isGroundId(id)) {
     return { pos: new THREE.Vector3(0.18, 0.2, 0.72), look: new THREE.Vector3(0, 0.13, 0), fov: 32 };
   }
   return { pos: new THREE.Vector3(0, 0.17, 0.95), look: new THREE.Vector3(0, 0.13, 0), fov: 30 };
 }
 
 export function petThumbFrame(id: string): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
-  if (id === 'pt_akang' || id === 'pt_apo' || id === 'pt_amei') {
+  if (isGroundId(id)) {
     return { pos: new THREE.Vector3(0.16, 0.18, 0.62), look: new THREE.Vector3(0, 0.12, 0), fov: 34 };
   }
   return { pos: new THREE.Vector3(0, 0.17, 0.78), look: new THREE.Vector3(0, 0.13, 0), fov: 32 };
@@ -266,6 +287,8 @@ export function makePet(id: string): THREE.Group | null {
   if (id === 'pt_akang') return makeAkang();
   if (id === 'pt_apo') return makeApo();
   if (id === 'pt_amei') return makeAmei();
+  if (id === PARROT_ID) return makeParrot();
+  if (id === HFROG_ID) return makeHornedFrog();
   return null;
 }
 
