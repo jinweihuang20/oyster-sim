@@ -64,20 +64,35 @@ describe('第三人稱：左右拉雙手一直握在竿上', () => {
       rod.dispose();
     }
   });
-  it('拉到底右手跟著往那邊移、竿子從背後看倒到約 72°（左右差不到 5°）、不會跑到身後或斜到前面', () => {
-    const res: Record<string, { gx: number; ang: number; z: number }> = {};
+  it('往肩上拉（t2168u）：握把收到同一邊肩膀前面（往上、往身體）、竿子往那邊肩膀上方往後立起來、沒碰到頭', () => {
+    const res: Record<string, { g: THREE.Vector3; ax: THREE.Vector3; head: boolean }> = {};
     for (const [k, s] of [['L', -1], ['N', 0], ['R', 1]] as const) {
       const rig = mk(), scene = new THREE.Scene(); scene.add(rig.outer);
-      const rod = makeRod('lure'), st = newFishPose(), i = inp({ steer: s });
+      const rod = makeRod('float'), st = newFishPose(), i = inp({ steer: s, lure: false });
       for (let n = 0; n < 200; n++) stepFishPose(st, i, dt);
-      applyFishPose(rig, st, rod, i); scene.updateMatrixWorld(true);
+      applyFishPose(rig, st, rod, i); scene.updateMatrixWorld(true); rod.g.updateMatrix();
       const ax = new THREE.Vector3(0, 1, 0).transformDirection(rod.g.matrixWorld);
-      res[k] = { gx: hand(rig.lowerR).x, ang: Math.atan2(Math.abs(ax.x), ax.y) * 180 / Math.PI, z: ax.z };
+      let head = false;
+      for (let n = 0; n <= 40; n++) { const q = new THREE.Vector3(0, n * 0.05, 0).applyMatrix4(rod.g.matrix); if (Math.abs(q.x) < 0.19 && Math.abs(q.y - 0.54) < 0.17 && Math.abs(q.z) < 0.16) head = true; }
+      res[k] = { g: hand(rig.lowerR), ax, head };
       rod.dispose();
     }
-    expect(res.R.gx - res.N.gx).toBeGreaterThan(0.15); expect(res.N.gx - res.L.gx).toBeGreaterThan(0.2);
-    for (const k of ['L', 'R']) { expect(res[k].ang).toBeGreaterThan(68); expect(res[k].ang).toBeLessThan(80); expect(Math.abs(res[k].z)).toBeLessThan(0.3); }
-    expect(Math.abs(res.L.ang - res.R.ang)).toBeLessThan(5);
+    const shR = new THREE.Vector3(ARM.sx, ARM.sy, 0), shL = new THREE.Vector3(-ARM.sx, ARM.sy, 0);
+    // 握把往同一邊肩膀收：離那邊肩膀近很多、往上、往身體
+    expect(res.R.g.distanceTo(shR)).toBeLessThan(res.N.g.distanceTo(shR) - 0.07);
+    expect(res.L.g.distanceTo(shL)).toBeLessThan(res.N.g.distanceTo(shL) - 0.15);
+    for (const k of ['L', 'R']) {
+      expect(res[k].g.y, k).toBeGreaterThan(res.N.g.y + 0.1);
+      expect(res[k].g.z, k).toBeGreaterThan(res.N.g.z + 0.03);
+      // 竿子往那邊、往上（不是平放）、往後（越過肩膀）
+      const sg = k === 'R' ? 1 : -1;
+      expect(res[k].ax.x * sg, k).toBeGreaterThan(0.5);
+      expect(res[k].ax.y, k).toBeGreaterThan(0.45);
+      expect(res[k].ax.z, k).toBeGreaterThan(res.N.ax.z + 0.15);
+      expect(res[k].head, `${k} 竿子穿過頭`).toBe(false);
+    }
+    // 左右對稱
+    expect(Math.abs(res.L.ax.x + res.R.ax.x)).toBeLessThan(0.05); expect(Math.abs(res.L.ax.y - res.R.ax.y)).toBeLessThan(0.05);
   });
 });
 
@@ -127,7 +142,7 @@ describe('第一人稱左右拉：手腕不亂轉、前臂從下面接過來（t
           // 手腕彎（竿子跟拳頭方向）在範圍內＝前臂跟竿子大約垂直
           expect(Y.angleTo(rd), `${tag} 手腕彎`).toBeLessThan(FP_ARM.wrist + 0.02);
           // 前臂從畫面下面往鏡頭接過來、不從反方向橫過去
-          expect(Z.y, `${tag} 前臂往下`).toBeLessThan(-0.3);
+          expect(Z.y, `${tag} 前臂往下`).toBeLessThan(-0.22); // 往肩上拉握把抬高，前臂比較平但還是往下
           expect(Z.z, `${tag} 前臂往鏡頭`).toBeGreaterThan(0.3);
           expect(Z.x * side, `${tag} 前臂不從另一邊過來`).toBeGreaterThan(-0.1);
         }

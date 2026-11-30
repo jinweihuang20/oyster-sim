@@ -65,18 +65,37 @@ describe('第一人稱釣魚：拉魚左右對抗', () => {
   const out: FpRodPose = { a: 0, yaw: 0, roll: 0, px: 0, py: 0, pz: 0, bend: 0, camYaw: 0, camRoll: 0, camPitch: 0 };
   const st = () => { const p = newFishPose(); p.pitch = 1.3; p.bend = 0.6; return p; };
   const run = (steer: number, pull: number, ten: number, sec: number, f = newFpFight()) => { for (let i = 0; i < sec * 60; i++) stepFpFight(f, { steer, pull, ten }, 1 / 60); return f; };
-  it('玩家往右拉：竿子往右倒快過肩、雙手和肩膀跟著往右（照第三人稱雙手解）、鏡頭微微右轉；往左相反', () => {
+  it('玩家往右拉：竿子往右肩上拉、雙手和肩膀跟著往右（照第三人稱雙手解）、鏡頭微微右轉；往左相反', () => {
     const pose = (s: number) => { const f = run(s, 0, 0.5, 1); return { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, f, 1, { ...fpSteerFrom3p(st(), 'lure', 'fight', f, makeRod('lure'), newFpSteer()) }) }; };
     const base = pose(0), r = pose(1), l = pose(-1);
-    // 拉到底竿子往那邊倒約 70°～80°
-    expect(r.roll).toBeLessThan(-1.2); expect(l.roll).toBeGreaterThan(1.2);
-    // 手跟著竿子移（以前只移 0.1）
-    expect(r.px).toBeGreaterThan(base.px + 0.25); expect(l.px).toBeLessThan(base.px - 0.25);
+    // 竿子不再只往旁邊倒（往肩上立起來的轉法在 viewmodel 裡，見下一個測試）
+    expect(Math.abs(r.roll)).toBeLessThan(0.3); expect(Math.abs(l.roll)).toBeLessThan(0.3);
+    // 手跟著竿子移（往那邊肩膀收）
+    expect(r.px).toBeGreaterThan(base.px + 0.2); expect(l.px).toBeLessThan(base.px - 0.2);
     expect(r.camYaw).toBeLessThan(-0.03);
     expect(r.bend).toBeGreaterThan(base.bend);
     // 肩膀跟著身體側傾：往右拉右肩往下、左肩往右
     const fR = run(1, 0, 0.5, 1), sv = fpSteerFrom3p(st(), 'lure', 'fight', fR, makeRod('lure'), newFpSteer());
     expect(sv.shR.y).toBeLessThan(-0.05); expect(sv.shL.x).toBeGreaterThan(0.05);
+  });
+  for (const [w, h] of [[390, 844], [1280, 800]]) it(`${w}x${h} 往肩上拉（t2168u）：握把往那邊肩膀收（往上、往鏡頭）、竿子往那邊上方立起來往後、不是平放`, () => {
+    const res: Record<string, { p: THREE.Vector3; d: THREE.Vector3 }> = {};
+    for (const [k, s] of [['L', -1], ['N', 0], ['R', 1]] as const) {
+      const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, w / h, 0.05, 100), vm = makeFpViewmodel(scene, true);
+      const p = st(); p.hy = 0.3; p.hz = -0.2; p.hx = 0.08;
+      for (let i = 0; i < 90; i++) { cam.position.set(0, 1.5, 0); cam.rotation.set(-0.1, 0, 0, 'YXZ'); vm.update(cam, 'lure', p, { phase: 'fight', twitch: 0, fight: { steer: s, pull: 0, ten: 0.6 } }, i / 60, 1 / 60); }
+      const pv = vm.rod!.g.parent!;
+      res[k] = { p: pv.position.clone(), d: new THREE.Vector3(0, 1, 0).applyQuaternion(pv.quaternion) };
+      vm.dispose();
+    }
+    for (const [k, sg] of [['R', 1], ['L', -1]] as const) {
+      expect((res[k].p.x - res.N.p.x) * sg, k).toBeGreaterThan(k === 'R' && w < h ? 0.04 : 0.1);
+      expect(res[k].p.y, k).toBeGreaterThan(res.N.p.y + 0.03);
+      expect(res[k].p.z, k).toBeGreaterThan(res.N.p.z);
+      expect(res[k].d.x * sg, k).toBeGreaterThan(0.6);
+      expect(res[k].d.y, k).toBeGreaterThan(0.6);
+      expect(res[k].d.z, k).toBeGreaterThan(res.N.d.z + 0.2);
+    }
   });
   it('魚往左拉：竿尖被拖到左邊、鏡頭被帶過去；張力大竿更彎', () => {
     const c = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(0, 0, 0.2, 1)) };

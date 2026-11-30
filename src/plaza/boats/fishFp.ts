@@ -41,7 +41,7 @@ export const newFpFight = (): FpFight => ({ k: 0, s: 0, pull: 0, ten: 0 });
  * 魚往哪邊拉（pull）：竿尖被拖過去 yawP、側傾 rollP、手被拖 pxP、鏡頭被帶 camP；張力越大竿越彎 bendT。
  * rate＝反應速度（玩家反拉要跟手：比第三人稱的 STEER.rate 4.5 快很多）。
  */
-export const FP_FIGHT = { yawS: 0.25, camS: 0.06, camRollS: 0.05, yawP: 0.4, rollP: 0.3, pxP: 0.05, camP: 0.07, rollMax: 1.45, pullMax: 0.7, bendT: 0.14, bendS: 0.08, rateS: 12, rateP: 7, rateK: 6 } as const;
+export const FP_FIGHT = { yawS: 0, camS: 0.06, camRollS: 0.05, yawP: 0.4, rollP: 0.3, pxP: 0.05, camP: 0.07, rollMax: 1.45, pullMax: 0.7, bendT: 0.14, bendS: 0.08, rateS: 12, rateP: 7, rateK: 6 } as const;
 /** 往下一幀（純數值、不配置）：玩家反拉快速跟上、魚拉的方向稍慢、不在拉魚就淡出 */
 export function stepFpFight(f: FpFight, raw: FpPoseIn['fight'], dt: number): FpFight {
   dt = Math.max(0, Math.min(0.1, dt));
@@ -85,7 +85,8 @@ export function fpRodPose(st: Pick<FishPoseSt, 'pitch' | 'bend' | 'hy' | 'hz' | 
     if (inp.phase === 'cast' && ct >= 0 && ct < CAST_FLICK) { const w = Math.sin(Math.PI * ct / CAST_FLICK); out.camPitch -= FP_CAST.camDown * w; bk = FP_CAST.bend * w; }
   }
   // 握把不要往鏡頭靠（手會突然變很大）
-  out.pz = Math.min(out.pz, 0.02);
+  // 往肩上拉的時候握把往身體收（靠近鏡頭一點）
+  out.pz = Math.min(out.pz, 0.02 + (sv ? Math.max(0, sv.dz) : 0));
   let b = st.bend + bk;
   // 咬餌／浮標沉下：竿尖往下壓＋快速抖（第三人稱的 ±0.06 在近距離看不出來，前景放大）
   if (inp.twitch > 0 && inp.phase === 'wait') b += inp.twitch * (0.14 + Math.sin(t * 34) * 0.09);
@@ -104,12 +105,16 @@ export function fpRodPose(st: Pick<FishPoseSt, 'pitch' | 'bend' | 'hy' | 'hz' | 
   return out;
 }
 
-/** 第三人稱雙手解換到第一人稱：rod roll／yaw、握把位移 dx／dy／dz（公尺，鏡頭≈身體座標）、兩邊肩膀位移 */
-export type FpSteer = { roll: number; yaw: number; dx: number; dy: number; dz: number; shR: THREE.Vector3; shL: THREE.Vector3 };
-export const newFpSteer = (): FpSteer => ({ roll: 0, yaw: 0, dx: 0, dy: 0, dz: 0, shR: new THREE.Vector3(), shL: new THREE.Vector3() });
+/**
+ * 第三人稱雙手解換到第一人稱：pull＝往肩上拉的量（0～1）、dir＝拉到那時竿子的方向（鏡頭座標：第三人稱看到的世界方向，含身體後仰），
+ * yaw＝收線輕帶的偏、握把位移 dx／dy／dz（公尺，鏡頭≈身體座標）、兩邊肩膀位移；roll 保留給舊呼叫（現在都是 0）
+ */
+export type FpSteer = { roll: number; yaw: number; dx: number; dy: number; dz: number; pull: number; dir: THREE.Vector3; shR: THREE.Vector3; shL: THREE.Vector3 };
+export const newFpSteer = (): FpSteer => ({ roll: 0, yaw: 0, dx: 0, dy: 0, dz: 0, pull: 0, dir: new THREE.Vector3(0, 1, 0), shR: new THREE.Vector3(), shL: new THREE.Vector3() });
 const _h1 = newFishHands(), _h0 = newFishHands(), _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sv = new THREE.Vector3(), _sw = new THREE.Vector3();
 const _pin: FishPoseIn = { phase: 'fight', power: 0, reel: true, tension: 0, lure: true, twitch: 0, steer: 0 };
-const sideAng = (v: THREE.Vector3) => Math.atan2(v.x, v.y), yawAng = (v: THREE.Vector3) => Math.atan2(v.x, -v.z);
+const _ax = new THREE.Vector3(1, 0, 0);
+const yawAng = (v: THREE.Vector3) => Math.atan2(v.x, -v.z);
 /**
  * 第一人稱的手＝第三人稱人物自己看到的手：同一個 solveFishHands（竿方向、右手握把、左手在竿上），
  * 加上胸口轉向／側傾（身體座標），跟沒左右拉時比的差＝前景竿子要多倒多少、手和肩膀要移多少。
@@ -118,18 +123,26 @@ const sideAng = (v: THREE.Vector3) => Math.atan2(v.x, v.y), yawAng = (v: THREE.V
 export function fpSteerFrom3p(st: FishPoseSt, gear: Gear, phase: FishPhase, fx: FpFight | null, rod: Rod, out: FpSteer): FpSteer {
   const fk = fx ? fx.k : 0;
   const s = st.steer + ((fx ? fx.s : 0) - st.steer) * fk, k = st.steerK + (1 - st.steerK) * fk;
-  out.roll = 0; out.yaw = 0; out.dx = 0; out.dy = 0; out.dz = 0; out.shR.set(0, 0, 0); out.shL.set(0, 0, 0);
+  out.roll = 0; out.yaw = 0; out.dx = 0; out.dy = 0; out.dz = 0; out.pull = 0; out.shR.set(0, 0, 0); out.shL.set(0, 0, 0);
   if (Math.abs(s) < 1e-4 || (phase !== 'fight' && phase !== 'wait')) return out;
   _pin.phase = phase; _pin.lure = gear === 'lure'; _pin.tension = fx ? fx.ten : 0;
   solveFishHands(st, _pin, rod, _h0, 0, k);
   solveFishHands(st, _pin, rod, _h1, s, k);
   const sp = steerPose(s, k);
-  _se.set(0, sp.twist, sp.roll); _sq.setFromEuler(_se);
+  // 竿子：跟第三人稱一樣在身體座標（把胸口轉向、側傾、站姿右轉的那份加回來）
+  _se.set(0, sp.twist + (-0.12 - 0.1 * st.brace) * Math.min(1, Math.abs(s)) * k, sp.roll); _sq.setFromEuler(_se);
   _sv.copy(_h1.dir).applyQuaternion(_sq);
-  out.roll = -(sideAng(_sv) - sideAng(_h0.dir)) * k;
+  // 拉魚：竿子要轉到的方向（往那邊肩膀上方、往後）＝第三人稱世界裡看到的（加上身體後仰；鏡頭不跟著後仰）
+  out.pull = _h1.pull * FP_PULL.turn;
+  out.dir.copy(_sv).applyAxisAngle(_ax, st.lean);
   out.yaw = -(yawAng(_sv) - yawAng(_h0.dir)) * (1 - k);
+  // 握把位移：往肩上拉的時候鏡頭（頭）跟著胸口一起傾，握把在胸口座標裡往肩膀收就是畫面上看到的（不再加側傾，不然變成往下倒）
+  const np = 1 - _h1.pull;
+  _se.set(0, sp.twist * np, sp.roll * np); _sq.setFromEuler(_se);
   _sw.copy(_h1.grip).applyQuaternion(_sq).sub(_h0.grip);
-  out.dx = _sw.x; out.dy = _sw.y; out.dz = _sw.z;
+  _se.set(0, sp.twist, sp.roll); _sq.setFromEuler(_se);
+  // 前景比例：鏡頭就在肩膀旁邊，照第三人稱整個舉上來手臂會蓋住半個畫面——往上、往鏡頭只取一部分
+  out.dx = _sw.x; out.dy = _sw.y * (1 - (1 - FP_PULL.lift) * _h1.pull); out.dz = _sw.z * (1 - (1 - FP_PULL.near) * _h1.pull);
   for (const [o, x] of [[out.shR, 0.22], [out.shL, -0.22]] as const) o.set(x, 0.33, 0).applyQuaternion(_sq).sub(_sw.set(x, 0.33, 0));
   return out;
 }
@@ -201,7 +214,9 @@ const SH_R = new THREE.Vector3(0.3, -0.5, 0.2), SH_L = new THREE.Vector3(-0.32, 
  * 跟第三人稱的肩－肘－手同一個做法；再限制前臂跟竿子的夾角在 90°±wrist（手腕不會往後折）。
  * limb＝上臂／前臂各是肩到手距離的幾倍（越大手肘越彎）。
  */
-export const FP_ARM = { wrist: 0.65, limb: 0.62, poleOut: 0.35, poleDown: 1, poleBack: 1.2 } as const;
+/** 第一人稱往肩上拉：握把往上／往鏡頭取第三人稱的幾成、竿子轉過去幾成（其餘留在畫面裡） */
+export const FP_PULL = { lift: 0.45, near: 0.4, turn: 0.8 } as const;
+export const FP_ARM = { wrist: 0.65, limb: 0.62, poleOut: 0.8, poleDown: 1, poleBack: 1.2 } as const;
 const _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _fc = new THREE.Vector3(), _fm = new THREE.Matrix4();
 /** 前臂方向（從手往手肘，root 座標）；side＝+1 右手、-1 左手；g＝拳頭握的竿子方向（單位向量） */
 export function fpForearmDir(hand: THREE.Vector3, shoulder: THREE.Vector3, g: THREE.Vector3, side: number, out: THREE.Vector3) {
@@ -288,11 +303,18 @@ export function makeFpViewmodel(scene: THREE.Object3D, lo: boolean): FpViewmodel
       // 路亞竿短、捲線器在握把前下方：手抬高一點、竿子仰高一點，捲線器和搖把才看得到
       if (gear === 'lure') { grip.y *= 0.7; grip.x *= 0.85; pose.a = Math.min(1.3, pose.a + 0.14); }
       // 左右擺動時手不要跑出畫面（直式手機最窄）
-      const hw = Math.tan((cam.fov * Math.PI) / 360) * -grip.z * Math.max(0.3, cam.aspect);
+      // 用握把實際的深度算（往肩上拉的時候握把會靠近鏡頭）
+      const hw = Math.tan((cam.fov * Math.PI) / 360) * -(grip.z + pose.pz) * Math.max(0.3, cam.aspect);
       // 左右拉：手跟著竿子移（第三人稱的位移），直式手機可以到畫面邊上一點，但拳頭還看得到
-      const gx = Math.max(-hw * 0.75, Math.min(hw * 0.78, grip.x + pose.px));
+      const gx = Math.max(-hw * (0.75 + 0.15 * sv.pull), Math.min(hw * (0.78 + 0.15 * sv.pull), grip.x + pose.px));
       pivot.position.set(gx, grip.y + pose.py, grip.z + pose.pz);
       pivot.rotation.set(pose.a - Math.PI / 2, pose.yaw, pose.roll);
+      // 拉魚往左右拉：竿子往那邊肩膀上方、往後立起來（轉到第三人稱同一個方向）
+      if (sv.pull > 0) {
+        rodDir.set(0, 1, 0).applyQuaternion(pivot.quaternion);
+        fore.copy(rodDir).lerp(sv.dir, sv.pull).normalize();
+        pivot.quaternion.premultiply(qFight.setFromUnitVectors(rodDir, fore));
+      }
       rod.setBend(pose.bend);
       rod.setCrank(st.crank);
       root.visible = true;

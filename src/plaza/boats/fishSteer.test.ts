@@ -15,9 +15,9 @@ describe('拉魚往左右拉的人物動作', () => {
     const L = run(newFishPose(), inp({ steer: -1 }), 120), R = run(newFishPose(), inp({ steer: 1 }), 120);
     expect(L.steer).toBeCloseTo(-1, 2); expect(R.steer).toBeCloseTo(1, 2);
     const pl = steerPose(L.steer), pr = steerPose(R.steer);
-    for (const k of ['side', 'hx', 'roll', 'twist'] as const) { expect(pl[k]).toBeCloseTo(-pr[k], 6); expect(Math.abs(pr[k])).toBeGreaterThan(0.1); }
-    // 往左拉：竿往左（-x）、手往左、上身頂端往左傾（+z 轉）、胸口轉向左（+y 轉）
-    expect(pl.side).toBeLessThan(0); expect(pl.hx).toBeLessThan(0); expect(pl.roll).toBeGreaterThan(0); expect(pl.twist).toBeGreaterThan(0);
+    for (const k of ['roll', 'twist'] as const) { expect(pl[k]).toBeCloseTo(-pr[k], 6); expect(Math.abs(pr[k])).toBeGreaterThan(0.1); }
+    // 往左拉：上身頂端往左傾（+z 轉）、胸口轉向左（+y 轉）；竿子和手往肩上拉另外算（solveFishHands，見 fishHands.test）
+    expect(pl.roll).toBeGreaterThan(0); expect(pl.twist).toBeGreaterThan(0);
     // 往上拉的張力姿勢不變（左右只疊在旁邊）
     expect(L.pitch).toBeCloseTo(R.pitch, 6); expect(L.lean).toBeCloseTo(R.lean, 6); expect(L.bend).toBeCloseTo(R.bend, 6);
     expect(L.pitch).toBeGreaterThan(1);
@@ -34,9 +34,9 @@ describe('拉魚往左右拉的人物動作', () => {
       rod.dispose();
     }
     expect(res.L.tipX).toBeLessThan(res.N.tipX - 0.3); expect(res.R.tipX).toBeGreaterThan(res.N.tipX + 0.3);
-    // 竿尖左右掃的量：兩邊差不多（站姿本來就有一點往右偏、右手往右伸到底會被手臂長度夾住，容許 30%；竿子角度左右一樣見 fishHands.test）
+    // 竿尖左右掃的量：兩邊差不多（站姿本來就握在右邊：往左拉右手要橫過胸口，容許 35%；竿子角度左右一樣見 fishHands.test）
     const dl = res.N.tipX - res.L.tipX, dr = res.R.tipX - res.N.tipX;
-    expect(Math.abs(dl - dr) / Math.max(dl, dr)).toBeLessThan(0.3);
+    expect(Math.abs(dl - dr) / Math.max(dl, dr)).toBeLessThan(0.35);
     expect(res.L.rz).toBeCloseTo(STEER.roll, 2); expect(res.R.rz).toBeCloseTo(-STEER.roll, 2); expect(res.N.rz).toBe(0);
     expect(res.L.ry - res.N.ry).toBeCloseTo(-(res.R.ry - res.N.ry), 2);
     expect(res.L.ry - res.N.ry).toBeGreaterThan(0.2);
@@ -83,8 +83,8 @@ describe('拉魚往左右拉的人物動作', () => {
     for (const lure of [0, 16]) {
       const L = go(5 | lure | 32), R = go(5 | lure | 64), N = go(5 | lure);
       expect(L.steer).toBeCloseTo(-1, 2); expect(R.steer).toBeCloseTo(1, 2); expect(N.steer).toBe(0);
-      expect(steerPose(L.steer).side).toBeLessThan(0);
-      expect(steerPose(R.steer).side).toBeGreaterThan(0);
+      expect(steerPose(L.steer).roll).toBeGreaterThan(0);
+      expect(steerPose(R.steer).roll).toBeLessThan(0);
       expect(L.pitch).toBeCloseTo(N.pitch, 5); expect(R.lean).toBeCloseTo(N.lean, 5);
     }
     // 舊代碼沒有高位：不偏

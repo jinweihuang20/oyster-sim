@@ -68,12 +68,15 @@ export function jerkEnv(u: number) {
 /** 拉魚往左右拉：平滑速度（越小越沉、越有重量）、竿子往那邊掃、右手往那邊、身體側傾、上身轉向 */
 /** 幅度要從第三人稱、別人的畫面上一眼看得出來：竿尖左右掃約 2.5 m、上身側傾約 17°、胸口轉約 23° */
 /**
- * 拉到底要看起來快過肩：side＝竿子繞「往前」的軸往那邊倒的 tan（往左再乘 leftK，因為站姿本來偏右手），
- * 從背後看竿子離垂直約 72°（左）／74°（右），幾乎平放在肩旁；身體轉向／側傾不會把竿子帶到身後（竿子方向在身體座標算）。
- * fwd＝拉到底雙手往前推一點（竿尾不插進肚子）。
- * 右手跟到那邊 hx、上身側傾 roll 約 24°、胸口轉 twist 約 20°；雙手用 IK 一直握在竿上（solveFishHands）。
+ * 拉魚往左右拉（t2168u）：不是把竿子往旁邊放倒，而是「把竿子往那邊肩膀上拉」——
+ * 竿子往上、往後、往那一邊立起來（越過那邊肩膀，竿子在身體座標朝 PULL 方向），雙手把握把往那邊肩膀收（PULL_GRIP），
+ * 手肘往內往後夾；上身往那邊側傾 roll、胸口轉 twist。rate＝平滑速度。
  */
-export const STEER = { rate: 4.5, side: 4, hx: 0.3, roll: 0.42, twist: 0.35, leftK: 1.5, fwd: 0.1 };
+export const STEER = { rate: 4.5, roll: 0.42, twist: 0.35 };
+/** 拉到底竿子的方向（身體座標，x 往拉的那邊、y 上、z 往後）：離垂直約 45°、往那邊約 40°、往後約 20° */
+export const PULL = { x: 0.72, y: 0.7, z: 0.08 } as const;
+/** 拉到底右手（握把）的位置（torso 座標）：往右拉＝收到右肩前下方；往左拉＝右手橫過胸口收到左肩前下方 */
+export const PULL_GRIP = { R: [0.3, 0.4, -0.12], L: [-0.24, 0.4, -0.16] } as const;
 /** 拉魚左右拉疊上去的量（純數值，給 applyFishPose 和測試用）；s＝平滑後的 steer */
 /**
  * 收線（沒中魚）時左右帶竿：只是輕輕把竿子往旁邊帶、控線走位，不像搏鬥那樣整個人甩過去。
@@ -83,7 +86,8 @@ export const STEER_REEL = { side: 0.28, hx: 0.06, roll: 0.09, twist: 0.12 };
 /** 左右拉疊上去的量（純數值，給 applyFishPose 和測試用）；s＝平滑後的 steer；k＝1 搏鬥、0 收線（中間＝平滑過渡） */
 export function steerPose(s: number, k = 1) {
   const m = (a: number, b: number) => b + (a - b) * k;
-  return { side: m(STEER.side, STEER_REEL.side) * s, hx: m(STEER.hx, STEER_REEL.hx) * s, roll: -m(STEER.roll, STEER_REEL.roll) * s, twist: -m(STEER.twist, STEER_REEL.twist) * s };
+  // 搏鬥的竿子／手另外算（solveFishHands：往肩上拉），這裡的 side／hx 只給收線（k＝0）淡出
+  return { side: STEER_REEL.side * (1 - k) * s, hx: STEER_REEL.hx * (1 - k) * s, roll: -m(STEER.roll, STEER_REEL.roll) * s, twist: -m(STEER.twist, STEER_REEL.twist) * s };
 }
 /** 這個姿勢能不能左右拉：拉魚（搏鬥）或收線中（等待時按住收線） */
 export const steerablePhase = (inp: { phase: FishPhase; reel: boolean }) => inp.phase === 'fight' || (inp.phase === 'wait' && inp.reel);
@@ -282,7 +286,7 @@ function clampReach(side: number, v: THREE.Vector3) {
  * 兩段手臂 IK：肩膀固定、手（前臂末端）剛好在 (hx,hy,hz)，手肘往外下方彎（bendOut 越大越往外）。
  * 以前是「先猜手肘、再用固定長度」，手會跟竿子對不上（差到 0.1～0.45 m）。
  */
-function armTo(rig: PlayerRig, side: number, hx: number, hy: number, hz: number, bendOut: number) {
+function armTo(rig: PlayerRig, side: number, hx: number, hy: number, hz: number, bendOut: number, pull = 0) {
   const sx = side * ARM.sx, sy = ARM.sy, sz = 0, u = ARM.u, l = ARM.l;
   _t.set(hx - sx, hy - sy, hz - sz);
   let d = _t.length();
@@ -290,8 +294,8 @@ function armTo(rig: PlayerRig, side: number, hx: number, hy: number, hz: number,
   _n.copy(_t).multiplyScalar(1 / d);
   d = Math.max(Math.abs(u - l) + 0.02, Math.min(u + l - 1e-4, d));
   const a = (u * u - l * l + d * d) / (2 * d), h = Math.sqrt(Math.max(0, u * u - a * a));
-  // 手肘方向：往外、往下、稍微往後（去掉沿手臂的分量）
-  _p.set(side * (0.5 + bendOut * 4), -1, 0.35);
+  // 手肘方向：往外、往下、稍微往後（去掉沿手臂的分量）；往肩上拉的時候手肘往內夾、往後
+  _p.set(side * (0.5 + bendOut * 4) * (1 - 0.7 * pull), -1, 0.35 + 1.1 * pull);
   _p.addScaledVector(_n, -_p.dot(_n));
   if (_p.lengthSq() < 1e-6) _p.set(0, 0, 1).addScaledVector(_n, -_n.z);
   _p.normalize();
@@ -300,8 +304,8 @@ function armTo(rig: PlayerRig, side: number, hx: number, hy: number, hz: number,
 }
 
 /** 雙手和竿子的解（torso 座標）：dir＝竿子方向、grip＝右手（握把）、handL＝左手（null＝沒握竿，垂在旁邊） */
-export type FishHands = { dir: THREE.Vector3; quat: THREE.Quaternion; grip: THREE.Vector3; handL: THREE.Vector3 | null; leftOnRod: boolean; handLRod: THREE.Vector3 };
-export const newFishHands = (): FishHands => ({ dir: new THREE.Vector3(), quat: new THREE.Quaternion(), grip: new THREE.Vector3(), handL: new THREE.Vector3(), leftOnRod: false, handLRod: new THREE.Vector3() });
+export type FishHands = { dir: THREE.Vector3; quat: THREE.Quaternion; grip: THREE.Vector3; handL: THREE.Vector3 | null; leftOnRod: boolean; handLRod: THREE.Vector3; pull: number };
+export const newFishHands = (): FishHands => ({ dir: new THREE.Vector3(), quat: new THREE.Quaternion(), grip: new THREE.Vector3(), handL: new THREE.Vector3(), leftOnRod: false, handLRod: new THREE.Vector3(), pull: 0 });
 
 /**
  * 第三人稱和第一人稱共用：從姿勢算竿子方向、雙手位置（手一定握在竿上、伸得到）。
@@ -312,17 +316,16 @@ export const newFishHands = (): FishHands => ({ dir: new THREE.Vector3(), quat: 
 export function solveFishHands(st: FishPoseSt, inp: FishPoseIn, rod: Rod, out: FishHands, steer = st.steer, steerK = st.steerK): FishHands {
   const sp = steerPose(steer, steerK);
   _dir.set(st.side, Math.sin(st.pitch), -Math.cos(st.pitch)).normalize();
-  if (steer !== 0) {
-    // 搏鬥（steerK＝1）：竿子繞「往前」的軸往那邊倒 atan(side)（前後分量不變，竿子不會跑到身後），
-    // 方向在身體座標算、再扣掉胸口轉向／側傾（不然身體一轉竿子跟著轉到背後）
-    const sd = sp.side * (sp.side < 0 ? 1 + (STEER.leftK - 1) * steerK : 1);
-    const a = -Math.atan(sd), c = Math.cos(a), si = Math.sin(a), x = _dir.x, y = _dir.y;
-    _t.set(x * c - y * si, x * si + y * c, _dir.z);
-    // 站姿本來就往右轉一點（torso y＝-0.12-0.1×brace）：拉越多也一起扣掉，左右才對稱、往左拉竿子不會斜到前面
-    _e.set(0, sp.twist + (-0.12 - 0.1 * st.brace) * Math.min(1, Math.abs(steer)), sp.roll); _q.setFromEuler(_e).invert(); _t.applyQuaternion(_q);
-    // 收線（steerK＝0）：竿尖往左右輕輕帶（竿子平平往前，繞前軸轉看不出來）：照舊加在 x、跟著身體轉
-    _dir.x += sp.side;
-    _dir.normalize().lerp(_t, steerK).normalize();
+  // 收線（steerK＝0）：竿尖往左右輕輕帶：加在 x、跟著身體轉
+  if (steer !== 0) _dir.x += sp.side;
+  _dir.normalize();
+  // 搏鬥（steerK＝1）：拉越多竿子越往那邊肩膀上方、往後立起來（身體座標），再扣掉胸口轉向／側傾、站姿本來的右轉
+  const pa = Math.min(1, Math.abs(steer)), pe = pa * pa * (3 - 2 * pa) * steerK, sg = steer < 0 ? -1 : 1;
+  if (pe > 0) {
+    _t.set(sg * PULL.x, PULL.y, PULL.z).normalize();
+    _t.lerp(_p.copy(_dir), 1 - pe).normalize();
+    _e.set(0, sp.twist + (-0.12 - 0.1 * st.brace) * pa * steerK, sp.roll); _q.setFromEuler(_e).invert(); _t.applyQuaternion(_q);
+    _dir.copy(_t);
   }
   out.dir.copy(_dir);
   // 竿彎的方向＝被線拉過去的那邊：線從竿尖往前下方的水面（torso 座標約 (0, -0.35, -1)），去掉沿竿分量。
@@ -337,8 +340,10 @@ export function solveFishHands(st: FishPoseSt, inp: FishPoseIn, rod: Rod, out: F
   _m.makeBasis(_x, _dir, _z);
   out.quat.setFromRotationMatrix(_m);
   const grip = ROD_GRIP[rod.kind];
-  // 拉到底手往前推一點：竿尾（握把後段）才不會插進肚子
-  const g = out.grip.set(st.hx + sp.hx, st.hy, st.hz - STEER.fwd * Math.abs(steer) * steerK);
+  // 拉到底雙手把握把往那邊肩膀收（往上、往身體、往那邊）
+  const g = out.grip.set(st.hx + sp.hx, st.hy, st.hz);
+  if (pe > 0) { const G = sg > 0 ? PULL_GRIP.R : PULL_GRIP.L; g.lerp(_p.set(G[0], G[1], G[2]), pe); }
+  out.pull = pe;
   // 左手：路亞竿捲線／等待時握搖把；其他時候握竿前段（雙手持竿）；垂釣竿在旁邊（等待時）
   const crankHand = inp.lure && (inp.phase === 'wait' || inp.phase === 'fight');
   out.leftOnRod = crankHand || !inp.lure || inp.phase === 'fight' || inp.phase === 'charge' || inp.phase === 'cast';
@@ -401,8 +406,8 @@ export function applyFishPose(rig: PlayerRig, st: FishPoseSt, rod: Rod, inp: Fis
   rod.g.quaternion.copy(H.quat);
   rod.g.position.copy(H.grip).addScaledVector(H.dir, -grip);
   rod.g.updateMatrix();
-  armTo(rig, 1, H.grip.x, H.grip.y, H.grip.z, 0.08);
-  armTo(rig, -1, H.handL!.x, H.handL!.y, H.handL!.z, 0.06);
+  armTo(rig, 1, H.grip.x, H.grip.y, H.grip.z, 0.08, H.pull);
+  armTo(rig, -1, H.handL!.x, H.handL!.y, H.handL!.z, 0.06, H.pull);
   rig.torso.rotation.x = baseLean + st.lean;
   rig.torso.rotation.y = -0.12 - 0.1 * st.brace + sp.twist;
   // 側傾：只在拉魚左右拉時改（走路擺動自己管 z）；剛回正時還原一次

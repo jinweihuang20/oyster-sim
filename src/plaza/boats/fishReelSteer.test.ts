@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { steerDirFromPad } from './fishReelFeel';
-import { fishPoseCode, fishPoseDecode, fishPoseDecodeInto, fishSteerOf, newFishPose, stepFishPose, applyFishPose, rodTipWorld, steerPose, steerablePhase, jerkFromSync, STEER, STEER_REEL, type FishPoseIn } from './fishPose';
+import { fishPoseCode, fishPoseDecode, fishPoseDecodeInto, fishSteerOf, newFishPose, stepFishPose, applyFishPose, rodTipWorld, steerPose, steerablePhase, jerkFromSync, STEER, STEER_REEL, PULL, type FishPoseIn } from './fishPose';
 import { FISH_SYNC, newFishSync, copyFishSync, fishSyncDue, normFishSync, remoteFightSide, remoteReelSide, REEL_SIDE_M, jerkSt } from './fishSync';
 import { makeRod } from './fishRod';
 import { makePlayerAvatar } from '../../dm/character';
@@ -109,10 +109,11 @@ describe('收線左右拉：別人畫面看得出來，但比搏鬥小很多', (
     expect(Math.abs(remoteReelSide(1, true, 1))).toBeLessThan(REEL_SIDE_M * 0.5);
     expect(remoteReelSide(1, false, 12)).toBe(0);
   });
-  it('搏鬥幅度（t2162u 拉到底快過肩、雙手跟著竿）：竿往旁邊倒約 72°／74°、側傾約 24°、轉身約 20°、線頭偏 2.2 m', () => {
-    expect(STEER).toEqual({ rate: 4.5, side: 4, hx: 0.3, roll: 0.42, twist: 0.35, leftK: 1.5, fwd: 0.1 });
+  it('搏鬥幅度（t2168u 往肩上拉）：竿子往那邊肩膀上方立起來、側傾約 24°、轉身約 20°、線頭偏 2.2 m', () => {
+    expect(STEER).toEqual({ rate: 4.5, roll: 0.42, twist: 0.35 });
+    expect(PULL).toEqual({ x: 0.72, y: 0.7, z: 0.08 });
     expect(steerPose(-1)).toEqual(steerPose(-1, 1));
-    { const p = steerPose(1, 1); expect(p.side).toBeCloseTo(4, 9); expect(p.hx).toBeCloseTo(0.3, 9); expect(p.roll).toBeCloseTo(-0.42, 9); expect(p.twist).toBeCloseTo(-0.35, 9); }
+    { const p = steerPose(1, 1); expect(p.side).toBeCloseTo(0, 9); expect(p.hx).toBeCloseTo(0, 9); expect(p.roll).toBeCloseTo(-0.42, 9); expect(p.twist).toBeCloseTo(-0.35, 9); }
     expect(steerPose(1, 0)).toEqual({ side: STEER_REEL.side, hx: STEER_REEL.hx, roll: -STEER_REEL.roll, twist: -STEER_REEL.twist });
     const fN = remoteView([5 | 16]), fL = remoteView([5 | 16 | 32]);
     expect(fL.k).toBe(1);
