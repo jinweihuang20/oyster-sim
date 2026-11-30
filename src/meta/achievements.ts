@@ -2,6 +2,7 @@ import * as SocialNS from './social';
 import type { EvCfg } from './eventsTypes';
 import { COOK_TITLES } from '../cook/combo';
 import { achFreshAfterTabSeen } from '../ui/menuAlerts';
+import { PODIUM_ACHS, PODIUM_TITLES, normPodium, mergePodium, NO_PODIUM, type Podium } from './podium';
 
 export type AchSave = { got: Record<string, number>; st: Record<string, number>; locs: string[]; seats: string[]; radio: string[]; sets: string[]; fresh: string[]; title: string; pts: number };
 
@@ -91,6 +92,8 @@ export const ACHS: AchDef[] = [
   { id: 'evearly', cat: 'veteran', n: '提前完工', d: '活動中提前完成目標', t: [1, 5, 20], v: () => AS('ee'), unit: '次' },
   { id: 'evtop', cat: 'veteran', n: '活動前十名', d: '活動排行榜擠進前 10 名', t: [1], v: () => AS('top') },
   { id: 'tut', cat: 'veteran', n: '學會剝蚵', d: '完成新手教學', t: [1], v: () => H.save.tutDone ? 1 : 0 },
+  // 週榜頒獎台：次數由伺服器結算（/s/me 的 podium）
+  ...PODIUM_ACHS.map(a => ({ id: a.id, cat: 'veteran', n: a.n, d: a.d, t: a.t, v: () => podiumNow()[a.key], unit: a.unit })),
 ];
 const TIER_N = ['銅', '銀', '金'], TIER_PTS = [10, 25, 50], TIER_PAY = [1000, 3000, 10000], ONE_PTS = 30, ONE_PAY = 3000;
 const tierName = (a: AchDef, k: number) => a.t.length === 1 ? '達成' : TIER_N[k];
@@ -116,7 +119,19 @@ const ACH_TITLES: { n: string; d: string; ok: () => boolean }[] = [
   { n: '阿罵的乖孫', d: '「送座位」金牌', ok: () => (achS().got.seatdel ?? 0) >= 3 },
   // 蚵仔煎圖鑑收集里程碑（同 cook/combo.ts COOK_TITLES）
   ...COOK_TITLES.map(m => ({ n: m.t, d: `蚵仔煎圖鑑收集 ${m.n} 種`, ok: () => Object.keys(H.save.cookDex ?? {}).length >= m.n })),
+  // 週榜頒獎台（伺服器結算、配戴時伺服器再驗）
+  ...PODIUM_TITLES.map(t => ({ n: t.n, d: t.d, ok: () => t.ok(podiumNow()) })),
 ];
+/** 存檔裡的頒獎台紀錄（伺服器回來才更新） */
+function podiumNow(): Podium { return (H?.save?.podium as Podium | undefined) ?? NO_PODIUM; }
+/** 伺服器回報頒獎台紀錄：有變多才存檔、跳成就 */
+export function achSetPodium(raw: unknown) {
+  const p = normPodium(raw);
+  if (!p || !H) return;
+  const old = podiumNow(), m = mergePodium(H.save.podium, p);
+  if (m.n === old.n && m.wins === old.wins && m.best === old.best) return;
+  H.save.podium = m; H.persist(); achCheck();
+}
 export const achTitle = () => { const t = achS().title; return t && ACH_TITLES.some(x => x.n === t && x.ok()) ? t : ''; };
 export const achAdd = (list: 'locs' | 'seats' | 'radio' | 'sets', id: string) => { const a = achS()[list]; if (!a.includes(id)) a.push(id); };
 export function achBump(k: string, n = 1) { const s = achS().st; s[k] = (s[k] ?? 0) + n; achCheck(); }
@@ -185,7 +200,7 @@ export function achRender() {
         `<small class="achR">${full ? '已領取全部獎勵' : `下一階：+${tierPts(a, k)} 點・+$${tierPay(a, k)}`}</small></div>`; }).join('');
   }
 }
-export function achOpen(focus?: string) { if (document.pointerLockElement) document.exitPointerLock(); achCheck(); achRender(); H.$('ach').classList.add('show'); const pb = H.$('ach').querySelector('.pb') as HTMLElement | null; pb?.scrollTo(0, 0); if (focus) { const c = H.$('achList').querySelector<HTMLElement>(`[data-a="${focus}"]`); if (c && pb) { pb.scrollTo(0, c.offsetTop - 120); c.classList.add('achHi'); setTimeout(() => c.classList.remove('achHi'), 1600); } } }
+export function achOpen(focus?: string) { if (document.pointerLockElement) document.exitPointerLock(); void H.Social.me().then(m => { if (m?.podium) achSetPodium(m.podium); }).catch(() => { /* 連不上就用存檔 */ }); achCheck(); achRender(); H.$('ach').classList.add('show'); const pb = H.$('ach').querySelector('.pb') as HTMLElement | null; pb?.scrollTo(0, 0); if (focus) { const c = H.$('achList').querySelector<HTMLElement>(`[data-a="${focus}"]`); if (c && pb) { pb.scrollTo(0, c.offsetTop - 120); c.classList.add('achHi'); setTimeout(() => c.classList.remove('achHi'), 1600); } } }
 function achTabSeen() { const A = achS(); const before = A.fresh.length; A.fresh = achFreshAfterTabSeen(A.fresh, achTab, ACHS); if (A.fresh.length !== before) { H.persist(); } achDot(); }
 // 一工結束：記錄原本沒有的統計
 export function achShift(o: { worked: boolean; temp: boolean; waste: number; cracked: number; steals: number; caught: number; hitsTaken: number; thrown: number; ev: EvCfg | null; evDone: boolean; evEarly: boolean; cnt: number }) {

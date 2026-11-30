@@ -414,7 +414,7 @@ export function startPresence(playing: () => boolean, where?: () => string) {
 }
 
 // 玩家號碼（伺服器發放、保證不重複）。舊版伺服器沒有 /me 時回 null。
-export type Me = { tag: string; changed: boolean; oldTag?: string | null };
+export type Me = { tag: string; changed: boolean; oldTag?: string | null; podium?: { n: number; wins: number; best: number } };
 let myTagCache = '';
 export const myTag = () => myTagCache;
 export async function me(): Promise<Me | null> {
