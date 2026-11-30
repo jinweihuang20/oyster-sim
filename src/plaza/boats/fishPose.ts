@@ -49,8 +49,10 @@ export type FishPoseSt = {
   t: number;
 };
 
-/** 甩竿往前甩的時間（秒） */
-export const CAST_FLICK = 0.32;
+/** 甩竿往前甩的時間（秒）：短＝甩得快、俐落（以前 0.32） */
+export const CAST_FLICK = 0.26;
+/** 甩完的順勢（秒）：竿子往前下壓過頭一點、身體跟著往前，再慢慢回到等魚姿勢 */
+export const CAST_FOLLOW = 0.34;
 /** 中魚揚竿：往上猛拉的時間（秒） */
 export const HOOK_SET = 0.38;
 /** 抽竿：手腕往上往後一甩、再慢慢放回（秒） */
@@ -79,6 +81,10 @@ export function steerPose(s: number, k = 1) {
 }
 /** 這個姿勢能不能左右拉：拉魚（搏鬥）或收線中（等待時按住收線） */
 export const steerablePhase = (inp: { phase: FishPhase; reel: boolean }) => inp.phase === 'fight' || (inp.phase === 'wait' && inp.reel);
+/** 蓄力幅度（以前：仰角 1.2＋0.85×力、後仰 0.1×力、不站開） */
+export const CHARGE = { pitch0: 1.25, pitch: 1.15, lean: 0.22, brace: 0.45 } as const;
+/** 往前甩：從竿仰角 from 甩到 to（以前 2.0→0.15），竿彎峰值 bend（以前 0.42） */
+export const CAST_SWING = { from: 2.35, to: 0.05, bend: 0.62 } as const;
 export const JERK_AMP = { pitch: 0.78, hy: 0.14, hz: 0.1, lean: 0.13, bend: 0.3, side: -0.04 };
 
 export function newFishPose(): FishPoseSt {
@@ -112,14 +118,20 @@ export function fightTarget(k: number, t: number, hookT: number, out: FishPoseTg
 export function fishPoseTarget(inp: FishPoseIn, castT: number, t: number, hookT = -1): FishPoseTg {
   switch (inp.phase) {
     case 'charge': {
+      // 蓄力：竿子越拉越往肩膀後面（滿力約 137°）、手舉到肩上往後、身體後仰、腳站開，竿尖往後垂
       const p = Math.max(0, Math.min(1, inp.power));
-      return T(1.2 + 0.85 * p, 0.17, 0.16 + 0.22 * p, -0.18 + 0.12 * p, 0.06 + 0.1 * p, -0.06 - 0.12 * p, 0.16);
+      return T(CHARGE.pitch0 + CHARGE.pitch * p, 0.18, 0.18 + 0.26 * p, -0.14 + 0.2 * p, 0.08 + CHARGE.lean * p, -0.08 - 0.2 * p, 0.2, CHARGE.brace * p);
     }
     case 'cast': {
       if (castT >= 0 && castT < CAST_FLICK) {
-        // 往前甩：手從肩上往前下揮，竿尖落後（彎）
-        const u = castT / CAST_FLICK, e = 1 - (1 - u) * (1 - u);
-        return T(2.0 - 1.85 * e, 0.15, 0.36 - 0.34 * e, -0.08 - 0.3 * e, 0.14 - 0.26 * e, 0.42 * Math.sin(Math.PI * u), 0.1);
+        // 往前甩：手從肩後快速往前下揮（先慢後快再收），身體往前壓，竿尖落後（大彎）
+        const u = castT / CAST_FLICK, e = 1 - (1 - u) * (1 - u) * (1 - u);
+        return T(CAST_SWING.from - (CAST_SWING.from - CAST_SWING.to) * e, 0.15, 0.4 - 0.4 * e, -0.04 - 0.4 * e, 0.2 - 0.4 * e, CAST_SWING.bend * Math.sin(Math.PI * u), 0.1, 0.5);
+      }
+      if (castT >= CAST_FLICK && castT < CAST_FLICK + CAST_FOLLOW) {
+        // 順勢：竿子停在前下方一下再抬回等魚高度，身體慢慢站直
+        const u = (castT - CAST_FLICK) / CAST_FOLLOW, e = u * u * (3 - 2 * u);
+        return T(CAST_SWING.to + (0.3 - CAST_SWING.to) * e, 0.14, 0.0 + 0.04 * e, -0.44 + 0.08 * e, -0.2 + 0.1 * e, 0.12, 0.08, 0.5 * (1 - e));
       }
       return T(0.3, 0.14, 0.04, -0.36, -0.1, 0.12, 0.08);
     }
@@ -180,7 +192,7 @@ export function stepFishPose(st: FishPoseSt, inp: FishPoseIn, dt: number) {
     tg.pitch += JERK_AMP.pitch * e; tg.hy += JERK_AMP.hy * e; tg.hz += JERK_AMP.hz * e;
     tg.lean += JERK_AMP.lean * e; tg.bend += JERK_AMP.bend * e; tg.side += JERK_AMP.side * e;
   }
-  const flick = inp.phase === 'cast' && st.castT >= 0 && st.castT < CAST_FLICK;
+  const flick = inp.phase === 'cast' && st.castT >= 0 && st.castT < CAST_FLICK + CAST_FOLLOW;
   const yank = st.hookT >= 0;
   const k = flick ? 1 : 1 - Math.exp(-dt * (yank ? 22 : jerking ? 28 : inp.phase === 'charge' ? 7 : inp.phase === 'fight' ? 11 : 9));
   st.brace += (tg.brace - st.brace) * (1 - Math.exp(-dt * 6));

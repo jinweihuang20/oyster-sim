@@ -7,8 +7,8 @@
  */
 export type V3 = { x: number; y: number; z: number };
 
-/** 竿子往前甩（CAST_FLICK 0.32 秒）甩到這裡才放手：竿尖剛好往前彈、線頭跟著出去 */
-export const CAST_RELEASE_S = 0.19;
+/** 竿子往前甩（CAST_FLICK 0.26 秒）甩到這裡才放手：竿尖剛好往前彈、線頭跟著出去 */
+export const CAST_RELEASE_S = 0.15;
 /** 落水後線從飛行弧鬆成靜止懸垂的時間 */
 export const CAST_SETTLE_S = 0.65;
 /** 釣線分幾段（自己畫面；一條 Line、不多 draw call） */

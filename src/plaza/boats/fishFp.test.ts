@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { FISH_FP_KEY, loadFishFp, saveFishFp, fpPitchFromTp, fpPitchFromBoat, FP_PITCH, fpRodPose, fpGripSpot, makeFpViewmodel, FP_VM_LAYER, fpArmGeo } from './fishFp';
-import { newFishPose } from './fishPose';
+import { FISH_FP_KEY, loadFishFp, saveFishFp, fpPitchFromTp, fpPitchFromBoat, FP_PITCH, fpRodPose, fpGripSpot, makeFpViewmodel, FP_VM_LAYER, fpArmGeo, newFpFight, stepFpFight, type FpRodPose } from './fishFp';
+import { newFishPose, stepFishPose, CAST_FLICK } from './fishPose';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, m }; };
 
@@ -30,7 +30,7 @@ describe('第一人稱釣魚：俯仰', () => {
 });
 
 describe('第一人稱釣魚：前景竿子姿勢', () => {
-  const out = { a: 0, yaw: 0, px: 0, py: 0, pz: 0, bend: 0 };
+  const out: FpRodPose = { a: 0, yaw: 0, roll: 0, px: 0, py: 0, pz: 0, bend: 0, camYaw: 0, camRoll: 0, camPitch: 0 };
   it('待著＝不隨時間動（沒有待機動畫）', () => {
     const st = newFishPose(); st.pitch = 0.62; st.bend = 0.1;
     const a = { ...fpRodPose(st, { phase: 'wait', twitch: 0 }, 1, out) };
@@ -57,6 +57,87 @@ describe('第一人稱釣魚：前景竿子姿勢', () => {
       const hh = Math.tan(31 * Math.PI / 180) * -v.z, hw = hh * asp;
       expect(Math.abs(v.x)).toBeLessThan(hw); expect(Math.abs(v.y)).toBeLessThan(hh); expect(v.x).toBeGreaterThan(0); expect(v.y).toBeLessThan(0);
     }
+  });
+});
+
+describe('第一人稱釣魚：拉魚左右對抗', () => {
+  const out: FpRodPose = { a: 0, yaw: 0, roll: 0, px: 0, py: 0, pz: 0, bend: 0, camYaw: 0, camRoll: 0, camPitch: 0 };
+  const st = () => { const p = newFishPose(); p.pitch = 1.3; p.bend = 0.6; return p; };
+  const run = (steer: number, pull: number, ten: number, sec: number, f = newFpFight()) => { for (let i = 0; i < sec * 60; i++) stepFpFight(f, { steer, pull, ten }, 1 / 60); return f; };
+  it('玩家往右拉：竿子／手明顯往右、側傾、鏡頭微微右轉；往左相反', () => {
+    const base = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(0, 0, 0.5, 1)) };
+    const r = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(1, 0, 0.5, 1)) };
+    const l = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(-1, 0, 0.5, 1)) };
+    expect(base.yaw - r.yaw).toBeGreaterThan(0.6);
+    expect(l.yaw - base.yaw).toBeGreaterThan(0.6);
+    expect(r.roll).toBeLessThan(base.roll - 0.25);
+    expect(r.px).toBeGreaterThan(base.px + 0.05);
+    expect(r.camYaw).toBeLessThan(-0.03);
+    expect(r.bend).toBeGreaterThan(base.bend);
+  });
+  it('魚往左拉：竿尖被拖到左邊、鏡頭被帶過去；張力大竿更彎', () => {
+    const c = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(0, 0, 0.2, 1)) };
+    const p = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(0, 0.7, 1, 1)) };
+    expect(p.yaw - c.yaw).toBeGreaterThan(0.3);
+    expect(p.camYaw).toBeGreaterThan(0.03);
+    expect(p.bend).toBeGreaterThan(c.bend + 0.08);
+  });
+  it('反拉跟手：0.15 秒內就到大半；拉魚結束淡出歸零', () => {
+    const f = run(-1, 0, 0.5, 1);
+    run(1, 0, 0.5, 0.15, f);
+    expect(f.s).toBeGreaterThan(0.6);
+    for (let i = 0; i < 120; i++) stepFpFight(f, null, 1 / 60);
+    expect(f.k).toBe(0); expect(f.s).toBe(0);
+  });
+  it('沒在拉魚：沒有對抗動作（等魚、待機不受影響）', () => {
+    const a = { ...fpRodPose(st(), { phase: 'wait', twitch: 0 }, 0, out, newFpFight()) };
+    const b = { ...fpRodPose(st(), { phase: 'wait', twitch: 0 }, 0, out) };
+    expect(a).toEqual(b);
+    expect(a.camYaw).toBe(0); expect(a.camRoll).toBe(0);
+  });
+  it('直式手機：用力往右／左拉手還在畫面裡、竿尖接線', () => {
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera(62, 390 / 844, 0.05, 100);
+    const vm = makeFpViewmodel(scene, true);
+    for (const s of [1, -1]) {
+      for (let i = 0; i < 90; i++) { cam.position.set(0, 1.5, 0); cam.rotation.set(-0.1, 0, 0, 'YXZ'); vm.update(cam, 'lure', st(), { phase: 'fight', twitch: 0, fight: { steer: s, pull: -s * 0.7, ten: 1 } }, i / 60, 1 / 60); }
+      const g = vm.rod!.g.parent!.getWorldPosition(new THREE.Vector3()).project(cam);
+      expect(Math.abs(g.x)).toBeLessThan(1); expect(Math.abs(g.y)).toBeLessThan(1);
+      expect(Number.isFinite(vm.tipWorld(new THREE.Vector3()).x)).toBe(true);
+    }
+    vm.dispose();
+  });
+});
+
+describe('拋竿動作加大', () => {
+  const out: FpRodPose = { a: 0, yaw: 0, roll: 0, px: 0, py: 0, pz: 0, bend: 0, camYaw: 0, camRoll: 0, camPitch: 0 };
+  it('第三人稱：蓄力竿子拉到肩膀後面、身體後仰、腳站開；甩出去快、竿彎大、有順勢', () => {
+    const st = newFishPose();
+    const inp = (o: object) => ({ phase: 'hold', power: 0, reel: false, tension: 0, lure: true, twitch: 0, ...o }) as Parameters<typeof stepFishPose>[1];
+    for (let i = 0; i < 90; i++) stepFishPose(st, inp({ phase: 'charge', power: 1 }), 1 / 60);
+    expect(st.pitch).toBeGreaterThan(2.25); expect(st.lean).toBeGreaterThan(0.25); expect(st.brace).toBeGreaterThan(0.3);
+    let maxB = 0, t = 0, reach = -1, minP = 9;
+    for (let i = 0; i < 40; i++) { stepFishPose(st, inp({ phase: 'cast' }), 1 / 60); t += 1 / 60; maxB = Math.max(maxB, st.bend); if (reach < 0 && st.pitch < 0.4) reach = t; minP = Math.min(minP, st.pitch); }
+    expect(maxB).toBeGreaterThan(0.45);
+    expect(reach).toBeGreaterThan(0); expect(reach).toBeLessThan(0.28);
+    expect(minP).toBeLessThan(0.15);
+    // 順勢結束：回到等魚高度附近
+    for (let i = 0; i < 30; i++) stepFishPose(st, inp({ phase: 'cast' }), 1 / 60);
+    expect(st.pitch).toBeGreaterThan(0.2);
+  });
+  it('第一人稱：蓄力手舉高、竿往右後倒、鏡頭微仰；甩那一下鏡頭往前點', () => {
+    const st = newFishPose();
+    st.pitch = 0.75; const hold = { ...fpRodPose(st, { phase: 'charge', twitch: 0 }, 0, out) };
+    st.pitch = 2.4; const back = { ...fpRodPose(st, { phase: 'charge', twitch: 0 }, 0, out) };
+    expect(back.py - hold.py).toBeGreaterThan(0.1);
+    expect(back.roll).toBeLessThan(hold.roll - 0.25);
+    expect(back.camPitch).toBeGreaterThan(0.05);
+    expect(back.a).toBeGreaterThan(1.4);
+    st.pitch = 1.2; (st as { castT: number }).castT = CAST_FLICK / 2;
+    const fl = { ...fpRodPose(st, { phase: 'cast', twitch: 0 }, 0, out) };
+    expect(fl.camPitch).toBeLessThan(0);
+    st.pitch = 0.62; (st as { castT: number }).castT = -1;
+    expect(fpRodPose(st, { phase: 'wait', twitch: 0 }, 0, out).camPitch).toBe(0);
   });
 });
 

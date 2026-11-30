@@ -20,7 +20,7 @@ import { HOIST_S, HOIST_HANG_S, HOIST_TIP_DROP, HOIST_CARD_U, fishLenM, fightClo
 import { makeFishFx, FX, type FishFx } from './fishFx';
 import { mountFishDex, fishDexMerge, type FishDexView } from './fishDex';
 import { ITEM_HINT, itemHintHtml } from './fishHints';
-import { makeFpViewmodel, loadFishFp, saveFishFp, type FpViewmodel } from './fishFp';
+import { makeFpViewmodel, loadFishFp, saveFishFp, type FpViewmodel, type FpPoseIn } from './fishFp';
 import { newFishPose, stepFishPose, applyFishPose, rodTipWorld, fishPoseCode, jerkTn, steerablePhase, type FishPoseIn, type FishPhase } from './fishPose';
 import { remoteReelSide, type FishSyncMsg } from './fishSync';
 import { ReplayVideoRec, browserVideoDeps, canRecordVideo, fmtMB, loadVideoQuality, saveVideoQuality, VIDEO_QUALITY, type VideoQuality } from './fishReplayRecord';
@@ -170,6 +170,20 @@ let myRod: Rod | null = null;
 /** 第一人稱（本機偏好）＋前景手和竿；fpLive＝這一幀線從前景竿尖出去 */
 let fpPref = loadFishFp((() => { try { return localStorage; } catch { return null; } })());
 let fpVm: FpViewmodel | null = null, fpLive = false;
+const fpFightIn = { steer: 0, pull: 0, ten: 0 };
+const fpIn: FpPoseIn = { phase: 'off', twitch: 0, fight: null };
+/** 前景要的拉魚輸入：玩家搖桿左右、魚（線）在鏡頭的哪一邊（正＝左）、張力 */
+function fillFpIn() {
+  fpIn.phase = poseIn.phase; fpIn.twitch = poseIn.twitch; fpIn.fight = null;
+  if (poseIn.phase === 'fight' && sm.fight) {
+    const cy = camYawNow();
+    let d = cy == null ? 0 : aimH() - cy;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    fpFightIn.steer = steerIn; fpFightIn.pull = d; fpFightIn.ten = sm.fight.ten;
+    fpIn.fight = fpFightIn;
+  }
+  return fpIn;
+}
 const myPose = newFishPose();
 const poseIn: FishPoseIn = { phase: 'off', power: 0, reel: false, tension: 0, lure: false, twitch: 0, jerk: 0 };
 let ffx: FishFx | null = null, bubbleT = 0, inkT = 0, fightX = 0, fightZ = 0;
@@ -1349,7 +1363,7 @@ export function fishPostPose(dt: number) {
   fpLive = fishFpOn() && !!rig && !!camRef && (camRef as THREE.PerspectiveCamera).isPerspectiveCamera;
   if (fpLive) {
     fpVm ??= makeFpViewmodel(C.scene, !!C.lo?.());
-    fpVm.update(camRef as THREE.PerspectiveCamera, sm.gear, myPose, poseIn, t);
+    fpVm.update(camRef as THREE.PerspectiveCamera, sm.gear, myPose, fillFpIn(), t, dt);
   } else fpVm?.hide();
   drawGfx(dt);
 }
@@ -1518,7 +1532,7 @@ export const fishDbg = {
   fp(on?: boolean) {
     if (on !== undefined) setFishFp(on);
     const tip = fpLive && fpVm ? fpVm.tipWorld(new THREE.Vector3()) : null;
-    return { pref: fpPref, on: fishFpOn(), live: fpLive, vis: !!fpVm?.root.visible, gear: fpVm?.rod?.kind ?? null, tip: tip && tip.toArray().map(v => +v.toFixed(2)), gap: tip && gfx && gfx.g.visible ? +tip.distanceTo(new THREE.Vector3(gfx.pos[0], gfx.pos[1], gfx.pos[2])).toFixed(3) : null, meVis: C?.me()?.outer.visible ?? null, bend: +myPose.bend.toFixed(2), crank: +myPose.crank.toFixed(2) };
+    return { pref: fpPref, on: fishFpOn(), live: fpLive, vis: !!fpVm?.root.visible, gear: fpVm?.rod?.kind ?? null, tip: tip && tip.toArray().map(v => +v.toFixed(2)), gap: tip && gfx && gfx.g.visible ? +tip.distanceTo(new THREE.Vector3(gfx.pos[0], gfx.pos[1], gfx.pos[2])).toFixed(3) : null, meVis: C?.me()?.outer.visible ?? null, bend: +myPose.bend.toFixed(2), crank: +myPose.crank.toFixed(2), fight: fpVm ? { k: +fpVm.fight.k.toFixed(2), s: +fpVm.fight.s.toFixed(2), pull: +fpVm.fight.pull.toFixed(2), ten: +fpVm.fight.ten.toFixed(2) } : null, steerIn: +steerIn.toFixed(2), rodYaw: fpVm?.rod ? +(fpVm.rod.g.parent as THREE.Object3D).rotation.y.toFixed(2) : null, rodRoll: fpVm?.rod ? +(fpVm.rod.g.parent as THREE.Object3D).rotation.z.toFixed(2) : null };
   },
   ui() { return ui ? { entry: ui.entry.classList.contains('on'), sell: ui.sell.classList.contains('on'), bar: ui.bar.classList.contains('on'), cast: ui.cast.classList.contains('on'), reel: ui.reel.classList.contains('on') ? ui.reel.textContent : null, reelPressed: ui.reel.classList.contains('pressed'), jerk: ui.jerk.classList.contains('on'), hud: ui.hud.classList.contains('on') ? ui.hud.textContent : null, acts: ui.acts.classList.contains('on'), depth: ui.depth.classList.contains('on'), meter: ui.meter.classList.contains('on') ? ui.mLbl.textContent : null, panel: panelOn } : null; },
   /** 測試：特效粒子數（氣泡、墨） */
