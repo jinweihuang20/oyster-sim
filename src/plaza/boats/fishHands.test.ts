@@ -1,0 +1,91 @@
+/**
+ * t2162u：左右拉的時候雙手一定握在竿上（竿子從手轉，不是從一個固定點轉）、竿子不穿過身體；第一人稱的手跟著第三人稱的雙手解。
+ */
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { newFishPose, stepFishPose, applyFishPose, solveFishHands, newFishHands, ARM, type FishPoseIn } from './fishPose';
+import { makeRod, ROD_GRIP } from './fishRod';
+import { makeFpViewmodel } from './fishFp';
+import { makePlayerAvatar } from '../../dm/character';
+import { makeMeshHelpers } from '../../dm/mesh';
+
+const dt = 1 / 60;
+const inp = (o: Partial<FishPoseIn> = {}): FishPoseIn => ({ phase: 'fight', power: 0.7, reel: true, tension: 0.6, lure: true, twitch: 0, steer: 0, ...o });
+const mk = () => { const { M, add } = makeMeshHelpers(new THREE.Scene(), true); return makePlayerAvatar({ shirt: 0x3a7ab8, hair: 0x222222, pants: 0x2a2a40 }, M, add, false) as any; };
+/** 前臂末端（手）在 torso 座標 */
+const hand = (seg: THREE.Group) => new THREE.Vector3(0, seg.userData.restLen / 2, 0).applyQuaternion(seg.quaternion).add(seg.position);
+
+describe('第三人稱：左右拉雙手一直握在竿上', () => {
+  for (const g of ['lure', 'float'] as const) {
+    it(`${g}：拉魚整個左右範圍、收線、拋竿，手離握點 < 1 cm；竿子只有竿尾貼著身體`, () => {
+      const cases: Array<[FishPoseIn['phase'], number]> = [];
+      for (const s of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) cases.push(['fight', s]);
+      for (const s of [-1, 0, 1]) cases.push(['wait', s]);
+      cases.push(['charge', 0], ['hold', 0]);
+      for (const [ph, s] of cases) {
+        const rig = mk(), rod = makeRod(g), st = newFishPose(), i = inp({ phase: ph, steer: s, lure: g === 'lure' });
+        for (let k = 0; k < 200; k++) stepFishPose(st, i, dt);
+        applyFishPose(rig, st, rod, i); rod.g.updateMatrix();
+        const H = solveFishHands(st, i, rod, newFishHands());
+        // 右手＝握把
+        const grip = new THREE.Vector3(0, ROD_GRIP[g], 0).applyMatrix4(rod.g.matrix);
+        expect(hand(rig.lowerR).distanceTo(grip), `${ph} ${s} 右手`).toBeLessThan(0.01);
+        // 左手：在竿上（握竿／搖把）就要剛好在那個點
+        if (H.leftOnRod) {
+          const at = H.handLRod.clone().applyMatrix4(rod.g.matrix);
+          expect(hand(rig.lowerL).distanceTo(at), `${ph} ${s} 左手`).toBeLessThan(0.01);
+        }
+        // 手都伸得到（不會把手臂拉長）
+        expect(H.grip.clone().sub(new THREE.Vector3(ARM.sx, ARM.sy, 0)).length()).toBeLessThanOrEqual(ARM.reach + 1e-6);
+        // 拉魚時竿身（離竿尾 15 cm 以後）不穿過身體
+        if (ph === 'fight') for (let k = 3; k <= 40; k++) {
+          const q = new THREE.Vector3(0, k * 0.05, 0).applyMatrix4(rod.g.matrix);
+          expect(Math.abs(q.x) < 0.19 && q.y > -0.21 && q.y < 0.36 && Math.abs(q.z) < 0.11, `${ph} ${s} 竿身 ${k * 0.05} m 穿過身體`).toBe(false);
+        }
+        rod.dispose();
+      }
+    });
+  }
+  it('拉到底右手跟著往那邊移、竿子從背後看倒到約 72°（左右差不到 5°）、不會跑到身後或斜到前面', () => {
+    const res: Record<string, { gx: number; ang: number; z: number }> = {};
+    for (const [k, s] of [['L', -1], ['N', 0], ['R', 1]] as const) {
+      const rig = mk(), scene = new THREE.Scene(); scene.add(rig.outer);
+      const rod = makeRod('lure'), st = newFishPose(), i = inp({ steer: s });
+      for (let n = 0; n < 200; n++) stepFishPose(st, i, dt);
+      applyFishPose(rig, st, rod, i); scene.updateMatrixWorld(true);
+      const ax = new THREE.Vector3(0, 1, 0).transformDirection(rod.g.matrixWorld);
+      res[k] = { gx: hand(rig.lowerR).x, ang: Math.atan2(Math.abs(ax.x), ax.y) * 180 / Math.PI, z: ax.z };
+      rod.dispose();
+    }
+    expect(res.R.gx - res.N.gx).toBeGreaterThan(0.15); expect(res.N.gx - res.L.gx).toBeGreaterThan(0.2);
+    for (const k of ['L', 'R']) { expect(res[k].ang).toBeGreaterThan(68); expect(res[k].ang).toBeLessThan(80); expect(Math.abs(res[k].z)).toBeLessThan(0.3); }
+    expect(Math.abs(res.L.ang - res.R.ang)).toBeLessThan(5);
+  });
+});
+
+describe('第一人稱：手跟著竿子（照第三人稱）', () => {
+  for (const [w, h] of [[390, 844], [1280, 800]]) for (const g of ['lure', 'float'] as const) {
+    it(`${w}x${h} ${g}：左右拉到底，右手握把、左手在竿上，拳頭在畫面裡（直式可以貼邊）`, () => {
+      const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, w / h, 0.05, 100);
+      const vm = makeFpViewmodel(scene, true);
+      const st = newFishPose(); st.pitch = 1.3; st.bend = 0.6; st.hy = 0.3; st.hz = -0.2; st.hx = 0.08;
+      const gx: number[] = [];
+      for (const s of [-1, 0, 1]) {
+        for (let i = 0; i < 90; i++) { cam.position.set(0, 1.5, 0); cam.rotation.set(-0.1, 0, 0, 'YXZ'); vm.update(cam, g, st, { phase: 'fight', twitch: 0, fight: { steer: s, pull: 0, ten: 0.6 } }, i / 60, 1 / 60); }
+        const arms = vm.root.children.filter(c => (c as THREE.Mesh).isMesh) as THREE.Mesh[];
+        const pivot = vm.rod!.g.parent!;
+        // 右手拳頭＝握把（pivot）
+        expect(arms[0].position.distanceTo(pivot.position)).toBeLessThan(0.03);
+        // 左手在竿上：到竿軸的距離很小
+        const lp = vm.rod!.g.worldToLocal(arms[1].getWorldPosition(new THREE.Vector3()));
+        expect(Math.hypot(lp.x, lp.z), `左手離竿 s=${s}`).toBeLessThan(g === 'lure' ? 0.2 : 0.06);
+        const p = pivot.getWorldPosition(new THREE.Vector3()).project(cam);
+        expect(Math.abs(p.x)).toBeLessThan(1); expect(Math.abs(p.y)).toBeLessThan(1);
+        gx.push(p.x);
+      }
+      // 手跟著往那邊移
+      expect(gx[2]).toBeGreaterThan(gx[1] + 0.1); expect(gx[0]).toBeLessThan(gx[1] - 0.1);
+      vm.dispose();
+    });
+  }
+});

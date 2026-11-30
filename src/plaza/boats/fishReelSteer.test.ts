@@ -109,10 +109,10 @@ describe('收線左右拉：別人畫面看得出來，但比搏鬥小很多', (
     expect(Math.abs(remoteReelSide(1, true, 1))).toBeLessThan(REEL_SIDE_M * 0.5);
     expect(remoteReelSide(1, false, 12)).toBe(0);
   });
-  it('搏鬥幅度（t2161u 加大到拉到底快過肩）：竿往旁邊倒約 72°／83°、側傾約 24°、轉身約 20°、線頭偏 2.2 m', () => {
-    expect(STEER).toEqual({ rate: 4.5, side: 1.1, hx: 0.3, roll: 0.42, twist: 0.35 });
+  it('搏鬥幅度（t2162u 拉到底快過肩、雙手跟著竿）：竿往旁邊倒約 72°／74°、側傾約 24°、轉身約 20°、線頭偏 2.2 m', () => {
+    expect(STEER).toEqual({ rate: 4.5, side: 4, hx: 0.3, roll: 0.42, twist: 0.35, leftK: 1.5, fwd: 0.1 });
     expect(steerPose(-1)).toEqual(steerPose(-1, 1));
-    { const p = steerPose(1, 1); expect(p.side).toBeCloseTo(1.1, 9); expect(p.hx).toBeCloseTo(0.3, 9); expect(p.roll).toBeCloseTo(-0.42, 9); expect(p.twist).toBeCloseTo(-0.35, 9); }
+    { const p = steerPose(1, 1); expect(p.side).toBeCloseTo(4, 9); expect(p.hx).toBeCloseTo(0.3, 9); expect(p.roll).toBeCloseTo(-0.42, 9); expect(p.twist).toBeCloseTo(-0.35, 9); }
     expect(steerPose(1, 0)).toEqual({ side: STEER_REEL.side, hx: STEER_REEL.hx, roll: -STEER_REEL.roll, twist: -STEER_REEL.twist });
     const fN = remoteView([5 | 16]), fL = remoteView([5 | 16 | 32]);
     expect(fL.k).toBe(1);

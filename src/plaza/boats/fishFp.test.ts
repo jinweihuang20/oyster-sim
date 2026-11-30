@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { FISH_FP_KEY, loadFishFp, saveFishFp, fpPitchFromTp, fpPitchFromBoat, FP_PITCH, fpRodPose, fpGripSpot, makeFpViewmodel, FP_VM_LAYER, fpArmGeo, newFpFight, stepFpFight, type FpRodPose } from './fishFp';
+import { FISH_FP_KEY, loadFishFp, saveFishFp, fpPitchFromTp, fpPitchFromBoat, FP_PITCH, fpRodPose, fpSteerFrom3p, newFpSteer, fpGripSpot, makeFpViewmodel, FP_VM_LAYER, fpArmGeo, newFpFight, stepFpFight, type FpRodPose } from './fishFp';
 import { newFishPose, stepFishPose, CAST_FLICK } from './fishPose';
+import { makeRod } from './fishRod';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, m }; };
 
@@ -64,17 +65,18 @@ describe('第一人稱釣魚：拉魚左右對抗', () => {
   const out: FpRodPose = { a: 0, yaw: 0, roll: 0, px: 0, py: 0, pz: 0, bend: 0, camYaw: 0, camRoll: 0, camPitch: 0 };
   const st = () => { const p = newFishPose(); p.pitch = 1.3; p.bend = 0.6; return p; };
   const run = (steer: number, pull: number, ten: number, sec: number, f = newFpFight()) => { for (let i = 0; i < sec * 60; i++) stepFpFight(f, { steer, pull, ten }, 1 / 60); return f; };
-  it('玩家往右拉：竿子／手明顯往右、側傾、鏡頭微微右轉；往左相反', () => {
-    const base = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(0, 0, 0.5, 1)) };
-    const r = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(1, 0, 0.5, 1)) };
-    const l = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(-1, 0, 0.5, 1)) };
-    expect(base.yaw - r.yaw).toBeGreaterThan(0.45);
-    expect(l.yaw - base.yaw).toBeGreaterThan(0.45);
-    // 拉到底竿子往那邊倒約 69°（快過肩）
-    expect(r.roll).toBeLessThan(-1.15); expect(l.roll).toBeGreaterThan(1.0);
-    expect(r.px).toBeGreaterThan(base.px + 0.05);
+  it('玩家往右拉：竿子往右倒快過肩、雙手和肩膀跟著往右（照第三人稱雙手解）、鏡頭微微右轉；往左相反', () => {
+    const pose = (s: number) => { const f = run(s, 0, 0.5, 1); return { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, f, 1, { ...fpSteerFrom3p(st(), 'lure', 'fight', f, makeRod('lure'), newFpSteer()) }) }; };
+    const base = pose(0), r = pose(1), l = pose(-1);
+    // 拉到底竿子往那邊倒約 70°～80°
+    expect(r.roll).toBeLessThan(-1.2); expect(l.roll).toBeGreaterThan(1.2);
+    // 手跟著竿子移（以前只移 0.1）
+    expect(r.px).toBeGreaterThan(base.px + 0.25); expect(l.px).toBeLessThan(base.px - 0.25);
     expect(r.camYaw).toBeLessThan(-0.03);
     expect(r.bend).toBeGreaterThan(base.bend);
+    // 肩膀跟著身體側傾：往右拉右肩往下、左肩往右
+    const fR = run(1, 0, 0.5, 1), sv = fpSteerFrom3p(st(), 'lure', 'fight', fR, makeRod('lure'), newFpSteer());
+    expect(sv.shR.y).toBeLessThan(-0.05); expect(sv.shL.x).toBeGreaterThan(0.05);
   });
   it('魚往左拉：竿尖被拖到左邊、鏡頭被帶過去；張力大竿更彎', () => {
     const c = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(0, 0, 0.2, 1)) };
