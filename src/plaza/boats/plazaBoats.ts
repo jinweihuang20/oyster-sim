@@ -23,7 +23,7 @@ import { plazaSfxAudible } from '../sfxHear';
 import { poseRider, swimPetSpot } from './boatPose';
 import { makePlazaSea, type PlazaSea } from './boatScene';
 import { openRacks, closeRacks, onRackSnap, onRackUpd, onRackGone, onRackStolen, onCargo, onLoad, rackSpill, rackSlow, rackPush, rackBeforeLeave, rackKey, tickRacks, rackDbg } from './plazaRacks';
-import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts } from './plazaFish';
+import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm } from './plazaFish';
 import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
@@ -210,7 +210,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     walkPos: () => D?.walkPos ?? { x: 0, z: 0 }, walkYaw: () => D?.getYaw?.(), canAct: () => !!D?.canAct(), me: () => D?.me() ?? null, localOnly: () => localOnly || !net,
     splash: (x, z, k) => splash(x, z, k), sfx: k => D?.sfx(k), sfxBus: () => D?.sfxBus?.() ?? null, grantMoney: (n, via) => D?.grantMoney?.(n, via),
     gear: id => D?.fishGear?.(id) ?? 0, addGear: (id, d) => D?.addFishGear?.(id, d), oyster: () => D?.fishOyster?.() ?? 0, useOyster: () => D?.useFishOyster?.(),
-    replayStage: setReplayStage, replayBoat,
+    replayStage: setReplayStage, replayBoat, lo: () => !!D?.coarse,
   }, ui!.root);
   syncUi();
 }
@@ -260,6 +260,9 @@ export const plazaBoatsActive = () => !!D && mode !== 'walk';
 /** main.ts：人物都擺好之後（camTick 之後）套釣魚動作／釣竿／釣線 */
 export function plazaFishPostPose(dt: number) { if (D) fishPostPose(Math.min(dt, 0.1)); }
 export { fishActive as plazaFishing };
+/** 第一人稱釣魚中（鏡頭在頭上、藏自己、畫前景手＋竿）；前景給 main 最後一趟畫 */
+export const plazaFishFp = () => !!D && fishFpOn();
+export const plazaFishFpVm = () => (D ? fishFpVm() : null);
 /** 釣魚中：岸上不能走（搖桿拿去拉魚／瞄準） */
 export const plazaFishBlocksWalk = () => !!D && fishActive() && fishHoldsInput();
 /** 游泳時寵物站在背上：回背上那一點的世界座標＋朝向（不在游泳＝null） */
@@ -1328,6 +1331,27 @@ export function plazaBoatsCam(cam: THREE.PerspectiveCamera, dt: number) {
   camSnap = false;
   cam.position.copy(camPos); cam.lookAt(lookPitch ? tiltLook(camPos, camLook, lookPitch, _lookT) as THREE.Vector3 : camLook);
   if (cam.fov !== 58) { cam.fov = 58; cam.updateProjectionMatrix(); }
+  cam.updateMatrixWorld();
+  return true;
+}
+
+/**
+ * 第一人稱釣魚（船上）：鏡頭放在自己頭上的眼睛（跟著船晃、船開動），看拋竿方向。
+ * 站在甲板＝拖曳轉的 yaw；坐著＝追船鏡頭的方向。俯仰＝船上上下看的 lookPitch。先呼叫 plazaBoatsCam 再呼叫這個。
+ */
+const _fpH = new THREE.Vector3();
+export function plazaBoatsFpCam(cam: THREE.PerspectiveCamera, pitchOf: (look: number) => number, eyeFwd: number, fov: number) {
+  if (!D || mode !== 'boat') return false;
+  const rig = D.me(); if (!rig) return false;
+  const b = boats[myBoat];
+  const yaw = stand.on && D.getYaw ? D.getYaw() : Math.atan2(-(camLook.x - camPos.x), -(camLook.z - camPos.z));
+  rig.outer.updateMatrixWorld(true);
+  rig.head.getWorldPosition(_fpH);
+  cam.position.set(_fpH.x - Math.sin(yaw) * eyeFwd, _fpH.y + 0.04, _fpH.z - Math.cos(yaw) * eyeFwd);
+  cam.rotation.order = 'YXZ';
+  // 船身左右搖：鏡頭跟著歪一點
+  cam.rotation.set(pitchOf(lookPitch), yaw, b ? rig.outer.rotation.z * 0.6 : 0);
+  if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
   cam.updateMatrixWorld();
   return true;
 }

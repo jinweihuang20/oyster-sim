@@ -279,10 +279,14 @@ export function renderSceneWithLocalAvatarOnTop(
   scene: THREE.Scene,
   camera: THREE.Camera,
   localRoot?: THREE.Object3D | null,
+  /** 第一人稱前景（釣魚的手＋竿）：已放在 viewmodelLayer；最後清深度再畫，不會插進世界 */
+  viewmodel?: THREE.Object3D | null,
+  viewmodelLayer = 5,
 ) {
   const prevObjLayers: { obj: THREE.Object3D; mask: number }[] = [];
   const hasLocal = !!localRoot?.visible;
   const hasOverlay = overlayLive(scene);
+  const hasVm = !!viewmodel?.visible;
   if (hasLocal) {
     if (!_localCache || _localCache.root !== localRoot) {
       const nodes: THREE.Object3D[] = [];
@@ -296,13 +300,13 @@ export function renderSceneWithLocalAvatarOnTop(
       o.layers.set(LOCAL_AVATAR_LAYER);
     }
   }
-  if (hasLocal || hasOverlay) {
+  if (hasLocal || hasOverlay || hasVm) {
     if (!_lightsCached) {
       _lightsCached = [];
       scene.traverse(o => { if ((o as THREE.Light).isLight) _lightsCached!.push(o as THREE.Light); });
     }
     // 燈也要在 overlay 層：否則第三趟燈數變 0，three 每幀兩次判定燈光狀態改變，所有材質都重跑 getProgram（CR-46 量到約 5% 主執行緒）
-    for (let i = 0; i < _lightsCached.length; i++) { _lightsCached[i].layers.enable(LOCAL_AVATAR_LAYER); _lightsCached[i].layers.enable(OVERLAY_LABEL_LAYER); }
+    for (let i = 0; i < _lightsCached.length; i++) { _lightsCached[i].layers.enable(LOCAL_AVATAR_LAYER); _lightsCached[i].layers.enable(OVERLAY_LABEL_LAYER); if (hasVm) _lightsCached[i].layers.enable(viewmodelLayer); }
   }
   const prevMask = camera.layers.mask;
   const prevAuto = renderer.autoClear;
@@ -330,6 +334,11 @@ export function renderSceneWithLocalAvatarOnTop(
     // 寵物對話：關深度、最後再畫，玩家身體（含本機第三身的腿）不會擋住；畫面上沒有就不畫這一趟
     if (hasOverlay) {
       camera.layers.set(OVERLAY_LABEL_LAYER);
+      renderer.render(scene, camera);
+    }
+    if (hasVm) {
+      renderer.clearDepth();
+      camera.layers.set(viewmodelLayer);
       renderer.render(scene, camera);
     }
   } finally {

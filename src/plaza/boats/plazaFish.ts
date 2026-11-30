@@ -20,6 +20,7 @@ import { HOIST_S, HOIST_HANG_S, HOIST_TIP_DROP, HOIST_CARD_U, fishLenM, fightClo
 import { makeFishFx, FX, type FishFx } from './fishFx';
 import { mountFishDex, fishDexMerge, type FishDexView } from './fishDex';
 import { ITEM_HINT, itemHintHtml } from './fishHints';
+import { makeFpViewmodel, loadFishFp, saveFishFp, type FpViewmodel } from './fishFp';
 import { newFishPose, stepFishPose, applyFishPose, rodTipWorld, fishPoseCode, jerkTn, steerablePhase, type FishPoseIn, type FishPhase } from './fishPose';
 import { remoteReelSide, type FishSyncMsg } from './fishSync';
 import { ReplayVideoRec, browserVideoDeps, canRecordVideo, fmtMB, loadVideoQuality, saveVideoQuality, VIDEO_QUALITY, type VideoQuality } from './fishReplayRecord';
@@ -57,6 +58,8 @@ export type FishCtx = {
   replayStage?: (on: boolean) => void;
   /** 精彩回放用的替身船（第一次才建，之後重複用；平常藏著） */
   replayBoat?: () => THREE.Object3D | null;
+  /** 手機／省電：第一人稱前景用簡化模型 */
+  lo?: () => boolean;
 };
 
 const ICON = {
@@ -164,6 +167,9 @@ let ui: {
 // 3D：一組線段（竿＋線）、浮標／假魚、魚影
 // 3D：釣竿模型（掛在人物身上）＋釣線（一條線段）、浮標／假魚、魚影
 let myRod: Rod | null = null;
+/** 第一人稱（本機偏好）＋前景手和竿；fpLive＝這一幀線從前景竿尖出去 */
+let fpPref = loadFishFp((() => { try { return localStorage; } catch { return null; } })());
+let fpVm: FpViewmodel | null = null, fpLive = false;
 const myPose = newFishPose();
 const poseIn: FishPoseIn = { phase: 'off', power: 0, reel: false, tension: 0, lure: false, twitch: 0, jerk: 0 };
 let ffx: FishFx | null = null, bubbleT = 0, inkT = 0, fightX = 0, fightZ = 0;
@@ -217,7 +223,7 @@ export function openFish(ctx: FishCtx, root: HTMLElement) {
   const hud = document.createElement('div'); hud.id = 'fishHud';
   hud.innerHTML = `<div id="fishDepth" aria-label="水深" aria-hidden="true"><span class="fdLo">淺</span><div class="fdTrack"><div class="fdRail"><div class="fdZone"></div><div class="fdDot"></div></div></div><span class="fdHi">深</span></div><span class="fhDist" aria-label="距離"></span><div class="fhTx"><span class="fhMain"></span><span class="fhTip"></span></div>`;
   const acts = document.createElement('div'); acts.id = 'fishActs';
-  acts.innerHTML = `<button type="button" class="fhB" data-f="gear" aria-label="換竿換餌">${ICON.gear}<span>換餌</span></button><button type="button" class="fhB" data-f="dex" aria-label="魚類圖鑑">${ICON.book}<span>圖鑑</span></button><button type="button" class="fhB fhRp" data-f="replay" aria-label="精彩回放">${ICON.replay}<span>回放</span></button><button type="button" class="fhB fhX" data-f="exit" aria-label="不釣了">${ICON.exit}<span>不釣了</span></button>`;
+  acts.innerHTML = `<button type="button" class="fhB" data-f="gear" aria-label="換竿換餌">${ICON.gear}<span>換餌</span></button><button type="button" class="fhB" data-f="dex" aria-label="魚類圖鑑">${ICON.book}<span>圖鑑</span></button><button type="button" class="fhB fhRp" data-f="replay" aria-label="精彩回放">${ICON.replay}<span>回放</span></button><button type="button" class="fhB fhFp" data-f="fp" aria-pressed="false"><i class="ic ic-fpv" aria-hidden="true"></i><span>第一人稱</span></button><button type="button" class="fhB fhX" data-f="exit" aria-label="不釣了">${ICON.exit}<span>不釣了</span></button>`;
   const meter = document.createElement('div'); meter.id = 'fishMeter';
   meter.innerHTML = `<i class="fmDir l">${ICON.left}</i><div class="fmBar"><div class="fmRed"></div><div class="fmFill"></div></div><i class="fmDir r">${ICON.right}</i><span class="fmLbl"></span>`;
   const panel = document.createElement('div'); panel.id = 'fishPanel';
@@ -250,7 +256,7 @@ export function openFish(ctx: FishCtx, root: HTMLElement) {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-f]'); if (!b) return;
     e.preventDefault(); act = true;
     const f = b.dataset.f;
-    if (f === 'exit') exitFish(); else if (f === 'replay') askReplay(); else openPanel(f === 'dex' ? 'dex' : 'gear');
+    if (f === 'exit') exitFish(); else if (f === 'fp') setFishFp(!fpPref); else if (f === 'replay') askReplay(); else openPanel(f === 'dex' ? 'dex' : 'gear');
   });
   panel.addEventListener('pointerdown', e => e.stopPropagation());
   // 把「釣魚」「賣魚」放進船上那一欄（跟拉蚵串同一排）；沒有那一欄就放自己的
@@ -259,6 +265,7 @@ export function openFish(ctx: FishCtx, root: HTMLElement) {
   root.append(bar, hud, meter, panel);
   mountCatchCard();
   (document.getElementById('plazaRoot') ?? root).append(acts);
+  syncFpBtn(acts);
   ui = { entry, sell, bar, cast, reel, jerk, hud, acts, hudTx: hud.querySelector('.fhMain')!, hudDist: hud.querySelector('.fhDist')!, hudTip: hud.querySelector('.fhTip')!, depth: hud.querySelector('#fishDepth')!, depthZone: hud.querySelector('.fdZone')!, depthDot: hud.querySelector('.fdDot')!, meter, fill: meter.querySelector('.fmFill')!, mLbl: meter.querySelector('.fmLbl')!, dirL: meter.querySelector('.fmDir.l')!, dirR: meter.querySelector('.fmDir.r')!, panel };
   addEventListener('keyup', onKeyUp);
   addEventListener('pointerdown', onAnyInput, { passive: true });
@@ -278,6 +285,7 @@ export function closeFish() {
   if (gfx) { gfx.g.removeFromParent(); gfx.line.geometry.dispose(); (gfx.line.material as THREE.Material).dispose(); gfx.bob.geometry.dispose(); gfx.bobMat.dispose(); gfx.shadow.geometry.dispose(); gfx.shMat.dispose(); gfx = null; }
   dexView?.stop(); dexView = null;
   dropRod(); catchT = 0; dropFishMesh();
+  fpVm?.dispose(); fpVm = null; fpLive = false;
   sm.exit(); C = null; reelHeld = false;
 }
 function onAnyInput() { act = true; }
@@ -362,6 +370,20 @@ export function exitFish(why = '') {
 /** 釣魚中要吃掉搖桿：岸上一直擋（不然走掉）；船上只有拉扯時擋（駕駛開船＝自動收線） */
 export function fishHoldsInput() { return sm.phase !== 'off' && (!!rp || C?.mode() === 'walk' || sm.phase === 'fight' || sm.phase === 'land'); }
 export const fishActive = () => sm.phase !== 'off';
+/** 第一人稱釣魚：偏好開著、正在釣（岸上或船上）、不是回放、不是在游泳 */
+export function fishFpOn() { return fpPref && sm.phase !== 'off' && !rp && !!C && C.mode() !== 'swim'; }
+/** 第一人稱前景（給 main 最後一趟畫）；沒在用＝null */
+export function fishFpVm() { return fpLive && fpVm?.root.visible ? fpVm.root : null; }
+export function setFishFp(on: boolean) {
+  fpPref = on; saveFishFp((() => { try { return localStorage; } catch { return null; } })(), on);
+  if (ui) syncFpBtn(ui.acts);
+}
+function syncFpBtn(acts: HTMLElement) {
+  const b = acts.querySelector<HTMLElement>('[data-f="fp"]'); if (!b) return;
+  b.classList.toggle('on', fpPref); b.setAttribute('aria-pressed', fpPref ? 'true' : 'false');
+  b.setAttribute('aria-label', fpPref ? '切回第三人稱' : '第一人稱');
+  const sp = b.querySelector('span'); if (sp) sp.textContent = fpPref ? '第三人稱' : '第一人稱';
+}
 
 // ---------------- 動作 ----------------
 function pressCast() {
@@ -694,7 +716,8 @@ function drawGfx(dt: number) {
   if (!gfx.g.visible) return;
   // 線從竿尖出去（竿子模型由 fishPostPose 擺好）
   const rig = C.me();
-  if (myRod && rig) rodTipWorld(myRod, _tip);
+  if (fpLive && fpVm) fpVm.tipWorld(_tip);
+  else if (myRod && rig) rodTipWorld(myRod, _tip);
   else { const o = origin(); _tip.set(o.x, PB.waterY + 2.4, o.z); }
   const fx = -Math.sin(castH), fz = -Math.cos(castH);
   const p = gfx.pos;
@@ -855,7 +878,9 @@ function recFill(b: Float32Array, o: number) {
   // 船：每一格的真實位置／船頭／浪晃（中魚時船在開，回放替身船照這條路線走）
   b[o + RF.boat] = bt ? 1 : 0; b[o + RF.bx] = bt?.x ?? 0; b[o + RF.bz] = bt?.z ?? 0; b[o + RF.bh] = bt?.h ?? 0;
   b[o + RF.by] = bt?.y ?? PB.waterY; b[o + RF.brx] = bt?.rx ?? 0; b[o + RF.brz] = bt?.rz ?? 0;
-  b[o + RF.rx] = _tip.x; b[o + RF.ry] = _tip.y; b[o + RF.rz] = _tip.z;
+  // 回放是第三人稱：第一人稱時記人物手上那支竿的竿尖（不是前景竿）
+  const tp = fpLive && myRod ? rodTipWorld(myRod, _wq) : _tip;
+  b[o + RF.rx] = tp.x; b[o + RF.ry] = tp.y; b[o + RF.rz] = tp.z;
   const P = myPose;
   b[o + RF.pitch] = P.pitch; b[o + RF.side] = P.side; b[o + RF.hx] = P.hx; b[o + RF.hy] = P.hy; b[o + RF.hz] = P.hz; b[o + RF.lean] = P.lean;
   b[o + RF.bend] = P.bend; b[o + RF.crank] = P.crank; b[o + RF.brace] = P.brace; b[o + RF.steer] = P.steer; b[o + RF.steerK] = P.steerK;
@@ -1320,6 +1345,12 @@ export function fishPostPose(dt: number) {
     if (C.mode() === 'walk') { const fy = fishFaceYaw(); if (fy != null) rig.outer.rotation.y = fy; }
     applyFishPose(rig, myPose, myRod, poseIn);
   } else if (myRod) dropRod();
+  // 第一人稱：鏡頭已經在頭上（main 的 camTick），前景手＋竿跟著鏡頭、照同一份姿勢擺
+  fpLive = fishFpOn() && !!rig && !!camRef && (camRef as THREE.PerspectiveCamera).isPerspectiveCamera;
+  if (fpLive) {
+    fpVm ??= makeFpViewmodel(C.scene, !!C.lo?.());
+    fpVm.update(camRef as THREE.PerspectiveCamera, sm.gear, myPose, poseIn, t);
+  } else fpVm?.hide();
   drawGfx(dt);
 }
 /** 除錯：身體上看得到的網格頂點數（不含釣竿）；被烤進身體的竿子會讓它變多 */
@@ -1484,6 +1515,11 @@ export const fishDbg = {
   fetch() { void fetchState(); return 'ok'; },
   /** 測試：站到岸上某一點（碼頭尾端約 x＝-39, z＝0） */
   tp(x: number, z: number) { const p = C?.walkPos() as { x: number; z: number } | undefined; if (!p || C?.mode() !== 'walk') return 'not walking'; p.x = x; p.z = z; return 'ok'; },
+  fp(on?: boolean) {
+    if (on !== undefined) setFishFp(on);
+    const tip = fpLive && fpVm ? fpVm.tipWorld(new THREE.Vector3()) : null;
+    return { pref: fpPref, on: fishFpOn(), live: fpLive, vis: !!fpVm?.root.visible, gear: fpVm?.rod?.kind ?? null, tip: tip && tip.toArray().map(v => +v.toFixed(2)), gap: tip && gfx && gfx.g.visible ? +tip.distanceTo(new THREE.Vector3(gfx.pos[0], gfx.pos[1], gfx.pos[2])).toFixed(3) : null, meVis: C?.me()?.outer.visible ?? null, bend: +myPose.bend.toFixed(2), crank: +myPose.crank.toFixed(2) };
+  },
   ui() { return ui ? { entry: ui.entry.classList.contains('on'), sell: ui.sell.classList.contains('on'), bar: ui.bar.classList.contains('on'), cast: ui.cast.classList.contains('on'), reel: ui.reel.classList.contains('on') ? ui.reel.textContent : null, reelPressed: ui.reel.classList.contains('pressed'), jerk: ui.jerk.classList.contains('on'), hud: ui.hud.classList.contains('on') ? ui.hud.textContent : null, acts: ui.acts.classList.contains('on'), depth: ui.depth.classList.contains('on'), meter: ui.meter.classList.contains('on') ? ui.mLbl.textContent : null, panel: panelOn } : null; },
   /** 測試：特效粒子數（氣泡、墨） */
   fx() { return ffx ? { bubbles: ffx.bubbles.live(), ink: ffx.ink.live() } : null; },

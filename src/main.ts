@@ -91,7 +91,8 @@ import { makeMeshHelpers } from './dm/mesh';
 import { RACK } from './plaza/boats/rackLogic';
 import { FISH, oysterLeft, taipeiDay } from './plaza/boats/fishLogic';
 import { openPlazaFireworks, closePlazaFireworks, tickPlazaFireworks } from './plaza/fireworks/plazaFireworks';
-import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, plazaBoatsLook } from './plaza/boats/plazaBoats';
+import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, plazaBoatsLook, plazaBoatsFpCam, plazaFishFp, plazaFishFpVm } from './plaza/boats/plazaBoats';
+import { FP_PITCH, FP_VM_LAYER, fpPitchFromTp, fpPitchFromBoat } from './plaza/boats/fishFp';
 import { boatLookDrag, BOAT_LOOK, tiltLook } from './plaza/boats/boatLook';
 import { PLAZA_LOOK, clampTpPitch, plazaTpOrbit, plazaCamFloorY } from './world/plazaLook';
 const _tpTilt = new THREE.Vector3();
@@ -7579,7 +7580,7 @@ if (poseK > 0.001 && lastPose === 'lie' && plazaMode && walking && !tpv) camPitc
   if (inMenu !== menuWasIn) { menuWasIn = inMenu; menuDirtyAt = now; }
   if (!inMenu || now - menuDirtyAt < 1200 || now - menuDrawnAt > 2000) {
     if (inMenu) menuDrawnAt = now;
-    renderSceneWithLocalAvatarOnTop(renderer, scene, viewCam(), plazaMode && plazaBoatsActive() ? null : plazaMe?.outer);
+    renderSceneWithLocalAvatarOnTop(renderer, scene, viewCam(), plazaMode && plazaBoatsActive() ? null : plazaMe?.outer, plazaMode && plazaBoatsOpen() ? plazaFishFpVm() : null, FP_VM_LAYER);
   }
   scheduleFrame();
 }
@@ -8399,8 +8400,8 @@ function snapSeatedFirstPerson() {
   camera.updateMatrixWorld();
 }
 function setTpv(v: boolean) {
-  // 廣場釣魚中（岸上、船上）固定第三人稱：要看得到人拿竿、竿子彎、線從竿尖出去、往哪看就往哪拋
-  if (!v && plazaMode && plazaBoatsOpen() && plazaFishing()) { toastTop('釣魚時固定第三人稱，按「不釣了」之後再切換視角', TOP_SEC.info); drawCamBtn(); const c = document.getElementById('tpvSel') as HTMLInputElement | null; if (c) c.checked = tpv; return; }
+  // 廣場釣魚中（岸上、船上）走釣魚自己的視角：預設第三人稱，釣魚列的「第一人稱」鈕切換（鏡頭在頭上＋前景手和竿）
+  if (!v && plazaMode && plazaBoatsOpen() && plazaFishing()) { toastTop('釣魚時用右上角「第一人稱」鈕切換視角', TOP_SEC.info); drawCamBtn(); const c = document.getElementById('tpvSel') as HTMLInputElement | null; if (c) c.checked = tpv; return; }
   clearApoPunchFx();
   // 先改 tpv，再清環視；不要走 flRelease 的回彈，否則切回第一人稱會滑 0.3 秒
   if (flHeld) { flHeld = false; flPtr = -1; flDragId = -1; flDown = null; }
@@ -8439,6 +8440,7 @@ function drawCamBtn() { const b = document.getElementById('camBtn'); if (!b) ret
 function react3(kind: 'cheer' | 'ouch') { if (!tpReady) return; if (kind === 'cheer') cheerT = 1.4; else ouchT = 0.6; }
 // 每幀：放好角色、把鏡頭拉到身後上方；手和蚵仔仍跟著鏡頭，操作不變
 let seaFogOn = false;
+const _fpEye = new THREE.Vector3();
 function camTick(dt: number) {
   if (!tpReady) return;
   // 廣場海面：在船上／水裡一律用追船鏡頭（人由 plazaBoats 擺）
@@ -8461,6 +8463,8 @@ function camTick(dt: number) {
     handL.children[0].visible = handR.children[0].visible = false;
     if (plazaMe) plazaMe.outer.visible = true;
     plazaBoatsCam(tpCam, dt);
+    // 第一人稱釣魚（船上）：鏡頭搬到自己頭上、藏自己（別人看到的不變）
+    if (plazaFishFp() && plazaBoatsFpCam(tpCam, fpPitchFromBoat, FP_PITCH.eyeFwd, FP_PITCH.fov) && plazaMe) plazaMe.outer.visible = false;
     return;
   }
   const show = tpv && state === 'play';
@@ -8528,6 +8532,15 @@ function camTick(dt: number) {
       if (enter) tpCam.position.copy(cp); else tpCam.position.lerp(cp, kk);
       { const lookY = (wideView && camera.aspect <= 1.6 ? 1.15 : 1.0) + gy; const lt = _tpLt.set(walkPos.x + fx * 1.2, lookY, walkPos.z + fz * 1.2); if (enter) tpLook.copy(lt); else tpLook.lerp(lt, kk); tpCam.lookAt(orb.lookUp > 0 ? tiltLook(tpCam.position, tpLook, orb.lookUp, _tpTilt) as THREE.Vector3 : tpLook); }
       { const f = tpFovFor('walk'); if (tpCam.fov !== f) { tpCam.fov = f; tpCam.updateProjectionMatrix(); } }
+      // 第一人稱釣魚（岸上）：鏡頭在自己頭上的眼睛、往拖曳轉的方向看（＝拋竿方向）；上下拖沿用 tpPitch；藏自己
+      if (plazaBoatsOpen() && plazaFishFp()) {
+        const fy = yaw + flYaw;
+        rig.outer.updateMatrixWorld(true); rig.head.getWorldPosition(_fpEye);
+        tpCam.position.set(_fpEye.x - Math.sin(fy) * FP_PITCH.eyeFwd, _fpEye.y + 0.04, _fpEye.z - Math.cos(fy) * FP_PITCH.eyeFwd);
+        tpCam.rotation.order = 'YXZ'; tpCam.rotation.set(fpPitchFromTp(tpPitch), fy, 0);
+        if (tpCam.fov !== FP_PITCH.fov) { tpCam.fov = FP_PITCH.fov; tpCam.updateProjectionMatrix(); }
+        rig.outer.visible = false;
+      }
       tpCam.updateMatrixWorld(); return;
     }
     // 工寮走動：與廣場同一套 avatar／裝備
