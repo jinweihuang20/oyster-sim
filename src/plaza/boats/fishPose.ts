@@ -263,7 +263,7 @@ export function jerkFromSync(prevSt: number, prevTn: number, st: number, tn: num
 }
 
 const _dir = new THREE.Vector3(), _b = new THREE.Vector3(), _x = new THREE.Vector3(), _z = new THREE.Vector3(), _m = new THREE.Matrix4(), _hl = new THREE.Vector3();
-const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _t = new THREE.Vector3(), _n = new THREE.Vector3(), _p = new THREE.Vector3();
+const _hc = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _t = new THREE.Vector3(), _n = new THREE.Vector3(), _p = new THREE.Vector3();
 
 /** 手臂（torso 座標）：肩膀 (±0.22, 0.33, 0)、上臂 0.26、前臂 0.24（跟 character.ts 一樣）；reach＝手伸直最遠（留一點彎） */
 export const ARM = { sx: 0.22, sy: 0.33, u: 0.26, l: 0.24, reach: 0.49 } as const;
@@ -353,11 +353,25 @@ export function solveFishHands(st: FishPoseSt, inp: FishPoseIn, rod: Rod, out: F
   out.handLRod.copy(_hl);
   _hl.y -= grip;
   _hl.applyQuaternion(out.quat);
+  // 轉搖把：用整圈裡離左肩最遠的那一點算搆不搆得到（固定的，不跟著轉）——不然左手每轉一圈都把整支竿、右手拖著晃 5～10 cm
+  // 只在收線（還沒中魚）用；拉魚維持原本的（t2164u：不動搏鬥）
+  const hubR = crankHand && inp.phase === 'wait' ? rod.crankHub(_hc) : null;
+  if (hubR !== null) {
+    _hc.y -= grip;
+    // 圓心 → 左肩方向的反方向（在搖把轉的平面上）＝最遠點
+    _x.set(1, 0, 0).applyQuaternion(out.quat);
+    _hc.applyQuaternion(out.quat);
+  }
   // 雙手都要搆得到：右手先夾在伸得到的範圍；左手伸不到就整支竿往左肩靠一點（幾次就收斂）
   for (let i = 0; i < 4; i++) {
     clampReach(1, g);
     if (!out.leftOnRod) break;
-    _t.copy(g).add(_hl).sub(_n.set(-ARM.sx, ARM.sy, 0));
+    if (hubR !== null) {
+      // 左肩到圓心 v；去掉沿轉軸（竿子座標 x）的分量就是圓面上的方向，最遠點＝圓心＋半徑×那個方向
+      _t.copy(g).add(_hc).sub(_n.set(-ARM.sx, ARM.sy, 0));
+      _p.copy(_t).addScaledVector(_x, -_t.dot(_x));
+      if (_p.lengthSq() > 1e-8) _t.addScaledVector(_p.normalize(), hubR);
+    } else _t.copy(g).add(_hl).sub(_n.set(-ARM.sx, ARM.sy, 0));
     const over = _t.length() - ARM.reach;
     if (over <= 1e-4) break;
     g.addScaledVector(_t, -(over + 0.002) / _t.length());

@@ -82,9 +82,13 @@ export type Rod = {
   tipLocal(out: THREE.Vector3): THREE.Vector3;
   /** 搖把握把（竿子座標；左手要握的地方）；垂釣竿＝竿上前手的位置 */
   handLLocal(out: THREE.Vector3): THREE.Vector3;
+  /** 搖把轉的圓心和半徑（竿子座標；路亞竿）；沒有捲線器＝null */
+  crankHub(out: THREE.Vector3): number | null;
   dispose(): void;
 };
 
+/** 搖把轉的半徑（左手握的地方離圓心） */
+const CRANK_R = 0.07;
 /** 頂點色、平面著色的共用材質 */
 let mat: THREE.MeshLambertMaterial | null = null;
 const rodMat = () => (mat ??= new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
@@ -171,11 +175,12 @@ export function makeRod(kind: Gear): Rod {
     setCrank(a) { if (crank) crank.rotation.x = a; },
     tipLocal(out) { if (bendNow === 0) return out.set(0, L, 0); return out.set(0, cY[N], cZ[N]); },
     handLLocal(out) {
-      if (kind === 'lure' && crank) { const a = crank.rotation.x; return out.set(crankAt.x - 0.02, crankAt.y - Math.cos(a) * 0.07, crankAt.z - Math.sin(a) * 0.07); }
+      if (kind === 'lure' && crank) { const a = crank.rotation.x; return out.set(crankAt.x - 0.02, crankAt.y - Math.cos(a) * CRANK_R, crankAt.z - Math.sin(a) * CRANK_R); }
       if (bendNow === 0 || handL.y <= rigid) return out.copy(handL);
       const f = ((handL.y - rigid) / span) * N, k = Math.min(N - 1, Math.floor(f)), w = f - k;
       return out.set(handL.x, cY[k] + (cY[k + 1] - cY[k]) * w, cZ[k] + (cZ[k + 1] - cZ[k]) * w);
     },
+    crankHub(out) { if (kind !== 'lure' || !crank) return null; out.set(crankAt.x - 0.02, crankAt.y, crankAt.z); return CRANK_R; },
     dispose() { g.removeFromParent(); geo.dispose(); crank?.geometry.dispose(); },
   };
 }

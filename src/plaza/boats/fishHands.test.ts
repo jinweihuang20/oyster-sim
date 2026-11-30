@@ -46,6 +46,24 @@ describe('第三人稱：左右拉雙手一直握在竿上', () => {
       }
     });
   }
+  it('收線（還沒中魚）：左手轉搖把，右手和竿子不跟著晃（以前每轉一圈晃 5～10 cm）', () => {
+    for (const s of [0, -1, 1]) {
+      const rig = mk(), rod = makeRod('lure'), st = newFishPose(), i = inp({ phase: 'wait', reel: true, steer: s });
+      for (let k = 0; k < 200; k++) stepFishPose(st, i, dt);
+      const lo = new THREE.Vector3(9, 9, 9), hi = new THREE.Vector3(-9, -9, -9), dLo = new THREE.Vector3(9, 9, 9), dHi = new THREE.Vector3(-9, -9, -9);
+      for (let k = 0; k < 60; k++) {
+        stepFishPose(st, i, dt); applyFishPose(rig, st, rod, i);
+        const r = hand(rig.lowerR); lo.min(r); hi.max(r);
+        const d = new THREE.Vector3(0, 1, 0).applyQuaternion(rod.g.quaternion); dLo.min(d); dHi.max(d);
+        // 左手一直握在搖把上
+        const H = solveFishHands(st, i, rod, newFishHands());
+        expect(hand(rig.lowerL).distanceTo(H.handLRod.clone().applyMatrix4(rod.g.matrix))).toBeLessThan(0.01);
+      }
+      expect(hi.clone().sub(lo).length(), `右手晃 s=${s}`).toBeLessThan(0.005);
+      expect(dHi.clone().sub(dLo).length(), `竿子晃 s=${s}`).toBeLessThan(0.005);
+      rod.dispose();
+    }
+  });
   it('拉到底右手跟著往那邊移、竿子從背後看倒到約 72°（左右差不到 5°）、不會跑到身後或斜到前面', () => {
     const res: Record<string, { gx: number; ang: number; z: number }> = {};
     for (const [k, s] of [['L', -1], ['N', 0], ['R', 1]] as const) {
