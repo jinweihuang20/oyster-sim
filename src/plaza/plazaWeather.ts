@@ -54,7 +54,7 @@ export const WX_HUD_OBS_IDS = [
   'throwBtn', 'umbBtn', 'stealBtn', 'puffBtn', 'giveUp', 'standBtn', 'quitBtn',
   'mgFireBtn', 'mgReloadBtn', 'flagBtn', 'flagPullBtn',
   'fishBar', 'fishMeter', 'fishPanel',
-  'boatDive', 'boatShell', 'boatAct',
+  'boatDive', 'boatShell', 'boatAct', 'boatRackBar',
   'seatCard', 'pzChat', 'pzChatPeek', 'pzChatFab',
   'rotR', 'top',
 ] as const;

@@ -15,6 +15,7 @@ import type { Raft } from '../../sea/seaModels';
 import {
   PB, SEATS, dockSlot, stepPlazaBoat, pushStatic, pushFromBoat, isHardRam, stepSwim, freePassengerSeat, boatEmpty,
   distToLand, landSpot, hullPts, knockSpot, boatBob, pierNearest, dockEdge, avoidBoxes, nearestDrift, type ScreenBox, DRIFT, type Hull,
+  layDiveStack,
 } from './boatLogic';
 import { onIsletWalk, isletDiveSpot, isletFogDist } from '../islet';
 import { TOILET_MARK, toiletFogDist, toiletNear, onToiletWalk, toiletDiveSpot } from '../toiletMark';
@@ -173,9 +174,32 @@ function syncUi() {
     ui.act.classList.toggle('dis', p.kind === 'full' || busy);
   }
   ui.shell.classList.toggle('on', mode === 'boat');
-  ui.dive.classList.toggle('on', mode === 'boat' || (mode === 'walk' && !!D && (onIsletWalk(D.walkPos.x, D.walkPos.z) || onToiletWalk(D.walkPos.x, D.walkPos.z))));
+  const landDive = mode === 'walk' && !!D && (onIsletWalk(D.walkPos.x, D.walkPos.z) || onToiletWalk(D.walkPos.x, D.walkPos.z));
+  ui.dive.classList.toggle('on', mode === 'boat' || landDive);
+  // 站在沙洲／水泥塊上：跳水排進右下那一疊（藥品上面），蚵棚／釣魚那一欄再往上
+  document.body.classList.toggle('plazaLandDive', landDive);
+  if (landDive) { const n = performance.now(); if (n - landDiveT > 300) { landDiveT = n; layoutLandDive(); } } else landDiveT = 0;
   document.body.classList.toggle('plazaBoating', mode !== 'walk');
   document.body.classList.toggle('plazaSwimming', mode === 'swim');
+}
+let landDiveT = 0;
+/** 右下那一疊（動作、藥品…）從底往上量，跳水放在最上面那顆的上方，蚵棚／釣魚那一欄再疊上去 */
+const LAND_STACK_IDS = ['poseBtn', 'medBtn', 'standBtn', 'giveUp', 'flagBtn', 'flagPullBtn', 'puffBtn', 'umbBtn', 'throwBtn', 'stealBtn'];
+function layoutLandDive() {
+  if (!ui) return;
+  const W = innerWidth, H = innerHeight;
+  const dr = ui.dive.getBoundingClientRect(); if (dr.width <= 0) return;
+  const strip = { l: W - Math.max(dr.width, 120) - 30, r: W };
+  const boxes: DOMRect[] = [];
+  for (const id of LAND_STACK_IDS) {
+    const e = document.getElementById(id); if (!e) continue;
+    const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) continue;
+    const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    if (r.right > strip.l && r.left < strip.r) boxes.push(r);
+  }
+  const bottom = layDiveStack(H, boxes.map(r => ({ top: r.top, bottom: r.bottom })), dr.height);
+  ui.root.style.setProperty('--ld-dive', bottom.dive + 'px');
+  ui.root.style.setProperty('--ld-rack', bottom.rack + 'px');
 }
 function note(s: string) { if (ui) { ui.note.textContent = s; ui.note.classList.toggle('on', !!s); } }
 
@@ -252,7 +276,7 @@ export function closePlazaBoats() {
   net?.close(); net = null;
   sea?.dispose(); sea = null; own = null; ownAnchors = []; rpRaft = null;
   ui?.root.remove(); ui = null;
-  document.body.classList.remove('plazaBoating', 'plazaSwimming');
+  document.body.classList.remove('plazaBoating', 'plazaSwimming', 'plazaLandDive');
   mode = 'walk'; myBoat = mySeat = -1; boats = []; swimmers.clear(); drifts = [];
   D = null;
 }
@@ -1270,10 +1294,8 @@ function findPrompt(): Prompt | null {
     const p = D.walkPos; let best: BoatSt | null = null, bd: number = PB.boardR;
     // 伺服器量船中心（4.6 m）；這裡略嚴，免得按了被拒
     for (const b of boats) { const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < bd) { bd = d; best = b; } }
-    if (!best) {
-      if (onIsletWalk(p.x, p.z) || onToiletWalk(p.x, p.z)) return { kind: 'dive', label: '下水' };
-      return null;
-    }
+    // 沙洲／水泥塊上下水只用右下那一顆「跳水」（X），不另外在畫面中間冒一顆「下水」
+    if (!best) return null;
     if (!best.seats[0]) return { kind: 'board', label: '上船開', boat: best.id };
     if (freePassengerSeat(best.seats) >= 0) return { kind: 'ride', label: '搭這艘', boat: best.id };
     return { kind: 'full', label: '船上坐滿了', boat: best.id };

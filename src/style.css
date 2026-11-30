@@ -4431,7 +4431,7 @@ body.tideOn #tidePill{display:flex}
 }
 /* 「動作」選單展開時（只會在岸上走路時展開）：碼頭邊的情境鈕（上船開、釣魚、蚵棚那一欄）先讓開，
    不然會疊在 煙火／收旗／插旗／藥品／躺 上面；收合動作選單就回來（鍵盤 E／G 照樣能用） */
-body.poseOpen:not(.plazaBoating) #boatUi #boatAct,body.poseOpen:not(.plazaBoating) #boatUi #boatRackBar{visibility:hidden!important;pointer-events:none!important}
+body.poseOpen:not(.plazaBoating) #boatUi #boatAct,body.poseOpen:not(.plazaBoating) #boatUi #boatRackBar,body.poseOpen:not(.plazaBoating) #boatUi #boatDive{visibility:hidden!important;pointer-events:none!important}
 /* 碼頭方向指示（在船上／水裡；碼頭不在畫面內時貼邊） */
 #boatDockInd{position:absolute;left:-22px;top:-22px;display:none;flex-direction:column;align-items:center;gap:2px;pointer-events:none;will-change:transform}
 #boatDockInd.on{display:flex}
@@ -4444,6 +4444,8 @@ body.poseOpen:not(.plazaBoating) #boatUi #boatAct,body.poseOpen:not(.plazaBoatin
 body.plazaBoating.plazaBoatSmoke #puffBtn.on{display:block!important;visibility:visible!important;pointer-events:auto!important;position:fixed!important;right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 214px);z-index:8601;width:auto!important;min-width:0!important}
 @media (max-height:500px){body.plazaBoating.plazaBoatSmoke #puffBtn.on{bottom:calc(var(--sa-bottom,0px) + 172px)}}
 /* 在船上／水裡：跳／蹲／躺／動作／換位置／丟殼（座位版）這些按鈕先收起來 */
+/* 電腦版 plazaRoam 會把動作／藥品強制 display:flex：在船上／水裡／釣魚時也要收起來（手機本來就收），不然疊在跳水／拋竿上 */
+body.plazaRoam.plazaBoating #poseBtn.on,body.plazaRoam.plazaBoating #medBtn.on,body.plazaRoam.plazaFishing #poseBtn.on,body.plazaRoam.plazaFishing #medBtn.on{display:none!important}
 body.plazaBoating #jumpBtn,body.plazaBoating #crouchBtn,body.plazaBoating #lieBtn,body.plazaBoating #poseBtn,body.plazaBoating #standBtn,body.plazaBoating #throwBtn,body.plazaBoating #stealBtn,body.plazaBoating #umbBtn,body.plazaBoating #puffBtn,body.plazaBoating #seatCard{display:none!important}
 /* 獎勵提示（撈到漂流箱）：獨立一條，實心深底、不用毛玻璃與發光陰影 → 海面霧天也清楚 */
 /* 蚵棚：拉蚵串／賣／放／升級：跟「跳水／丟殼／抽一口」同一欄（右下往上疊），一顆一行、不換行 */
@@ -4461,6 +4463,9 @@ body.plazaBoatSmoke #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 278px)}
   /* 「上船／下船」鈕出現時（碼頭邊）讓開，排到它上面 */
   body:has(#boatAct.on) #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 150px)}
 }
+/* 站在沙洲／水泥塊上：跳水排進右下那一疊（量好的位置），蚵棚／釣魚那一欄疊在跳水上面 */
+body.plazaLandDive:not(.plazaBoating) #boatUi #boatDive{bottom:var(--ld-dive,calc(var(--sa-bottom,0px) + 128px))}
+body.plazaLandDive:not(.plazaBoating) #boatUi #boatRackBar{bottom:var(--ld-rack,calc(var(--sa-bottom,0px) + 188px))}
 #boatUi #boatRackBar .boatBtn.steal{background:#8a3a2e!important}
 #boatUi #boatRackBar .boatBtn .key{opacity:.7;font-weight:600}
 #boatCargo{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--sa-top,0px) + 98px);display:none;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:#142231;border:1.5px solid #2a5a86;color:#e8f2ff;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
