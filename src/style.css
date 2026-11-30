@@ -4463,9 +4463,6 @@ body.plazaBoatSmoke #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 278px)}
   /* 「上船／下船」鈕出現時（碼頭邊）讓開，排到它上面 */
   body:has(#boatAct.on) #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 150px)}
 }
-/* 站在沙洲／水泥塊上：跳水排進右下那一疊（量好的位置），蚵棚／釣魚那一欄疊在跳水上面 */
-body.plazaLandDive:not(.plazaBoating) #boatUi #boatDive{bottom:var(--ld-dive,calc(var(--sa-bottom,0px) + 128px))}
-body.plazaLandDive:not(.plazaBoating) #boatUi #boatRackBar{bottom:var(--ld-rack,calc(var(--sa-bottom,0px) + 188px))}
 #boatUi #boatRackBar .boatBtn.steal{background:#8a3a2e!important}
 #boatUi #boatRackBar .boatBtn .key{opacity:.7;font-weight:600}
 #boatCargo{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--sa-top,0px) + 98px);display:none;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:#142231;border:1.5px solid #2a5a86;color:#e8f2ff;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}

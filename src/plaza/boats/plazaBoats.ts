@@ -15,7 +15,7 @@ import type { Raft } from '../../sea/seaModels';
 import {
   PB, SEATS, dockSlot, stepPlazaBoat, pushStatic, pushFromBoat, isHardRam, stepSwim, freePassengerSeat, boatEmpty,
   distToLand, landSpot, hullPts, knockSpot, boatBob, pierNearest, dockEdge, avoidBoxes, nearestDrift, type ScreenBox, DRIFT, type Hull,
-  layDiveStack,
+  stackActs, ACT_STACK_IDS,
 } from './boatLogic';
 import { onIsletWalk, isletDiveSpot, isletFogDist } from '../islet';
 import { TOILET_MARK, toiletFogDist, toiletNear, onToiletWalk, toiletDiveSpot } from '../toiletMark';
@@ -178,29 +178,27 @@ function syncUi() {
   ui.dive.classList.toggle('on', mode === 'boat' || landDive);
   // 站在沙洲／水泥塊上：跳水排進右下那一疊（藥品上面），蚵棚／釣魚那一欄再往上
   document.body.classList.toggle('plazaLandDive', landDive);
-  if (landDive) { const n = performance.now(); if (n - landDiveT > 300) { landDiveT = n; layoutLandDive(); } } else landDiveT = 0;
+  { const n = performance.now(); if (n - actStackT > 120) { actStackT = n; layoutActStack(); } }
   document.body.classList.toggle('plazaBoating', mode !== 'walk');
   document.body.classList.toggle('plazaSwimming', mode === 'swim');
 }
-let landDiveT = 0;
-/** 右下那一疊（動作、藥品…）從底往上量，跳水放在最上面那顆的上方，蚵棚／釣魚那一欄再疊上去 */
-const LAND_STACK_IDS = ['poseBtn', 'medBtn', 'standBtn', 'giveUp', 'flagBtn', 'flagPullBtn', 'puffBtn', 'umbBtn', 'throwBtn', 'stealBtn'];
-function layoutLandDive() {
-  if (!ui) return;
-  const W = innerWidth, H = innerHeight;
-  const dr = ui.dive.getBoundingClientRect(); if (dr.width <= 0) return;
-  const strip = { l: W - Math.max(dr.width, 120) - 30, r: W };
-  const boxes: DOMRect[] = [];
-  for (const id of LAND_STACK_IDS) {
-    const e = document.getElementById(id); if (!e) continue;
-    const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) continue;
-    const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-    if (r.right > strip.l && r.left < strip.r) boxes.push(r);
-  }
-  const bottom = layDiveStack(H, boxes.map(r => ({ top: r.top, bottom: r.bottom })), dr.height);
-  ui.root.style.setProperty('--ld-dive', bottom.dive + 'px');
-  ui.root.style.setProperty('--ld-rack', bottom.rack + 'px');
+let actStackT = 0;
+/** 右下所有操作鈕排成同一欄（由下往上：動作、藥品…跳水、丟殼、抽一口、釣魚操作、釣魚／蚵棚欄），一顆接一顆不會疊 */
+function layoutActStack() {
+  const els = ACT_STACK_IDS.map(id => document.getElementById(id));
+  // 動作選單展開、橫放矮螢幕：照原本 CSS（情境鈕會讓開／改排一列）
+  const off = !D || document.body.classList.contains('poseOpen') || innerHeight < 430;
+  if (off) { clearActStack(); return; }
+  const sa = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sa-bottom')) || 0;
+  const hs = els.map(e => {
+    if (!e) return 0;
+    const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return 0;
+    const cs = getComputedStyle(e); return cs.display === 'none' || cs.visibility === 'hidden' ? 0 : r.height;
+  });
+  const bs = stackActs(hs, sa + 16, 8);
+  els.forEach((e, i) => { if (e && bs[i] >= 0) e.style.setProperty('bottom', bs[i] + 'px', 'important'); });
 }
+function clearActStack() { for (const id of ACT_STACK_IDS) document.getElementById(id)?.style.removeProperty('bottom'); }
 function note(s: string) { if (ui) { ui.note.textContent = s; ui.note.classList.toggle('on', !!s); } }
 
 // ---------------- 開／關 ----------------
@@ -276,7 +274,7 @@ export function closePlazaBoats() {
   net?.close(); net = null;
   sea?.dispose(); sea = null; own = null; ownAnchors = []; rpRaft = null;
   ui?.root.remove(); ui = null;
-  document.body.classList.remove('plazaBoating', 'plazaSwimming', 'plazaLandDive');
+  document.body.classList.remove('plazaBoating', 'plazaSwimming', 'plazaLandDive'); clearActStack();
   mode = 'walk'; myBoat = mySeat = -1; boats = []; swimmers.clear(); drifts = [];
   D = null;
 }

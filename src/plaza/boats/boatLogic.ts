@@ -277,20 +277,10 @@ export function nearestDrift<T extends { x: number; z: number }>(x: number, z: n
   return best ? { box: best, dist: bd } : null;
 }
 
-/**
- * 沙洲／水泥塊上的「跳水」：右下那一疊按鈕（動作、藥品…）從底往上串（腳離目前這疊頂 24 px 內才算同一疊），
- * 跳水放在最上面那顆的上方（間距 gap），蚵棚／釣魚那一欄再疊在跳水上面（間距 10）。回傳 CSS bottom（px）。
- */
-export function layDiveStack(H: number, boxes: readonly { top: number; bottom: number }[], diveH: number, gap = 8, base = 16) {
-  let top = H - base;
-  const used = new Set<number>();
-  for (let changed = true; changed;) {
-    changed = false;
-    boxes.forEach((b, i) => {
-      if (used.has(i) || b.bottom <= b.top || b.bottom < top - 24) return;
-      used.add(i); if (b.top < top) top = b.top; changed = true;
-    });
-  }
-  const dive = Math.round(used.size ? H - top + gap : base);
-  return { dive, rack: Math.round(dive + diveH + 10) };
+/** 右下操作鈕那一欄，由下往上的順序（plazaBoats 每 0.12 秒排一次） */
+export const ACT_STACK_IDS = ['poseBtn', 'medBtn', 'standBtn', 'giveUp', 'boatDive', 'boatShell', 'puffBtn', 'fishBar', 'boatRackBar'] as const;
+/** 依序疊高：看不到的（高度 0）回 -1、不佔位；回傳每顆的 CSS bottom（px） */
+export function stackActs(heights: readonly number[], base: number, gap = 8) {
+  let y = base;
+  return heights.map(h => { if (!(h > 0)) return -1; const b = Math.round(y); y += h + gap; return b; });
 }
