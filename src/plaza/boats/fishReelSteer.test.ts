@@ -1,6 +1,6 @@
 /**
  * 收線時也能左右拉（CR-18）：輸入 → FishSync st（捲線 6 也帶 +32／+64）→ 伺服器轉發 → 別人畫面。
- * 收線只是輕輕帶竿控線，幅度要明顯比中魚搏鬥小；搏鬥的幅度維持 fae8778 不變。
+ * 收線只是輕輕帶竿控線，幅度要明顯比中魚搏鬥小；搏鬥的幅度見 STEER（t2161u 加大）。
  */
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
@@ -109,10 +109,10 @@ describe('收線左右拉：別人畫面看得出來，但比搏鬥小很多', (
     expect(Math.abs(remoteReelSide(1, true, 1))).toBeLessThan(REEL_SIDE_M * 0.5);
     expect(remoteReelSide(1, false, 12)).toBe(0);
   });
-  it('搏鬥幅度維持不變（fae8778）：竿掃約 2.5 m、側傾約 17°、轉身約 23°、線頭偏 2.2 m', () => {
-    expect(STEER).toEqual({ rate: 4.5, side: 0.8, hx: 0.18, roll: 0.3, twist: 0.4 });
+  it('搏鬥幅度（t2161u 加大到拉到底快過肩）：竿往旁邊倒約 72°／83°、側傾約 24°、轉身約 20°、線頭偏 2.2 m', () => {
+    expect(STEER).toEqual({ rate: 4.5, side: 1.1, hx: 0.3, roll: 0.42, twist: 0.35 });
     expect(steerPose(-1)).toEqual(steerPose(-1, 1));
-    expect(steerPose(1, 1)).toEqual({ side: 0.8, hx: 0.18, roll: -0.3, twist: -0.4 });
+    { const p = steerPose(1, 1); expect(p.side).toBeCloseTo(1.1, 9); expect(p.hx).toBeCloseTo(0.3, 9); expect(p.roll).toBeCloseTo(-0.42, 9); expect(p.twist).toBeCloseTo(-0.35, 9); }
     expect(steerPose(1, 0)).toEqual({ side: STEER_REEL.side, hx: STEER_REEL.hx, roll: -STEER_REEL.roll, twist: -STEER_REEL.twist });
     const fN = remoteView([5 | 16]), fL = remoteView([5 | 16 | 32]);
     expect(fL.k).toBe(1);

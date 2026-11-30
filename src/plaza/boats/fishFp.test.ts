@@ -68,9 +68,10 @@ describe('第一人稱釣魚：拉魚左右對抗', () => {
     const base = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(0, 0, 0.5, 1)) };
     const r = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(1, 0, 0.5, 1)) };
     const l = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(-1, 0, 0.5, 1)) };
-    expect(base.yaw - r.yaw).toBeGreaterThan(0.6);
-    expect(l.yaw - base.yaw).toBeGreaterThan(0.6);
-    expect(r.roll).toBeLessThan(base.roll - 0.25);
+    expect(base.yaw - r.yaw).toBeGreaterThan(0.45);
+    expect(l.yaw - base.yaw).toBeGreaterThan(0.45);
+    // 拉到底竿子往那邊倒約 69°（快過肩）
+    expect(r.roll).toBeLessThan(-1.15); expect(l.roll).toBeGreaterThan(1.0);
     expect(r.px).toBeGreaterThan(base.px + 0.05);
     expect(r.camYaw).toBeLessThan(-0.03);
     expect(r.bend).toBeGreaterThan(base.bend);
@@ -78,7 +79,7 @@ describe('第一人稱釣魚：拉魚左右對抗', () => {
   it('魚往左拉：竿尖被拖到左邊、鏡頭被帶過去；張力大竿更彎', () => {
     const c = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(0, 0, 0.2, 1)) };
     const p = { ...fpRodPose(st(), { phase: 'fight', twitch: 0 }, 0, out, run(0, 0.7, 1, 1)) };
-    expect(p.yaw - c.yaw).toBeGreaterThan(0.3);
+    expect(p.yaw - c.yaw).toBeGreaterThan(0.25);
     expect(p.camYaw).toBeGreaterThan(0.03);
     expect(p.bend).toBeGreaterThan(c.bend + 0.08);
   });

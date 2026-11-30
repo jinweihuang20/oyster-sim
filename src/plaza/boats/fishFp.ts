@@ -37,11 +37,11 @@ export type FpFight = { k: number; s: number; pull: number; ten: number };
 export const newFpFight = (): FpFight => ({ k: 0, s: 0, pull: 0, ten: 0 });
 /**
  * 拉魚對抗幅度（弧度／鏡頭座標公尺）：
- * 玩家往左右拉（steer）：竿子偏 yawS、側傾 rollS、手往那邊移 pxS、鏡頭跟著轉 camS；
+ * 玩家往左右拉（steer）：竿子偏 yawS、往那邊倒 rollS（拉到底約 69°＋偏 0.55，快過肩）、手往那邊移 pxS、鏡頭跟著轉 camS；
  * 魚往哪邊拉（pull）：竿尖被拖過去 yawP、側傾 rollP、手被拖 pxP、鏡頭被帶 camP；張力越大竿越彎 bendT。
  * rate＝反應速度（玩家反拉要跟手：比第三人稱的 STEER.rate 4.5 快很多）。
  */
-export const FP_FIGHT = { yawS: 0.75, rollS: 0.3, pxS: 0.07, camS: 0.05, camRollS: 0.035, yawP: 0.55, rollP: 0.25, pxP: 0.05, camP: 0.07, pullMax: 0.7, bendT: 0.14, bendS: 0.08, rateS: 12, rateP: 7, rateK: 6 } as const;
+export const FP_FIGHT = { yawS: 0.55, rollS: 1.2, pxS: 0.1, camS: 0.06, camRollS: 0.05, yawP: 0.4, rollP: 0.3, pxP: 0.05, camP: 0.07, rollMax: 1.4, pullMax: 0.7, bendT: 0.14, bendS: 0.08, rateS: 12, rateP: 7, rateK: 6 } as const;
 /** 往下一幀（純數值、不配置）：玩家反拉快速跟上、魚拉的方向稍慢、不在拉魚就淡出 */
 export function stepFpFight(f: FpFight, raw: FpPoseIn['fight'], dt: number): FpFight {
   dt = Math.max(0, Math.min(0.1, dt));
@@ -93,8 +93,9 @@ export function fpRodPose(st: Pick<FishPoseSt, 'pitch' | 'bend' | 'hy' | 'hz' | 
     // 拉魚對抗：玩家往右拉＝竿子／手往右、鏡頭微微右轉；魚往左拉＝竿尖被拖到左邊；張力大竿更彎
     const F = FP_FIGHT;
     // wide＝畫面寬窄（直式手機小一點，竿子才不會整支甩出畫面）
-    out.yaw += fk * wide * (-fx.s * F.yawS + fx.pull * F.yawP);
-    out.roll += fk * wide * (-fx.s * F.rollS + fx.pull * F.rollP);
+    // 拉到底：竿子往那邊倒（側傾 roll 約 69°＋偏 yaw），看起來快過肩；直式手機竿子可以出畫面一部分，只有手的位移縮小
+    out.yaw += fk * (-fx.s * F.yawS + fx.pull * F.yawP);
+    out.roll = Math.max(-F.rollMax, Math.min(F.rollMax, out.roll + fk * (-fx.s * F.rollS + fx.pull * F.rollP)));
     out.px += fk * wide * (fx.s * F.pxS - fx.pull * F.pxP);
     out.camYaw = fk * (-fx.s * F.camS + fx.pull * F.camP);
     out.camRoll = fk * (-fx.s * F.camRollS);

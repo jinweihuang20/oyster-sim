@@ -94,7 +94,8 @@ describe('拉魚左右拉：別人畫面看得出來', () => {
     run(5 | 32, 90);
     let prev = rig.torso.rotation.z, maxStep = 0;
     run(5 | 64, 90, () => { maxStep = Math.max(maxStep, Math.abs(rig.torso.rotation.z - prev)); prev = rig.torso.rotation.z; });
-    expect(maxStep).toBeLessThan(0.05);
+    // 一幀最多轉約 3.5°（拉到底側傾 24°，從左切到右約 0.4 秒）
+    expect(maxStep).toBeLessThan(0.07);
     expect(rig.torso.rotation.z).toBeLessThan(-0.25);
     rod.dispose();
   });
