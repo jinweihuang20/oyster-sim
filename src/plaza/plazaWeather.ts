@@ -139,6 +139,29 @@ export function settleWxHudPos(
   return { pos: { right: next.right, bottom: next.bottom, hide }, votes, write: true };
 }
 
+
+function writeWxPos(el: HTMLElement, pos: WxHudPos) {
+  const r = `${pos.right}px`, b = `${pos.bottom}px`;
+  // 同時寫 CSS 變數：就算 inline 被清掉，也不會跳回右下角落的預設位置
+  const root = document.documentElement.style;
+  if (root.getPropertyValue('--pz-wx-right') !== r) root.setProperty('--pz-wx-right', r);
+  if (root.getPropertyValue('--pz-wx-bottom') !== b) root.setProperty('--pz-wx-bottom', b);
+  if (el.style.right !== r) el.style.right = r;
+  if (el.style.bottom !== b) el.style.bottom = b;
+  if ((el.dataset.hide ?? '') !== (pos.hide ? '1' : '')) el.dataset.hide = pos.hide ? '1' : '';
+  if (el.dataset.pos !== '1') el.dataset.pos = '1';
+}
+
+function clearWxPos(el: HTMLElement) {
+  el.style.removeProperty('right');
+  el.style.removeProperty('bottom');
+  delete el.dataset.hide;
+  delete el.dataset.pos;
+  const root = document.documentElement.style;
+  root.removeProperty('--pz-wx-right');
+  root.removeProperty('--pz-wx-bottom');
+}
+
 /** 把天氣小字放進 #plazaRoot，不掛在 #top，以免把狀態列擠成兩行。 */
 export function placeWeatherHud(el: HTMLElement | null, root: HTMLElement | null): HTMLElement | null {
   const host = root ?? (typeof document !== 'undefined' ? document.getElementById('plazaRoot') : null);
@@ -220,9 +243,7 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
     if (!txt) {
       hudEl.textContent = '';
       hudEl.removeAttribute('title');
-      hudEl.style.removeProperty('right');
-      hudEl.style.removeProperty('bottom');
-      delete hudEl.dataset.hide;
+      clearWxPos(hudEl);
       hudPos = null;
       hideVotes = 0;
       return;
@@ -259,9 +280,7 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
     hideVotes = settled.votes;
     if (!settled.write) return;
     hudPos = settled.pos;
-    hudEl.style.right = `${settled.pos.right}px`;
-    hudEl.style.bottom = `${settled.pos.bottom}px`;
-    if ((hudEl.dataset.hide ?? '') !== (settled.pos.hide ? '1' : '')) hudEl.dataset.hide = settled.pos.hide ? '1' : '';
+    writeWxPos(hudEl, settled.pos);
   }
 
   function ensureRain(): RainFx {
@@ -322,9 +341,7 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
       flashT = -1;
       if (rain) rain.obj.visible = false;
       if (hudEl) {
-        hudEl.style.removeProperty('right');
-        hudEl.style.removeProperty('bottom');
-        delete hudEl.dataset.hide;
+        clearWxPos(hudEl);
         hudPos = null;
         hideVotes = 0;
       }

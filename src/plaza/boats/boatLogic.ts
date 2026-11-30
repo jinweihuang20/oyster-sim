@@ -279,6 +279,11 @@ export function nearestDrift<T extends { x: number; z: number }>(x: number, z: n
 
 /** 右下操作鈕那一欄，由下往上的順序（plazaBoats 每 0.12 秒排一次） */
 export const ACT_STACK_IDS = ['poseBtn', 'medBtn', 'standBtn', 'giveUp', 'boatDive', 'boatShell', 'puffBtn', 'fishBar', 'boatRackBar'] as const;
+/** 左下格線／左下列的鈕不要排進右欄；廣場閒逛的藥品例外（CSS 會改 fixed 排在動作鈕上面） */
+export function actStackSkipLeft(id: string, parentId: string | null | undefined, plazaRoam: boolean) {
+  if (parentId !== 'btnsCorner' && parentId !== 'btnsL') return false;
+  return !(plazaRoam && id === 'medBtn');
+}
 /** 依序疊高：看不到的（高度 0）回 -1、不佔位；回傳每顆的 CSS bottom（px） */
 export function stackActs(heights: readonly number[], base: number, gap = 8) {
   let y = base;

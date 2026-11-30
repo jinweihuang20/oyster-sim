@@ -15,7 +15,7 @@ import type { Raft } from '../../sea/seaModels';
 import {
   PB, SEATS, dockSlot, stepPlazaBoat, pushStatic, pushFromBoat, isHardRam, stepSwim, freePassengerSeat, boatEmpty,
   distToLand, landSpot, hullPts, knockSpot, boatBob, pierNearest, dockEdge, avoidBoxes, nearestDrift, type ScreenBox, DRIFT, type Hull,
-  stackActs, ACT_STACK_IDS,
+  stackActs, ACT_STACK_IDS, actStackSkipLeft,
 } from './boatLogic';
 import { onIsletWalk, isletDiveSpot, isletFogDist } from '../islet';
 import { TOILET_MARK, toiletFogDist, toiletNear, onToiletWalk, toiletDiveSpot } from '../toiletMark';
@@ -190,8 +190,10 @@ function layoutActStack() {
   const off = !D || document.body.classList.contains('poseOpen') || innerHeight < 430;
   if (off) { clearActStack(); return; }
   const sa = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sa-bottom')) || 0;
+  const roam = document.body.classList.contains('plazaRoam');
   const hs = els.map(e => {
     if (!e) return 0;
+    if (actStackSkipLeft(e.id, e.parentElement?.id, roam)) return 0;
     const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return 0;
     const cs = getComputedStyle(e); return cs.display === 'none' || cs.visibility === 'hidden' ? 0 : Math.round(r.height);
   });
@@ -201,7 +203,7 @@ function layoutActStack() {
     if (bs[i] >= 0) {
       const v = bs[i] + 'px';
       if (e.style.getPropertyValue('bottom') !== v) e.style.setProperty('bottom', v, 'important');
-    }
+    } else if (e.style.getPropertyValue('bottom')) e.style.removeProperty('bottom');
   });
 }
 function clearActStack() { for (const id of ACT_STACK_IDS) document.getElementById(id)?.style.removeProperty('bottom'); }

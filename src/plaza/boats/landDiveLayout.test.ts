@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { stackActs, ACT_STACK_IDS } from './boatLogic';
+import { stackActs, ACT_STACK_IDS, actStackSkipLeft } from './boatLogic';
 import { WX_HUD_OBS_IDS } from '../plazaWeather';
 
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -37,5 +37,12 @@ describe('右下操作鈕排成同一欄（t2181u／t2182u）', () => {
     const boats = src('./plazaBoats.ts');
     expect(boats).toContain('Math.round(r.height)');
     expect(boats).toMatch(/getPropertyValue\('bottom'\) !== v/);
+  });
+  it('坐下左下格線的藥品不排進右欄；閒逛的藥品要排', () => {
+    expect(actStackSkipLeft('medBtn', 'btnsCorner', false)).toBe(true);
+    expect(actStackSkipLeft('medBtn', 'btnsL', false)).toBe(true);
+    expect(actStackSkipLeft('medBtn', 'btnsL', true)).toBe(false);
+    expect(actStackSkipLeft('standBtn', 'btnsCorner', true)).toBe(true);
+    expect(actStackSkipLeft('poseBtn', 'btns', true)).toBe(false);
   });
 });

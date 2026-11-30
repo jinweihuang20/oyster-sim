@@ -174,9 +174,9 @@ function isShedShift() {
   return state === 'play' && !plazaMode && !isRoomActive();
 }
 
-/** 左下格線：廣場全程；工寮僅坐下剝蚵時 */
+/** 左下格線：廣場／工寮坐下剝蚵時。閒逛不要掛左下，否則藥品會在左下格線與右欄之間跳 */
 function wantShuckBtns() {
-  if (plazaMode) return true;
+  if (plazaMode) return !walking;
   return isShedShift() && !walking;
 }
 
@@ -9103,29 +9103,11 @@ function plazaPose(p: 'crouch' | 'lie') { if (!(plazaMode || isRoomActive()) || 
     on('poseBtn', pz); on('jumpBtn', pz); on('crouchBtn', pz); on('lieBtn', pz);
     if (pz && state === 'play' && !isPlazaRaceMode()) on('medBtn', true);
     if (isPlazaRaceMode() && state === 'play') on('medBtn', false);
-    // 手機：藥品鈕疊在動作鈕（或展開後最上方的躺）之上；跳／蹲／躺改由 CSS 排
-    if (pz && COARSE) {
-      const ar = poseBtn!.getBoundingClientRect();
-      const open = document.body.classList.contains('poseOpen');
-      const topEl = open ? document.getElementById('lieBtn')! : poseBtn!;
-      const top = topEl.getBoundingClientRect();
-      const med = document.getElementById('medBtn')!;
-      if (state === 'play') {
-        const s = med.style, b = innerHeight - top.top + 8;
-        s.setProperty('position', 'fixed', 'important');
-        s.setProperty('right', (innerWidth - ar.right) + 'px', 'important');
-        s.setProperty('left', 'auto', 'important');
-        s.setProperty('top', 'auto', 'important');
-        s.setProperty('width', ar.width + 'px', 'important');
-        s.setProperty('height', ar.height + 'px', 'important');
-        s.setProperty('bottom', b + 'px', 'important');
-        s.setProperty('z-index', '30', 'important');
-      }
-      (window as any).__mbFix = 1;
-    } else if ((window as any).__mbFix) {
+    // 藥品位置改由 CSS（廣場閒逛右欄，疊在動作鈕上面）＋ layoutActStack 負責，不再每幀改 style（會跟左下格線搶位置而閃）
+    if (!pz && (window as any).__mbFix) {
       (window as any).__mbFix = 0;
-      const s = document.getElementById('medBtn')!.style;
-      for (const k of ['position', 'right', 'left', 'top', 'width', 'height', 'bottom', 'z-index']) s.removeProperty(k);
+      const st = document.getElementById('medBtn')?.style;
+      if (st) for (const k of ['position', 'right', 'left', 'top', 'width', 'height', 'bottom', 'z-index']) st.removeProperty(k);
     }
     requestAnimationFrame(step);
   };

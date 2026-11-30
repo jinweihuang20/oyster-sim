@@ -137,4 +137,11 @@ describe('天氣小字定位不要每幀重寫（t2198u）', () => {
     expect(wx).toMatch(/layoutAcc >= 0\.12/);
     expect(wx).toMatch(/if \(!settled\.write\) return;/);
   });
+
+  it('還沒排好位置先藏著，排好後用 CSS 變數記住，避免跳回右下角落', () => {
+    expect(css).toContain('#pzWx[data-on="1"]:not([data-pos="1"]){visibility:hidden}');
+    expect(wx).toContain('writeWxPos(');
+    expect(wx).toContain('--pz-wx-bottom');
+    expect(wx).toContain('clearWxPos(');
+  });
 });
