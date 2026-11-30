@@ -1739,7 +1739,7 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
 .achNext{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:8px}.achNext span{white-space:nowrap}
 .achBar{flex:1;display:block;height:12px;background:var(--paint2);border:2px solid var(--ink);position:relative;overflow:hidden}
 .achBar>i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#ffd25a,#d9952b)}
-#achTabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:10px}
+#achTabs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-bottom:10px}
 .achCatT{grid-column:1/-1;display:flex;justify-content:center;background:var(--iron) var(--corr);color:var(--paint);font:900 16px var(--sign);letter-spacing:.2em;border:3px solid var(--ink);padding:4px;margin-top:6px}
 #ach .pb{overflow-x:hidden}
 #achTabs button{position:relative;flex-direction:column;gap:2px;min-width:0;min-height:52px;padding:4px 0;font-size:12px;letter-spacing:0;border-radius:2px;white-space:nowrap;opacity:.75;box-shadow:2px 2px 0 var(--ink)}

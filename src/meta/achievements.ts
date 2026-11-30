@@ -2,6 +2,7 @@ import * as SocialNS from './social';
 import type { EvCfg } from './eventsTypes';
 import { COOK_TITLES } from '../cook/combo';
 import { achFreshAfterTabSeen } from '../ui/menuAlerts';
+import { FISH_ACHS, FISH_TITLES, normFishAch, mergeFishAch } from './fishAch';
 import { PODIUM_ACHS, PODIUM_TITLES, normPodium, mergePodium, NO_PODIUM, type Podium } from './podium';
 
 export type AchSave = { got: Record<string, number>; st: Record<string, number>; locs: string[]; seats: string[]; radio: string[]; sets: string[]; fresh: string[]; title: string; pts: number };
@@ -38,7 +39,7 @@ export type AchHost = {
 
 let H: AchHost;
 type AchDef = { id: string; cat: string; n: string; d: string; t: number[]; v: () => number; hint?: string; unit?: string };
-const ACH_CATS = [{ id: 'shuck', s: '剝蚵', n: '剝蚵職人', ic: 'ic-knife' }, { id: 'steal', s: '偷蚵', n: '偷蚵高手', ic: 'ic-hand' }, { id: 'war', s: '戰爭', n: '阿婆們的戰爭', ic: 'ic-umb' }, { id: 'travel', s: '跑透透', n: '跑遍蚵寮', ic: 'ic-pin' }, { id: 'collect', s: '收藏', n: '收藏家', ic: 'ic-pearl' }, { id: 'veteran', s: '老蚵仔', n: '老蚵仔', ic: 'ic-flag' }];
+const ACH_CATS = [{ id: 'shuck', s: '剝蚵', n: '剝蚵職人', ic: 'ic-knife' }, { id: 'steal', s: '偷蚵', n: '偷蚵高手', ic: 'ic-hand' }, { id: 'war', s: '戰爭', n: '阿婆們的戰爭', ic: 'ic-umb' }, { id: 'travel', s: '跑透透', n: '跑遍蚵寮', ic: 'ic-pin' }, { id: 'collect', s: '收藏', n: '收藏家', ic: 'ic-pearl' }, { id: 'veteran', s: '老蚵仔', n: '老蚵仔', ic: 'ic-flag' }, { id: 'fish', s: '釣魚', n: '海上釣客', ic: 'ic-fish' }];
 export const achS = (): AchSave => (H.save.ach ??= { got: {}, st: {}, locs: [], seats: [], radio: [], sets: [], fresh: [], title: '', pts: 0 });
 /** 主畫面／結算／廣場選單共用：有還沒看過的新成就 */
 export function achHasAlert(): boolean {
@@ -94,6 +95,8 @@ export const ACHS: AchDef[] = [
   { id: 'tut', cat: 'veteran', n: '學會剝蚵', d: '完成新手教學', t: [1], v: () => H.save.tutDone ? 1 : 0 },
   // 週榜頒獎台：次數由伺服器結算（/s/me 的 podium）
   ...PODIUM_ACHS.map(a => ({ id: a.id, cat: 'veteran', n: a.n, d: a.d, t: a.t, v: () => podiumNow()[a.key], unit: a.unit })),
+  // 釣魚：伺服器判定、永久記錄（/s/me 的 fish）
+  ...FISH_ACHS.map(a => ({ id: 'f_' + a.id, cat: 'fish', n: a.n, d: a.d, t: [1], v: () => fishNow().includes(a.id) ? 1 : 0 })),
 ];
 const TIER_N = ['銅', '銀', '金'], TIER_PTS = [10, 25, 50], TIER_PAY = [1000, 3000, 10000], ONE_PTS = 30, ONE_PAY = 3000;
 const tierName = (a: AchDef, k: number) => a.t.length === 1 ? '達成' : TIER_N[k];
@@ -121,6 +124,8 @@ const ACH_TITLES: { n: string; d: string; ok: () => boolean }[] = [
   ...COOK_TITLES.map(m => ({ n: m.t, d: `蚵仔煎圖鑑收集 ${m.n} 種`, ok: () => Object.keys(H.save.cookDex ?? {}).length >= m.n })),
   // 週榜頒獎台（伺服器結算、配戴時伺服器再驗）
   ...PODIUM_TITLES.map(t => ({ n: t.n, d: t.d, ok: () => t.ok(podiumNow()) })),
+  // 釣魚（伺服器記錄、配戴時伺服器再驗）
+  ...FISH_TITLES.map(t => ({ n: t.n, d: t.d, ok: () => t.ok(fishNow()) })),
 ];
 /** 存檔裡的頒獎台紀錄（伺服器回來才更新） */
 function podiumNow(): Podium { return (H?.save?.podium as Podium | undefined) ?? NO_PODIUM; }
@@ -131,6 +136,16 @@ export function achSetPodium(raw: unknown) {
   const old = podiumNow(), m = mergePodium(H.save.podium, p);
   if (m.n === old.n && m.wins === old.wins && m.best === old.best) return;
   H.save.podium = m; H.persist(); achCheck();
+}
+/** 存檔裡的釣魚紀錄 id（伺服器回來才更新） */
+function fishNow(): readonly string[] { const f = H?.save?.fishAch; return Array.isArray(f) ? f : []; }
+/** 伺服器回報釣魚紀錄：有變多才存檔、跳成就 */
+export function achSetFish(raw: unknown) {
+  const f = normFishAch(raw);
+  if (!f || !H) return;
+  const old = fishNow(), m = mergeFishAch(old, f);
+  if (m.length === old.length) return;
+  H.save.fishAch = m; H.persist(); achCheck();
 }
 export const achTitle = () => { const t = achS().title; return t && ACH_TITLES.some(x => x.n === t && x.ok()) ? t : ''; };
 export const achAdd = (list: 'locs' | 'seats' | 'radio' | 'sets', id: string) => { const a = achS()[list]; if (!a.includes(id)) a.push(id); };
@@ -200,7 +215,7 @@ export function achRender() {
         `<small class="achR">${full ? '已領取全部獎勵' : `下一階：+${tierPts(a, k)} 點・+$${tierPay(a, k)}`}</small></div>`; }).join('');
   }
 }
-export function achOpen(focus?: string) { if (document.pointerLockElement) document.exitPointerLock(); void H.Social.me().then(m => { if (m?.podium) achSetPodium(m.podium); }).catch(() => { /* 連不上就用存檔 */ }); achCheck(); achRender(); H.$('ach').classList.add('show'); const pb = H.$('ach').querySelector('.pb') as HTMLElement | null; pb?.scrollTo(0, 0); if (focus) { const c = H.$('achList').querySelector<HTMLElement>(`[data-a="${focus}"]`); if (c && pb) { pb.scrollTo(0, c.offsetTop - 120); c.classList.add('achHi'); setTimeout(() => c.classList.remove('achHi'), 1600); } } }
+export function achOpen(focus?: string) { if (document.pointerLockElement) document.exitPointerLock(); void H.Social.me().then(m => { if (m?.podium) achSetPodium(m.podium); if (m?.fish) achSetFish(m.fish); }).catch(() => { /* 連不上就用存檔 */ }); achCheck(); achRender(); H.$('ach').classList.add('show'); const pb = H.$('ach').querySelector('.pb') as HTMLElement | null; pb?.scrollTo(0, 0); if (focus) { const c = H.$('achList').querySelector<HTMLElement>(`[data-a="${focus}"]`); if (c && pb) { pb.scrollTo(0, c.offsetTop - 120); c.classList.add('achHi'); setTimeout(() => c.classList.remove('achHi'), 1600); } } }
 function achTabSeen() { const A = achS(); const before = A.fresh.length; A.fresh = achFreshAfterTabSeen(A.fresh, achTab, ACHS); if (A.fresh.length !== before) { H.persist(); } achDot(); }
 // 一工結束：記錄原本沒有的統計
 export function achShift(o: { worked: boolean; temp: boolean; waste: number; cracked: number; steals: number; caught: number; hitsTaken: number; thrown: number; ev: EvCfg | null; evDone: boolean; evEarly: boolean; cnt: number }) {

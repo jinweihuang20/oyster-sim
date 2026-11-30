@@ -9,7 +9,7 @@ export {
 export { initFeedback, openFb, fbShow } from './feedback';
 export {
   initAchievements, achS, AS, ACHS, achTitle, achAdd, achBump, achShiftGot, clearAchShiftGot,
-  achCheck, achDot, achHasAlert, achOpen, achShift, achSetPodium, type AchSave,
+  achCheck, achDot, achHasAlert, achOpen, achShift, achSetPodium, achSetFish, type AchSave,
 } from './achievements';
 export type { EvCfg, EvOdd } from './eventsTypes';
 export {

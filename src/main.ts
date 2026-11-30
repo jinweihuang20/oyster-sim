@@ -61,7 +61,7 @@ import { seatedGroundPetSpot, ownPetAnchorVisible } from './shop/petSeat';
 import {
   Social, initAnnounce, featAnnounce, featDots, initNotices, refreshNotices, hasUnreadNotices, initAdminTools, syncAdminBtn, initFriends, openFriends, friendHasAlert, initFeedback, openFb, fbShow,
   initAchievements, achS, AS, ACHS, achTitle, achAdd, achBump, achShiftGot, clearAchShiftGot,
-  achCheck, achDot, achHasAlert, achOpen, achShift, achSetPodium, type AchSave,
+  achCheck, achDot, achHasAlert, achOpen, achShift, achSetPodium, achSetFish, type AchSave,
   type EvCfg, type EvOdd,
   initEvents, setEvShown, evMeat, evHud, evFinish, evLeft, evRender, evFetch, evFetchFrom,
   evStart, evAgain, evLbOpen, evCfg, evSkew, evShown,
@@ -6864,6 +6864,7 @@ const pidText = () => myTag ? `${Social.myNick()} #${myTag}` : '';
 const refreshTag = () => Social.me().then(m => {
   if (m) myTag = m.tag;
   if (m?.podium) achSetPodium(m.podium);
+  if (m?.fish) achSetFish(m.fish);
   $('pidVal').textContent = pidText() || (m === null && !myTag ? '暫時連不上伺服器' : '讀取中…');
   ($('pidCopy') as HTMLButtonElement).style.display = myTag ? '' : 'none';
   syncAdminBtn(myTag);
