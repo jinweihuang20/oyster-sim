@@ -81,7 +81,10 @@ export function isAdminPlayer(tag = myTag()) {
 export function syncAdminBtn(tag?: string) {
   const btn = document.getElementById('oAdmin');
   if (!btn) return;
-  btn.style.display = isAdminPlayer(tag ?? myTag()) ? '' : 'none';
+  // 非管理者整顆藏掉（hidden＋display:none；主畫面功能列 CSS 有 display:flex!important，只改 style 會變成看得到按不了）
+  const on = isAdminPlayer(tag ?? myTag());
+  btn.hidden = !on;
+  btn.style.display = on ? '' : 'none';
 }
 
 async function api(path: string, init?: RequestInit): Promise<Response> {
