@@ -124,7 +124,7 @@ import { makeFpCigarette, makeExhalePuff, spawnAshSpeck, type FpCigarette, type 
 import { GOLD_SMOKE_TINT, encodeCosmetics } from './plaza/cosmetics';
 import { makeYardFloorMaps, GRILL_GRATE_Y, GRILL_NET_R } from './plaza/props';
 import { registerBrightRenderer, setSceneBrightness, clampBright, BRIGHT_DEF } from './world/sceneBrightness';
-import { renderDprBoost, onRenderDprChange } from './world/renderDpr';
+import { renderDprBoost, onRenderDprChange, pickRenderDpr, setFireworksDpr } from './world/renderDpr';
 import { postFxAllowed } from './world/postFx';
 import { initKtx2Loader } from './world/loadTex';
 import { applyShadowPolicy } from './world/shadowPolicy';
@@ -937,10 +937,13 @@ function applyPlazaShadowMode() {
   renderer.shadowMap.needsUpdate = true;
   shadowAcc = 0;
 }
+/** 實際畫布倍率：煙火／錄影暫時拉高時跟原本上限取較大，結束即還原 */
+function currentDpr() {
+  return pickRenderDpr(window.devicePixelRatio || 1, mobileDprCap(mix.eco), renderDprBoost());
+}
 /** 熱切省電／手機降載：關陰影、降 DPR；antialias／precision 僅啟動時套用（見 mobile.txt） */
 function applyEcoGfx() {
-  const dprCap = mobileDprCap(mix.eco);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, dprCap));
+  renderer.setPixelRatio(currentDpr());
   // 廣場已烘焙靜態光影 → bakedScene；否則桌機僅 sun 投影（PCF ≤1024）
   applyShadowPolicy(
     renderer,
@@ -6149,7 +6152,7 @@ function startPlazaBoats() {
     updSky();
   } catch (e) { console.error('plaza boats open', e); }
   // 外海高空煙火：白名單號碼可以放，全廣場一起看
-  try { openPlazaFireworks({ scene, client: plazaBoatClient, low: () => COARSE || mix.eco }); } catch (e) { console.error('plaza fireworks open', e); }
+  try { openPlazaFireworks({ scene, client: plazaBoatClient, low: () => false, onShow: on => setFireworksDpr(on) }); } catch (e) { console.error('plaza fireworks open', e); }
 }
 /** 主選單「釣魚」：這次進廣場改站碼頭棧橋端、面向大海（enterWalk 用掉就清；休閒房／競速不吃） */
 let plazaDockEnter = false;
@@ -7013,7 +7016,7 @@ function resize() {
   const { w, h } = viewSize();
   // 回前景時 DPR 偶爾變；與手機／省電上限對齊
   // 錄高畫質回放影片時暫時拉高（錄完馬上還原）
-  const dpr = renderDprBoost() ?? Math.min(window.devicePixelRatio || 1, mobileDprCap(mix.eco));
+  const dpr = currentDpr();
   if (Math.abs(renderer.getPixelRatio() - dpr) > 1e-3) renderer.setPixelRatio(dpr);
   const bufW = renderer.domElement.width, bufH = renderer.domElement.height;
   const wantW = Math.max(1, Math.floor(w * dpr)), wantH = Math.max(1, Math.floor(h * dpr));
@@ -7578,7 +7581,7 @@ if (poseK > 0.001 && lastPose === 'lie' && plazaMode && walking && !tpv) camPitc
   if (lamp.visible === plazaMode) lamp.visible = !plazaMode;
   skyDome.tick(viewCam(), t);
   plazaWx.tick(rdt, viewCam(), plazaMode && isPlazaActive(), plazaMode && plazaFishing());
-  // 手機自適應 DPR：只吃 60fps 遊玩中的幀（選單 15／靜止 30／外海／省電／錄影不計）
+  // 手機自適應 DPR：只吃 60fps 遊玩中的幀（選單 15／靜止 30／外海／省電／錄影／煙火暫時拉高 不計）
   if (COARSE) {
     const dprOk = !mix.eco && state === 'play' && minMs < 20 && renderDprBoost() == null
       && !(plazaMode && (plazaBoatsActive() || plazaFishing() || camera.position.x < -80));

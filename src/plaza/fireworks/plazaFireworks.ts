@@ -21,8 +21,10 @@ import {
 export type PlazaFireworksDeps = {
   scene: THREE.Scene;
   client: () => PlazaClient | null;
-  /** 手機／省電：火花少一點 */
+  /** 已不再降顆數；保留給舊呼叫端 */
   low: () => boolean;
+  /** 煙火開始／放完或離場：暫時拉高解析度（見 setFireworksDpr） */
+  onShow?: (on: boolean) => void;
 };
 
 const CALL_TIMEOUT_MS = 10_000;
@@ -48,6 +50,13 @@ let cdUntil = 0;
 let cdTimer: ReturnType<typeof setTimeout> | null = null;
 let fetchGen = 0;
 const bound = new WeakSet<PlazaClient>();
+let showBoost = false;
+function syncShow(on: boolean) {
+  if (showBoost === on) return;
+  showBoost = on;
+  D?.onShow?.(on);
+}
+
 type Pick = { tab: 'single' | 'show'; type: FwType; color: FwColor; mode: FwShowMode; sec: number };
 let pick: Pick = loadPick();
 
@@ -102,6 +111,7 @@ function startShow(raw: unknown, fromState: boolean) {
   soundIdx = s.bursts.findIndex(b => b.t / 1000 > t);
   if (soundIdx < 0) soundIdx = s.bursts.length;
   view.play(s, t0);
+  syncShow(true);
   // 公告不講是誰放的：只講有煙火、大概多久（從排程算）
   const el = nowSec() - t0;
   if (pendingMine || !fromState || s.mode !== 'single') toast(fwAnnounce(s, el, fromState && el > 1), '#ffd27a', 3.2, 'top');
@@ -361,14 +371,15 @@ export function closePlazaFireworks() {
   view?.dispose(); view = null;
   document.getElementById('fwBtn')?.remove();
   document.getElementById('fwPick')?.remove();
+  syncShow(false);
   D = null;
 }
 
 /** 每幀：沒在放直接 return（不跑任何東西） */
 export function tickPlazaFireworks(cam: THREE.Camera, viewH: number) {
-  if (!view || !show || closed) return;
+  if (!view || !show || closed) { syncShow(false); return; }
   const now = nowSec();
-  if (!view.tick(now, cam, viewH)) { show = null; syncPick(); return; }
+  if (!view.tick(now, cam, viewH)) { show = null; syncShow(false); syncPick(); return; }
   const t = now - showStart - SOUND_DELAY_S;
   const bs = show.bursts;
   // 這一幀炸開的發：最多響兩聲（連發、大秀收尾同一幀可能好幾發）

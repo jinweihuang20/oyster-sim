@@ -45,17 +45,17 @@ describe('煙火大秀：預算表跟伺服器同一張', () => {
     expect(fwAlive(burst(FW_KIND.kamuro))).toEqual([0.5, 2 + 4.83 + 0.4]);
   });
 
-  it('每一種樣式寫進池子的顆數剛好等於預算（不多寫、不少寫），手機版少畫', () => {
+  it('每一種樣式寫進池子的顆數剛好等於預算（不多寫、不少寫），手機／省電也畫滿', () => {
     for (let k = 0; k < 13; k++) {
       for (const low of [false, true]) {
         const b = burst(k);
         const buf = newFwBuffers(4096);
         expect(fillFwBurst(buf, 100, b, 5, low)).toBe(fwBurstCount(b, low));
       }
-      expect(fwBurstCount(burst(k), true)).toBeLessThan(fwBurstCount(burst(k), false));
+      expect(fwBurstCount(burst(k), true)).toBe(fwBurstCount(burst(k), false));
       expect(fwBurstCount(burst(k), false)).toBe(fwCost(k, 999));
     }
-    expect(sparksFor(14, true)).toBe(10);
+    expect(sparksFor(14, true)).toBe(14);
   });
 
   it('新樣式長得像名字：椰樹往上垂、十字星第二段才裂開、土星有環、笑臉朝東是平面', () => {

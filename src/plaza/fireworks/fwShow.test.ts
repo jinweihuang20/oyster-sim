@@ -64,10 +64,10 @@ describe('外海煙火：廣播內容', () => {
     expect(fwParticleCount(salvo, false)).toBe(14 * (56 + FW.trail));
   });
 
-  it('手機／省電少畫火花，但不少發數', () => {
+  it('手機／省電也畫滿火花（跟電腦同一顆數）', () => {
     expect(sparksFor(96, false)).toBe(96);
-    expect(sparksFor(96, true)).toBeLessThan(96);
-    expect(sparksFor(10, true)).toBeGreaterThanOrEqual(10);
+    expect(sparksFor(96, true)).toBe(96);
+    expect(sparksFor(10, true)).toBe(10);
   });
 
   it('同一場每台機器攤出一樣的粒子（方向、時間、顏色）', () => {

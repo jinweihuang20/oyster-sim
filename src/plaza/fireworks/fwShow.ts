@@ -48,8 +48,6 @@ export const FW = {
   pool: 2048,
   /** 同伺服器 MaxConcurrent */
   maxConcurrent: 1500,
-  /** 手機／省電：星只畫這個比例 */
-  lowK: 0.55,
   /** 海面高度（廣場地面 0） */
   waterY: -0.42,
   /** 點的世界尺寸（m）：大朵煙火靠放大點補密度，不加粒子數 */
@@ -183,9 +181,9 @@ export function normFwShow(x: unknown): FwShow | null {
   };
 }
 
-/** 這台要畫幾顆星（手機／省電少畫） */
-export function sparksFor(n: number, low: boolean) {
-  return low ? Math.max(Math.min(n, 10), Math.ceil(n * FW.lowK)) : n;
+/** 這台要畫幾顆星。無論手機／省電都畫滿（跟電腦同一顆數）；low 參數保留給舊呼叫端，已不再降。 */
+export function sparksFor(n: number, _low?: boolean) {
+  return n;
 }
 /** 這台實際要用的粒子數（一發） */
 export function fwBurstCount(b: FwBurst, low: boolean) {
