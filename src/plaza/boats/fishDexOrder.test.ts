@@ -19,12 +19,12 @@ describe('圖鑑排序：普通 → 稀有 → 傳說 → 巨物', () => {
     const v = mountFishDex(h);
     const cards = [...h.innerHTML.matchAll(/class="fdxCard t(\d)[^"]*" [^>]*data-sp="([^"]+)"/g)].map(m => ({ tier: +m[1], id: m[2] }));
     v.stop(false);
-    expect(cards).toHaveLength(37);
+    expect(cards).toHaveLength(52);
     expect(new Set(cards.map(c => c.id))).toEqual(new Set(FISH_SPECIES.map(s => s.id)));
     for (let i = 1; i < cards.length; i++) expect(cards[i].tier).toBeGreaterThanOrEqual(cards[i - 1].tier);
     for (const c of cards) expect(c.tier).toBe(FISH_SPECIES.find(s => s.id === c.id)!.tier);
     const count = [0, 1, 2, 3].map(t => cards.filter(c => c.tier === t).length);
-    expect(count).toEqual([10, 14, 8, 5]);
+    expect(count).toEqual([12, 17, 13, 10]);
     // 同一級照 FISH_SPECIES 順序（例：普通的韓國魚在小石斑之後、嘉鱲之前）
     for (const t of [0, 1, 2, 3]) expect(cards.filter(c => c.tier === t).map(c => c.id)).toEqual(FISH_SPECIES.filter(s => s.tier === t).map(s => s.id));
     expect(cards.slice(0, 10).map(c => c.id)).toEqual(['kurodai', 'kisu', 'aigo', 'aji', 'hata', 'isaki', 'hanguoyu', 'madai', 'bora', 'fugu']);

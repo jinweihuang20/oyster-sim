@@ -5,7 +5,7 @@
  */
 import { FISH_SPECIES, FISH_DESC, FISH_TIER, FISH_PHOTO } from './fishModel';
 import { fishThumb, mountFishViewer, releaseFish3d } from './fish3d';
-import { fishClue, fishRecLine } from './fishHints';
+import { fishClue, fishRecLine, fishReqLine } from './fishHints';
 
 export type FishDexRow = { kg: number; n: number };
 const LS_KEY = 'oysterFishDex1';
@@ -30,6 +30,25 @@ function save() {
 }
 /** 目前的圖鑑（唯讀） */
 export function fishDexRows(): ReadonlyMap<string, FishDexRow> { return load(); }
+/** 新魚種：到過對的時段地點（伺服器 FishState.seen），圖鑑多給一行明確線索；只增不減，存本機 */
+const LS_SEEN = 'oysterFishSeen1';
+let seen: Set<string> | null = null;
+function loadSeen(): Set<string> {
+  if (seen) return seen;
+  seen = new Set();
+  try { for (const v of JSON.parse(localStorage.getItem(LS_SEEN) || '[]') as unknown[]) if (typeof v === 'string' && FISH_SPECIES.some(s => s.id === v)) seen.add(v); } catch { /* 壞掉就當沒有 */ }
+  return seen;
+}
+export const fishSeen = (id: string) => loadSeen().has(id);
+/** 合併伺服器的 seen；有新的才存、回傳 true */
+export function fishSeenMerge(list: Iterable<string>) {
+  const s = loadSeen(); let ch = false;
+  for (const id of list) if (FISH_SPECIES.some(x => x.id === id) && !s.has(id)) { s.add(id); ch = true; }
+  if (ch) { try { localStorage.setItem(LS_SEEN, JSON.stringify([...s])); } catch { /* 滿了就算了 */ } }
+  return ch;
+}
+/** 測試用：清掉記憶體快取（重新從 localStorage 讀） */
+export function fishSeenResetForTest() { seen = null; }
 /** 合併（伺服器／剛釣到）：重量、條數都取大的；有變才存 */
 export function fishDexMerge(list: Iterable<{ sp: string; kg: number; n: number }>) {
   const m = load(); let ch = false;
@@ -75,7 +94,7 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
         <div class="fdxNav"><span class="fdxBack" role="button" tabindex="0">返回圖鑑</span><span class="fdxTier">${TIER[s.tier] ?? ''}</span></div>
         ${view}
         <h3 class="fdxName">${d ? esc(s.name) : '？？？'}</h3>
-        ${d ? `<p class="fdxStat">最大 ${kgS(d.kg)} kg・釣過 ${d.n} 條</p><p class="fdxHint fdxRec">${esc(fishRecLine(s.id))}</p><p class="fdxHint fdxClue">${esc(fishClue(s.id).replace('線索：', '出沒：'))}</p><p class="fdxDesc">${esc(FISH_DESC[s.id] ?? '')}</p>` : `<p class="fdxHint fdxClue">${esc(fishClue(s.id))}</p><p class="fdxDesc">還沒釣過。釣到之後才看得到牠的樣子、介紹和推薦假餌。</p>`}
+        ${d ? `<p class="fdxStat">最大 ${kgS(d.kg)} kg・釣過 ${d.n} 條</p><p class="fdxHint fdxRec">${esc(fishRecLine(s.id))}</p><p class="fdxHint fdxClue">${esc(fishReqLine(s.id) ?? fishClue(s.id).replace('線索：', '出沒：'))}</p><p class="fdxDesc">${esc(FISH_DESC[s.id] ?? '')}</p>` : `<p class="fdxHint fdxClue">${esc(fishClue(s.id, fishSeen(s.id)))}</p><p class="fdxDesc">還沒釣過。釣到之後才看得到牠的樣子、介紹和推薦假餌。</p>`}
       </div>`;
       const back = host.querySelector<HTMLElement>('.fdxBack')!;
       const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); detail = null; opts.onOpenDetail?.(null); render(); };

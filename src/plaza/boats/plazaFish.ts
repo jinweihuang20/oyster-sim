@@ -19,7 +19,7 @@ import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, 
 import { makeFishMesh, FISH_TIER } from './fishModel';
 import { HOIST_S, HOIST_HANG_S, HOIST_TIP_DROP, HOIST_CARD_U, fishLenM, fightCloseK, fightFishDepth, fightFishYaw, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistU, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth } from './fishHoist';
 import { makeFishFx, FX, type FishFx } from './fishFx';
-import { mountFishDex, fishDexMerge, type FishDexView } from './fishDex';
+import { mountFishDex, fishDexMerge, fishSeenMerge, type FishDexView } from './fishDex';
 import { ITEM_HINT, itemHintHtml } from './fishHints';
 import { makeFpViewmodel, loadFishFp, saveFishFp, type FpViewmodel, type FpPoseIn } from './fishFp';
 import { newFishPose, stepFishPose, applyFishPose, rodTipWorld, fishPoseCode, jerkTn, steerablePhase, type FishPoseIn, type FishPhase } from './fishPose';
@@ -101,6 +101,7 @@ const LURE_LOOK: Record<LureKey, { c: number; s: number }> = {
   minnow: { c: 0xd8e0e8, s: 0.75 }, jig: { c: 0xc4ccd6, s: 0.7 }, soft: { c: 0xd88a5a, s: 0.7 }, popper: { c: 0xf0e0a0, s: 0.8 },
   stickbait: { c: 0xeef4fa, s: 0.9 }, trollskirt: { c: 0xe24a8a, s: 0.95 }, slowjig: { c: 0xf0c040, s: 0.85 }, egi: { c: 0xf07a2a, s: 0.85 },
   vib: { c: 0x8fb4dc, s: 0.75 }, tairubber: { c: 0xe0502a, s: 0.75 }, deepcrank: { c: 0xc8dc3a, s: 0.8 }, squidjig: { c: 0xff8ab8, s: 0.8 },
+  glowjig: { c: 0x9af0c8, s: 0.85 }, flyfish: { c: 0x5a8ad0, s: 0.95 },
 };
 
 type HoldFish = { sp: string; name: string; tier: number; kg: number; val: number };
@@ -337,7 +338,10 @@ async function fetchState() {
   hold = ((g(s, 'hold') ?? []) as any[]).map(normFish).filter((f): f is HoldFish => !!f);
   holdN = hold.length; holdVal = num(g(s, 'holdVal'));
   dex = new Map(((g(s, 'dex') ?? []) as any[]).map(o => [String(g(o, 'sp') ?? ''), { kg: num(g(o, 'kg')), n: num(g(o, 'n')) }]));
-  const ch = fishDexMerge([...dex].map(([sp, d]) => ({ sp, kg: d.kg, n: d.n })));
+  const chDex = fishDexMerge([...dex].map(([sp, d]) => ({ sp, kg: d.kg, n: d.n })));
+  // 新魚種第二段線索：伺服器說到過對的時段地點的魚（舊伺服器沒有 seen）
+  const chSeen = fishSeenMerge(((g(s, 'seen') ?? []) as unknown[]).map(String));
+  const ch = chDex || chSeen;
   if (panelOn && (panelTab !== 'dex' || ch)) renderPanel();
 }
 export function onFishBig(e: { connId: string; nick: string; name: string; kg: number; tier?: number }) {
@@ -454,16 +458,29 @@ async function abandonStale(n: NonNullable<ReturnType<FishCtx['net']>>) {
 /** 拋竿：先清掉斷線留下的上一竿；伺服器還說「拉扯中」（自己這邊早就不在拉了）就放棄它再拋一次 */
 async function castOnServer(n: NonNullable<ReturnType<FishCtx['net']>>, p: number) {
   if (staleLine) await abandonStale(n);
-  let r = await n.fish('FishCast', sm.gear, sm.item, p, castH);
+  let r = await castCall(n, p);
   if (r?.err === 'fighting' && C && sm.phase === 'cast') {
     const a = await abandonStale(n);
-    if (a?.ok && C && sm.phase === 'cast') r = await n.fish('FishCast', sm.gear, sm.item, p, castH);
+    if (a?.ok && C && sm.phase === 'cast') r = await castCall(n, p);
   }
   return r;
 }
+/** 客戶端釣魚版本：2＝認得 2026-11-30 新魚種（伺服器 FishCast2 才會給新魚） */
+export const FISH_CLIENT_V = 2;
+const cast2 = { old: false };
+/** 拋竿：新伺服器用 FishCast2（帶版本）；舊伺服器沒有這個方法就退回 FishCast（之後都直接用舊的） */
+export async function fishCastV(n: Pick<BoatNet, 'fish'>, st: { old: boolean }, gear: Gear, item: ItemKey, p: number, h: number) {
+  if (!st.old) {
+    const r = await n.fish('FishCast2', gear, item, p, h, FISH_CLIENT_V);
+    if (r?.err !== 'old_server') return r;
+    st.old = true;
+  }
+  return n.fish('FishCast', gear, item, p, h);
+}
+const castCall = (n: NonNullable<ReturnType<FishCtx['net']>>, p: number) => fishCastV(n, cast2, sm.gear, sm.item, p, castH);
 /** 重新連上廣場（自動重連／手動重連／換新連線）：重新問狀態、不要沿用斷線時的「舊伺服器」判斷 */
 export function fishRejoined() {
-  oldServer = false; ok = false; fetchTries = 0; fetchT = 0.3;
+  oldServer = false; ok = false; fetchTries = 0; fetchT = 0.3; cast2.old = false;
   if (!C) return;
   const n = C.net();
   // 斷線期間收魚失敗、或伺服器說拉扯中的那一竿：先放棄掉，之後才拋得出去

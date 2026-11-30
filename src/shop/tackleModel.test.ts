@@ -52,7 +52,7 @@ describe('雜貨店釣具卡片的 3D 縮圖', () => {
     for (const l of FISH.lures) expect(html).toContain(`data-tk="${l.k}"`);
     for (const b of FISH.baits.filter(x => x.id)) expect(html).toContain(`data-tk="${b.k}"`);
     expect(html).not.toContain('data-tk="oyster"');
-    expect((html.match(/data-tk="/g) ?? []).length).toBe(FISH.lures.length + 3);
+    expect((html.match(/data-tk="/g) ?? []).length).toBe(FISH.lures.length + 4);
     expect(html).not.toContain('data-fbuy');
     expect((html.match(/data-fishbuy="/g) ?? []).length).toBe(fishShopRows().length);
   });

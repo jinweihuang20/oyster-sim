@@ -23,6 +23,8 @@ export const LURE_GOOD: Record<LureKey, string> = {
   tairubber: '路亞：沉到底慢慢等速收，貼底的魚最愛',
   deepcrank: '路亞：按住收線就自己潛到中深層，最好上手',
   squidjig: '路亞：中底層輕抽短停，專釣軟絲、花枝、章魚，白帶魚也愛',
+  glowjig: '進階大物：天黑才會發光，深夜沉到深處輕抽慢落，引出深海的大傢伙',
+  flyfish: '進階大物：坐船拖釣，外海追飛魚的快速大魚最愛',
 };
 
 export type FishShopRow = {
@@ -52,7 +54,7 @@ export function fishShopRows(): FishShopRow[] {
     { id: FISH.rods.lure.id, n: FISH.rods.lure.n, price: FISH.rods.lure.price, kind: 'rod', good: '拋假魚、靠收線節奏引魚：比較難，但大魚和稀有魚比較多；坐船還能拖釣', bad: '引魚要抓節奏，假魚斷線就沒了', once: true },
     ...FISH.baits.filter(b => b.id).map(b => ({
       id: b.id, n: `${b.n}（${b.pack} 個）`, price: b.price, kind: 'bait' as const, pack: b.pack, tk: b.k,
-      good: b.k === 'shrimp' ? '垂釣用，什麼魚都吃一點' : b.k === 'worm' ? '垂釣用，魚比較愛咬，也比較容易釣到大魚' : '垂釣用，晚上特別有效，白帶魚愛吃',
+      good: b.k === 'shrimp' ? '垂釣用，什麼魚都吃一點' : b.k === 'worm' ? '垂釣用，魚比較愛咬，也比較容易釣到大魚' : b.k === 'mackerel' ? '垂釣用的大餌：小魚吞不下、咬得比較少，但大魚和巨物多' : '垂釣用，晚上特別有效，白帶魚愛吃',
       bad: '魚咬了（不管有沒有釣到）就用掉一個',
     })),
     ...FISH.lures.map(l => ({

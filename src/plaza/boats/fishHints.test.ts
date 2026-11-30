@@ -2,16 +2,16 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readFileSync } from 'fs';
 import { FISH_SPECIES } from './fishModel';
 import { LURE_KEYS, ITEM_NAME, type ItemKey } from './fishLogic';
-import { FISH_TAGS, ITEM_LIKES, LURE_FAV, BIG_LURES, SQUID_LURES, ITEM_HINT, itemHintLine, itemHintHtml, itemGood, fishClue, fishRecLine, fishBestLures } from './fishHints';
+import { FISH_TAGS, ITEM_LIKES, LURE_FAV, BIG_LURES, SQUID_LURES, ITEM_HINT, FISH_REQ, itemHintLine, itemHintHtml, itemGood, fishClue, fishRecLine, fishBestLures } from './fishHints';
 import { fishDexOrder, mountFishDex, fishDexMerge } from './fishDex';
 import { fishShopRows, fishShopHtml } from '../../shop/fishShop';
 
 const nm = (id: string) => FISH_SPECIES.find(s => s.id === id)!.name;
-const ALL_ITEMS: ItemKey[] = [...LURE_KEYS, 'oyster', 'shrimp', 'worm', 'squid'];
+const ALL_ITEMS: ItemKey[] = [...LURE_KEYS, 'oyster', 'shrimp', 'worm', 'squid', 'mackerel'];
 
 describe('CR-23 假餌／餌料提示', () => {
-  it('12 種假魚＋4 種餌都有水層釣法和目標魚，寫的魚都真的對味（伺服器標籤或 FishLureFav）', () => {
-    expect(LURE_KEYS.length).toBe(12);
+  it('14 種假魚＋5 種餌都有水層釣法和目標魚，寫的魚都真的對味（伺服器標籤或 FishLureFav）', () => {
+    expect(LURE_KEYS.length).toBe(14);
     for (const k of ALL_ITEMS) {
       const h = ITEM_HINT[k];
       expect(h.how.length, k).toBeGreaterThan(2);
@@ -53,8 +53,8 @@ describe('CR-23 假餌／餌料提示', () => {
 });
 
 describe('CR-23 圖鑑線索／推薦', () => {
-  it('37 種魚都有線索（不洩露魚名）和推薦', () => {
-    expect(FISH_SPECIES.length).toBe(37);
+  it('52 種魚都有線索（不洩露魚名）和推薦', () => {
+    expect(FISH_SPECIES.length).toBe(52);
     for (const s of FISH_SPECIES) {
       expect(FISH_TAGS[s.id], s.id).toBeTruthy();
       const c = fishClue(s.id), r = fishRecLine(s.id);
@@ -138,6 +138,15 @@ describe.skipIf(!existsSync(SRV))('跟伺服器 PlazaWorld.Fish.cs 一致', () =
     for (const [, k, list] of ents) expect(LURE_FAV[k as keyof typeof LURE_FAV], k).toEqual(arr(list));
     expect(arr(src.match(/FishBigLures = \[([^\]]*)\]/)![1])).toEqual([...BIG_LURES]);
     expect(arr(src.match(/FishSquidLures = \[([^\]]*)\]/)![1])).toEqual([...SQUID_LURES]);
+  });
+  it('FishReq（新魚種出現條件的推薦餌）', () => {
+    const req = readFileSync(SRV.replace('PlazaWorld.Fish.cs', 'PlazaWorld.FishReq.cs'), 'utf8');
+    const ents = [...req.matchAll(/\["([a-z]+)"\] = new\(c => .*?, It\(([^)]*)\), ([\d.]+), /g)];
+    expect(ents.length).toBe(Object.keys(FISH_REQ).length);
+    for (const [, id, items, other] of ents) {
+      expect([...FISH_REQ[id].items], id).toEqual([...items.matchAll(/"([a-z]+)/g)].map(m => m[1]));
+      expect(!!FISH_REQ[id].only, id).toBe(Number(other) === 0);
+    }
   });
   it('FishLikes', () => {
     const body = src.slice(src.indexOf('static IEnumerable<string> FishLikes'), src.indexOf('if (c.Troll)', src.indexOf('static IEnumerable<string> FishLikes')));

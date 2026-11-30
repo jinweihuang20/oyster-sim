@@ -20,7 +20,7 @@ const st = (o: Partial<LureSt>): LureSt => ({ dist: 10, depth: 0.5, holdS: 0, ho
 
 describe('4 種新假餌：顫泳餌、鯛魚頭、深潛胖胖餌、小透抽軟餌', () => {
   it('名單接在後面、價格、id、名字、說明、拋竿距離、水層', () => {
-    expect(LURE_KEYS.slice(8)).toEqual(NEW_LURES);
+    expect(LURE_KEYS.slice(8, 12)).toEqual(NEW_LURES);
     const rows = Object.fromEntries(FISH.lures.map(l => [l.k, l]));
     expect([rows.vib, rows.tairubber, rows.deepcrank, rows.squidjig].map(l => [l.id, l.n, l.price])).toEqual([
       ['fishLureVib', '顫泳餌', 2_600], ['fishLureTaiRubber', '鯛魚頭', 3_600], ['fishLureDeepCrank', '深潛胖胖餌', 2_400], ['fishLureSquidJig', '小透抽軟餌', 3_400],
@@ -103,8 +103,8 @@ describe('4 種新假餌：顫泳餌、鯛魚頭、深潛胖胖餌、小透抽�
     }
     const html = fishShopHtml({ money: 99_999, meds: {} }, { rod: '<svg></svg>', bait: '<svg></svg>', lure: '<svg></svg>' }, { qtyHtml: () => '', px: (_k, b) => b, pxHtml: (_k, b) => `$${b}`, pxCd: () => '' });
     for (const n of ['顫泳餌', '鯛魚頭', '深潛胖胖餌', '小透抽軟餌']) expect(html).toContain(n);
-    expect(TACKLE_KEYS.filter(k => (LURE_KEYS as readonly string[]).includes(k))).toHaveLength(12);
-    expect((html.match(/data-tk="/g) ?? []).length).toBe(15);
+    expect(TACKLE_KEYS.filter(k => (LURE_KEYS as readonly string[]).includes(k))).toHaveLength(14);
+    expect((html.match(/data-tk="/g) ?? []).length).toBe(18);
     const sz = (k: string) => { const g = buildTackleGeometry(k)!; const v = g.boundingBox!.getSize(new THREE.Vector3()); g.dispose(); return v; };
     // 顫泳餌側扁（高比寬多）、胖胖餌圓胖（比米諾高）、布捲細長
     expect(sz('vib').y).toBeGreaterThan(sz('vib').z * 1.5);
@@ -116,15 +116,15 @@ describe('4 種新假餌：顫泳餌、鯛魚頭、深潛胖胖餌、小透抽�
 
 describe('12 種新魚（第 25～36 號）', () => {
   it('接在韓國魚後面、稀有度、只寫外觀的說明', () => {
-    expect(FISH_SPECIES).toHaveLength(37);
+    expect(FISH_SPECIES).toHaveLength(52);
     expect(FISH_SPECIES[24].id).toBe('hanguoyu');
-    expect(FISH_SPECIES.slice(25).map(s => [s.id, s.name, s.tier])).toEqual([
+    expect(FISH_SPECIES.slice(25, 37).map(s => [s.id, s.name, s.tier])).toEqual([
       ['madai', '嘉鱲', 0], ['bora', '烏魚', 0], ['fugu', '河豚', 0],
       ['akahata', '紅鰷', 1], ['hirame', '比目魚', 1], ['kamasu', '金梭魚', 1], ['tako', '章魚', 1],
       ['ei', '魟魚', 2], ['ryugu', '皇帶魚', 2],
       ['manta', '鬼蝠魟', 3], ['jinbei', '鯨鯊', 3], ['daiouika', '大王烏賊', 3],
     ]);
-    expect(new Set(FISH_SPECIES.map(s => s.id)).size).toBe(37);
+    expect(new Set(FISH_SPECIES.map(s => s.id)).size).toBe(52);
     const lureNames = FISH.lures.map(l => l.n).concat(FISH.baits.map(b => b.n));
     for (const id of NEW_SP) {
       const d = FISH_DESC[id];
@@ -186,7 +186,7 @@ describe('12 種新魚（第 25～36 號）', () => {
     };
     fishDexMerge([{ sp: 'jinbei', kg: 612.5, n: 1 }, { sp: 'tako', kg: 3.2, n: 2 }]);
     const h = host(); const v = mountFishDex(h);
-    expect((h.innerHTML.match(/class="fdxCard /g) || []).length).toBe(37);
+    expect((h.innerHTML.match(/class="fdxCard /g) || []).length).toBe(52);
     expect(h.innerHTML).toContain('鯨鯊'); expect(h.innerHTML).toContain('章魚');
     expect(h.innerHTML).not.toContain('大王烏賊');
     expect(h.innerHTML).toContain('最大 612.5 kg・1 條'); expect(h.innerHTML).toMatch(/fdxCard t3[^"]*" [^>]*data-sp="jinbei"/);
