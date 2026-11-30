@@ -79,6 +79,22 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
   let detail: string | null = null;
   let stopViewer: (() => void) | null = null;
   let thumbJob = 0;
+  // 返回圖鑑時回到原本捲到的位置：記住打開詳情前，實際在捲的那一層（host 自己或外層面板）
+  let listScroll: { el: HTMLElement; top: number } | null = null;
+  const scroller = (): HTMLElement => {
+    if (typeof getComputedStyle !== 'function') return host;
+    for (let e: HTMLElement | null = host; e && e.parentElement; e = e.parentElement) {
+      const oy = getComputedStyle(e).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && e.scrollHeight > e.clientHeight + 1) return e;
+    }
+    return host;
+  };
+  const saveList = () => { if (!detail) { const el = scroller(); listScroll = { el, top: el.scrollTop }; } };
+  const restoreList = () => {
+    const sv = listScroll; listScroll = null; if (!sv) return;
+    const put = () => { if (!detail && sv.el.isConnected) sv.el.scrollTop = sv.top; };
+    put(); if (typeof requestAnimationFrame === 'function') requestAnimationFrame(put);
+  };
   const render = () => {
     stopViewer?.(); stopViewer = null;
     cancelAnimationFrame(thumbJob);
@@ -97,7 +113,7 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
         ${d ? `<p class="fdxStat">最大 ${kgS(d.kg)} kg・釣過 ${d.n} 條</p><p class="fdxHint fdxRec">${esc(fishRecLine(s.id))}</p><p class="fdxHint fdxClue">${esc(fishReqLine(s.id) ?? fishClue(s.id).replace('線索：', '出沒：'))}</p><p class="fdxDesc">${esc(FISH_DESC[s.id] ?? '')}</p>` : `<p class="fdxHint fdxClue">${esc(fishClue(s.id, fishSeen(s.id)))}</p><p class="fdxDesc">還沒釣過。釣到之後才看得到牠的樣子、介紹和推薦假餌。</p>`}
       </div>`;
       const back = host.querySelector<HTMLElement>('.fdxBack')!;
-      const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); detail = null; opts.onOpenDetail?.(null); render(); };
+      const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); detail = null; opts.onOpenDetail?.(null); render(); restoreList(); };
       back.addEventListener('click', go);
       back.addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter') go(e); });
       if (!photo) stopViewer = mountFishViewer(host.querySelector<HTMLCanvasElement>('.fdxCv')!, s.id, !d);
@@ -113,7 +129,7 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
       return `<div class="fdxCard t${s.tier}${d ? '' : ' no'}" role="button" tabindex="0" data-sp="${s.id}"><span class="fdxTier">${TIER[s.tier] ?? ''}</span><span class="fdxImg">${img}</span><b>${d ? esc(s.name) : '？？？'}</b><small>${d ? `最大 ${kgS(d.kg)} kg・${d.n} 條` : '還沒釣過'}</small></div>`;
     }).join('')}</div>`;
     host.querySelectorAll<HTMLElement>('.fdxCard').forEach(c => {
-      const open = (e: Event) => { e.preventDefault(); e.stopPropagation(); detail = c.dataset.sp!; opts.onOpenDetail?.(detail); render(); host.scrollTop = 0; };
+      const open = (e: Event) => { e.preventDefault(); e.stopPropagation(); saveList(); detail = c.dataset.sp!; opts.onOpenDetail?.(detail); render(); host.scrollTop = 0; const sc = listScroll?.el; if (sc && sc !== host) sc.scrollTop = 0; };
       c.addEventListener('click', open);
       c.addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter') open(e); });
     });
@@ -134,6 +150,6 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
   return {
     refresh() { render(); },
     stop(release = true) { stopViewer?.(); stopViewer = null; cancelAnimationFrame(thumbJob); if (release) releaseFish3d(); },
-    open(id) { detail = id && FISH_SPECIES.some(s => s.id === id) ? id : null; opts.onOpenDetail?.(detail); render(); if (detail) host.scrollTop = 0; },
+    open(id) { const nx = id && FISH_SPECIES.some(s => s.id === id) ? id : null; if (nx) saveList(); const back = !!detail && !nx; detail = nx; opts.onOpenDetail?.(detail); render(); if (detail) host.scrollTop = 0; else if (back) restoreList(); },
   };
 }
