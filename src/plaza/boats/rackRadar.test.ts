@@ -100,6 +100,8 @@ describe('海面小雷達：船頭朝上座標', () => {
   it('場景用一個 InstancedMesh 畫自己棚的高空光柱（容量 8、不裁切、不受霧擋住）', () => {
     const scene = readFileSync('src/plaza/boats/boatScene.ts', 'utf8');
     const racks = readFileSync('src/plaza/boats/plazaRacks.ts', 'utf8');
+    const boats = readFileSync('src/plaza/boats/plazaBoats.ts', 'utf8');
+    const src = readFileSync('src/plaza/boats/rackRadar.ts', 'utf8');
     const css = readFileSync('src/style.css', 'utf8');
     expect(scene).toContain('plazaRackBeacons');
     expect(scene).toContain('RACK_BEACON.cap');
@@ -109,5 +111,103 @@ describe('海面小雷達：船頭朝上座標', () => {
     expect(css).toContain('#boatRadar');
     expect(css).toContain('pointer-events:none');
     expect(css).not.toMatch(/#boatRadar[^}]*backdrop-filter/);
+    expect(racks).toContain('C?.players?.()');
+    expect(boats).toContain('remoteList()');
+    expect(src).toContain("kind: 'player'");
+    expect(src).toContain('#e11d2e');
+    expect(src).not.toMatch(/player[\s\S]{0,400}requestAnimationFrame/);
+  });
+});
+
+describe('海面小雷達：其他玩家紅點', () => {
+  const boat = { x: 10, z: 20, h: 0 };
+  const base = {
+    boat, me: 'me', now,
+    pier: { x: 10, z: 20 },
+    racks: [] as RackDto[],
+  };
+  it('船頭朝上：前方、右方、後方座標與蚵棚同一套換算', () => {
+    const marks = buildRadarMarks({
+      ...base,
+      players: [
+        { x: 10, z: 10 },   // 船前方 10 m（-z）
+        { x: 18, z: 20 },   // 右方 8 m
+        { x: 10, z: 35 },   // 後方 15 m
+        { x: 2, z: 20 },    // 左方 8 m
+      ],
+    });
+    const pts = marks.filter(m => m.kind === 'player');
+    expect(pts).toHaveLength(4);
+    const front = pts.find(m => Math.abs(m.y + 10) < 1e-9 && Math.abs(m.x) < 1e-9)!;
+    const right = pts.find(m => Math.abs(m.x - 8) < 1e-9 && Math.abs(m.y) < 1e-9)!;
+    const back = pts.find(m => Math.abs(m.y - 15) < 1e-9 && Math.abs(m.x) < 1e-9)!;
+    const left = pts.find(m => Math.abs(m.x + 8) < 1e-9 && Math.abs(m.y) < 1e-9)!;
+    expect(front.clamped).toBe(false);
+    expect(right.dist).toBeCloseTo(8);
+    expect(back.dist).toBeCloseTo(15);
+    expect(left.dist).toBeCloseTo(8);
+  });
+  it('船轉向後，世界前方仍畫在雷達上方', () => {
+    const h = Math.PI / 2;
+    const marks = buildRadarMarks({
+      ...base,
+      boat: { x: 0, z: 0, h },
+      pier: { x: 0, z: 0 },
+      players: [{ x: -40, z: 0 }, { x: 0, z: -25 }],
+    });
+    const pts = marks.filter(m => m.kind === 'player');
+    const ahead = pts.find(m => Math.abs(m.y + 40) < 1e-9)!;
+    const right = pts.find(m => Math.abs(m.x - 25) < 1e-9)!;
+    expect(ahead.x).toBeCloseTo(0);
+    expect(right.y).toBeCloseTo(0);
+  });
+  it('超出顯示半徑就不畫，不會貼在圓邊；剛好在半徑內會畫', () => {
+    const marks = buildRadarMarks({
+      ...base,
+      players: [
+        { x: 10, z: 20 - 100 },          // 正好 100 m 前方：畫
+        { x: 10, z: 20 - 100.01 },       // 稍稍超出：不畫
+        { x: 10 + 80, z: 20 - 80 },      // 斜向 113.1 m：不畫
+        { x: 10 + 60, z: 20 - 80 },      // 斜向 100 m：畫
+        { x: 10, z: 20 - 200 },          // 很遠：不畫、也不 clamp
+      ],
+    });
+    const pts = marks.filter(m => m.kind === 'player');
+    expect(pts).toHaveLength(2);
+    expect(pts.every(m => !m.clamped && m.dist <= RACK_RADAR.range)).toBe(true);
+    expect(pts.some(m => Math.abs(m.y + 100) < 1e-9)).toBe(true);
+    expect(pts.some(m => Math.abs(m.dist - 100) < 1e-6)).toBe(true);
+    expect(marks.some(m => m.kind === 'player' && m.clamped)).toBe(false);
+  });
+  it('NPC 不畫；沒有玩家名單時標記跟原本一樣', () => {
+    const withNpc = buildRadarMarks({
+      ...base,
+      players: [
+        { x: 10, z: 10, isNpc: true },
+        { x: 20, z: 20, isNpc: false },
+      ],
+    });
+    const pts = withNpc.filter(m => m.kind === 'player');
+    expect(pts).toHaveLength(1);
+    expect(pts[0].x).toBeCloseTo(10);
+    expect(pts[0].y).toBeCloseTo(0);
+
+    const noList = buildRadarMarks({
+      boat: { x: 0, z: 0, h: 0 }, me: 'me', now,
+      pier: { x: 0, z: 200 },
+      racks: [rack({ id: 3, ok: '', n: 5, x: 0, z: -40 })],
+    });
+    expect(noList.some(m => m.kind === 'player')).toBe(false);
+    expect(noList.some(m => m.kind === 'public' && m.y === -40)).toBe(true);
+    expect(noList.some(m => m.kind === 'pier')).toBe(true);
+  });
+  it('紅點在常見雷達尺寸下直徑約 3–4 CSS px，DPR 變了看起來一樣大', () => {
+    const diam = (css: number) => 2 * Math.max(1.6, css * RACK_RADAR.playerR);
+    for (const css of [96, 108, 120]) {
+      expect(diam(css)).toBeGreaterThanOrEqual(3);
+      expect(diam(css)).toBeLessThanOrEqual(4);
+    }
+    // canvas 邊長含 DPR：CSS 直徑不變
+    expect(diam(108)).toBeCloseTo((2 * Math.max(1.6, 216 * RACK_RADAR.playerR)) / 2);
   });
 });

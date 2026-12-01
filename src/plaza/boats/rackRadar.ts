@@ -21,6 +21,11 @@ export const RACK_RADAR = {
   rings: [50, 100] as const,
   /** 約 11 Hz，不要每幀重畫以免手機發熱 */
   interval: 0.09,
+  /**
+   * 其他玩家紅點半徑（相對 canvas 邊長）。
+   * canvas 已含 DPR，96–120 CSS px 的雷達上直徑約 3.2–4.0 CSS px，不會太大。
+   */
+  playerR: 0.0165,
 } as const;
 
 export type RackBeaconState = 'none' | 'grow' | 'ripe';
@@ -57,7 +62,7 @@ export function rackRadarCovered(cls: { contains(c: string): boolean } | string)
   return RADAR_COVER.some(has);
 }
 
-export type RadarMarkKind = 'pier' | 'public' | 'other' | 'mineGrow' | 'mineRipe';
+export type RadarMarkKind = 'pier' | 'public' | 'other' | 'mineGrow' | 'mineRipe' | 'player';
 export type RadarMark = {
   kind: RadarMarkKind;
   x: number; y: number;
@@ -67,6 +72,9 @@ export type RadarMark = {
   rot?: number;
 };
 
+/** 開船雷達上的其他玩家（用本機已同步的位置，不另向伺服器要資料） */
+export type RadarPlayer = { x: number; z: number; isNpc?: boolean };
+
 export function buildRadarMarks(o: {
   boat: { x: number; z: number; h: number };
   racks: readonly RackDto[];
@@ -75,6 +83,8 @@ export function buildRadarMarks(o: {
   pier: { x: number; z: number };
   range?: number;
   clampR?: number;
+  /** 其他玩家；NPC 不畫；超出 range 就不畫（不貼邊） */
+  players?: readonly RadarPlayer[];
 }): RadarMark[] {
   const range = o.range ?? RACK_RADAR.range, clampR = o.clampR ?? RACK_RADAR.clampR;
   const { boat } = o;
@@ -90,6 +100,16 @@ export function buildRadarMarks(o: {
       marks.push({ kind: st === 'ripe' ? 'mineRipe' : 'mineGrow', ...radarClamp(loc.x, loc.y, clampR) });
     } else if (Math.hypot(loc.x, loc.y) <= range) {
       marks.push({ kind: isPrivate(r) ? 'other' : 'public', x: loc.x, y: loc.y, dist: Math.hypot(loc.x, loc.y), clamped: false });
+    }
+  }
+  if (o.players) {
+    for (const p of o.players) {
+      if (p.isNpc) continue;
+      const loc = rackWorldToRadar(p.x - boat.x, p.z - boat.z, boat.h);
+      const dist = Math.hypot(loc.x, loc.y);
+      // 超出顯示半徑就不畫，不貼邊（跟別人的蚵棚一樣）
+      if (dist > range) continue;
+      marks.push({ kind: 'player', x: loc.x, y: loc.y, dist, clamped: false });
     }
   }
   return marks;
@@ -157,7 +177,19 @@ export function paintRackRadar(ctx: CanvasRenderingContext2D, size: number, mark
     ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.stroke();
   }
 
-  // 船頭永遠朝上：中心小箭頭
+  // 其他玩家：小紅點，畫在自己箭頭下面；不閃爍
+  for (const m of marks) {
+    if (m.kind !== 'player') continue;
+    const x = px(m), y = py(m), r = Math.max(1.6, size * RACK_RADAR.playerR);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#e11d2e';
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.8, size * 0.008);
+    ctx.strokeStyle = 'rgba(12,22,36,0.9)';
+    ctx.stroke();
+  }
+
+  // 船頭永遠朝上：中心小箭頭（自己／本船的標記，不加紅點以免疊在一起）
   const ah = Math.max(6, size * 0.07), aw = Math.max(4, size * 0.038);
   ctx.beginPath();
   ctx.moveTo(cx, cy - ah); ctx.lineTo(cx + aw, cy + ah * 0.55); ctx.lineTo(cx, cy + ah * 0.18); ctx.lineTo(cx - aw, cy + ah * 0.55);
