@@ -1168,7 +1168,7 @@ type Fisher = { rigRef?: PlayerRig;
   post: (rig: PlayerRig, dt: number, hidden: boolean) => void;
 };
 const fishers = new Map<string, Fisher>();
-const _ft = new THREE.Vector3(), _fe = { x: 0, z: 0 }, _fly = { x: 0, y: 0, z: 0 }, _fm = { x: 0, y: 0, z: 0 }, _fc = { x: 0, y: 0, z: 0 };
+const _ft = new THREE.Vector3(), _fAim = new THREE.Vector3(), _fe = { x: 0, z: 0 }, _fly = { x: 0, y: 0, z: 0 }, _fm = { x: 0, y: 0, z: 0 }, _fc = { x: 0, y: 0, z: 0 };
 let fisherLineMat: THREE.LineBasicMaterial | null = null, fisherBobGeo: THREE.SphereGeometry | null = null, fisherFloatMat: THREE.MeshLambertMaterial | null = null, fisherLureMat: THREE.MeshLambertMaterial | null = null, frameDt = 0.016;
 /** 舊版客戶端（只有船上、沒有線長）：當成拋 7 m */
 function onFishPose(e: { connId: string; dx: number; dz: number; yaw: number; st: number }) {
@@ -1221,7 +1221,10 @@ function poseFisher(f: Fisher, rig: PlayerRig, dt: number, hidden: boolean) {
     rig.outer.rotation.y = f.yaw;
   }
   stepFishPose(f.pose, inp, dt);
-  applyFishPose(rig, f.pose, f.rod, inp);
+  // 竿子往線頭彎：用上一幀畫好的線頭（線還沒畫過／沒在畫＝預設彎向）
+  let aim: THREE.Vector3 | null = null;
+  if (f.line && f.line.visible) { const la = (f.line.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array; aim = _fAim.set(la[3], la[4], la[5]); }
+  applyFishPose(rig, f.pose, f.rod, inp, 0, aim, dt);
   // 線＋浮標／假魚：拋多遠、往哪拋就落在哪
   // 線在水裡、或正在甩竿（知道落點了）：線頭跟自己畫面一樣飛出去
   const lineOn = !hidden && (fishLineOut(f.st) || ((f.st & 15) === 3 && f.cd > 0));

@@ -177,7 +177,7 @@ const fpFightIn = { steer: 0, pull: 0, ten: 0 };
 const fpIn: FpPoseIn = { phase: 'off', twitch: 0, fight: null };
 /** 前景要的拉魚輸入：玩家搖桿左右、魚（線）在鏡頭的哪一邊（正＝左）、張力 */
 function fillFpIn() {
-  fpIn.phase = poseIn.phase; fpIn.twitch = poseIn.twitch; fpIn.fight = null;
+  fpIn.phase = poseIn.phase; fpIn.twitch = poseIn.twitch; fpIn.fight = null; fpIn.aim = lineAim();
   if (poseIn.phase === 'fight' && sm.fight) {
     const cy = camYawNow();
     let d = cy == null ? 0 : aimH() - cy;
@@ -188,6 +188,9 @@ function fillFpIn() {
   return fpIn;
 }
 const myPose = newFishPose();
+/** 線頭（世界座標，上一幀畫好的線）：竿子往這邊彎；線沒在畫＝null */
+const _aim = new THREE.Vector3();
+function lineAim() { return gfx && gfx.g.visible ? _aim.set(gfx.pos[3], gfx.pos[4], gfx.pos[5]) : null; }
 const poseIn: FishPoseIn = { phase: 'off', power: 0, reel: false, tension: 0, lure: false, twitch: 0, jerk: 0 };
 let ffx: FishFx | null = null, bubbleT = 0, inkT = 0, fightX = 0, fightZ = 0;
 let gfx: { g: THREE.Group; line: THREE.Line; pos: Float32Array; bob: THREE.Mesh; bobMat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; shMat: THREE.MeshBasicMaterial } | null = null;
@@ -1222,10 +1225,12 @@ function drawReplay(dt: number) {
   rpPose.lean = fr[RF.lean]; rpPose.bend = fr[RF.bend]; rpPose.crank = fr[RF.crank]; rpPose.brace = fr[RF.brace];
   rpPose.steer = fr[RF.steer]; rpPose.steerK = fr[RF.steerK];
   rpIn.phase = RP_PHASE[Math.round(fr[RF.phase])] ?? 'hold'; rpIn.reel = fr[RF.reel] > 0.5; rpIn.lure = gear === 'lure'; rpIn.tension = fr[RF.ten];
-  applyFishPose(rig, rpPose, myRod, rpIn);
+  // 竿子往線頭彎：吊起來掛著＝線頭在竿尖下（上一幀的竿尖），其他＝錄到的線頭
+  const st = Math.round(fr[RF.fst]);
+  if (st === RFISH.hang) _aim.set(_tip.x, _tip.y - HOIST_TIP_DROP, _tip.z); else _aim.set(fr[RF.lx], fr[RF.ly], fr[RF.lz]);
+  applyFishPose(rig, rpPose, myRod, rpIn, 0, _aim, dt);
   rodTipWorld(myRod, _tip);
   // 魚
-  const st = Math.round(fr[RF.fst]);
   if (r.fish) {
     r.fish.visible = fr[RF.fvis] > 0.5 && st !== RFISH.none;
     if (r.fish.visible) {
@@ -1385,7 +1390,7 @@ export function fishPostPose(dt: number) {
     stepFishPose(myPose, poseIn, dt);
     // 岸上：線在水裡就面向線（鏡頭可以轉去看別的地方）
     if (C.mode() === 'walk') { const fy = fishFaceYaw(); if (fy != null) rig.outer.rotation.y = fy; }
-    applyFishPose(rig, myPose, myRod, poseIn);
+    applyFishPose(rig, myPose, myRod, poseIn, 0, lineAim(), dt);
   } else if (myRod) dropRod();
   // 第一人稱：鏡頭已經在頭上（main 的 camTick），前景手＋竿跟著鏡頭、照同一份姿勢擺
   fpLive = fishFpOn() && !!rig && !!camRef && (camRef as THREE.PerspectiveCamera).isPerspectiveCamera;

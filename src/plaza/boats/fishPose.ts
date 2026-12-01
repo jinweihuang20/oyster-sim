@@ -392,14 +392,16 @@ const _hands = newFishHands();
 
 /**
  * 套用：竿子掛在 torso 上、握點在右手；左手握竿前段（垂釣竿／拉魚）或轉捲線器搖把（路亞竿捲線）。
- * baseLean＝原本的 torso 前傾（走路／坐的時候），會加上釣魚後仰。
+ * baseLean＝原本的 torso 前傾（走路／坐的時候），會加上釣魚後仰。aim＝線頭世界座標（竿子往那邊彎；null＝預設彎向）、dt＝彎向平滑用。
  */
-export function applyFishPose(rig: PlayerRig, st: FishPoseSt, rod: Rod, inp: FishPoseIn, baseLean = 0) {
+export function applyFishPose(rig: PlayerRig, st: FishPoseSt, rod: Rod, inp: FishPoseIn, baseLean = 0, aim: { x: number; y: number; z: number } | null = null, dt = 1 / 60) {
   rig.weaponMount.visible = false; rig.handL.visible = false; rig.handR.visible = false;
   if (rod.g.parent !== rig.torso) rig.torso.add(rod.g);
   dropOtherRods(rig.torso, rod.g);
   // 保險：竿子一定看得到（舊版合併人物網格會把它藏起來）
   for (const c of rod.g.children) if (!c.visible) c.visible = true;
+  // 竿子往線頭（魚）的方向彎（t2246u）；用上一幀的線頭位置，一幀的落後看不出來
+  rod.setAim(aim, dt);
   rod.setBend(st.bend);
   rod.setCrank(st.crank);
   const sp = steerPose(st.steer, st.steerK);

@@ -1,12 +1,13 @@
 /**
  * 釣竿模型（拿在手上）：垂釣竿＝長竹竿（竹節、手把纏線、木頭線輪）；路亞竿＝短碳纖維竿（EVA／軟木握把、捲線器在竿下、5 個導線環由大到小）。
  * 一支竿＝一個合併好的 mesh（頂點色）＋路亞竿的捲線器搖把（會轉）。竿子彎曲在 CPU 改頂點（只有彎度變了才改，沿弧線、竿長不變；握把那段不彎），竿尖位置跟著彎。
- * 竿子座標：握把底＝原點、竿身沿 +Y、彎曲往 -Z（掛線的那一邊）。
+ * 竿子座標：握把底＝原點、竿身沿 +Y、彎曲預設往 -Z（掛線的那一邊）；setAim 會把彎的那個面繞竿身轉向線拉的方向（見 fishBendDir）。
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Gear } from './fishLogic';
 import { NO_MERGE } from '../../dm/avatarMerge';
+import { bendAimFrom, stepBendDir, bendDirUnit, bendPhi, newBendAim, newBendDir } from './fishBendDir';
 
 /** 竿長（公尺）：人物約 1.5 公尺高，垂釣竿比人長一倍、路亞竿比較短 */
 export const ROD_LEN: Record<Gear, number> = { float: 3.0, lure: 1.95 };
@@ -52,6 +53,7 @@ export function makeFishLineMat() {
 }
 
 const COL = new THREE.Color();
+const _aimV = new THREE.Vector3(), _aimM = new THREE.Matrix4();
 function paint(g: THREE.BufferGeometry, hex: number) {
   const n = g.getAttribute('position').count; const a = new Float32Array(n * 3); COL.setHex(hex);
   for (let i = 0; i < n; i++) { a[i * 3] = COL.r; a[i * 3 + 1] = COL.g; a[i * 3 + 2] = COL.b; }
@@ -78,6 +80,11 @@ export type Rod = {
   setBend(b: number): void;
   /** 捲線器搖把轉到幾度（路亞竿） */
   setCrank(a: number): void;
+  /**
+   * 竿子往線頭（世界座標；null＝沒有線）的方向彎：用上一幀的竿子矩陣換算，每幀呼叫一次（在 setBend 之前）。
+   * 彎向平滑跟隨；只有彎向變了、而且竿子真的有彎時才會重算頂點。
+   */
+  setAim(p: { x: number; y: number; z: number } | null, dt: number): void;
   /** 竿尖（竿子座標） */
   tipLocal(out: THREE.Vector3): THREE.Vector3;
   /** 搖把握把（竿子座標；左手要握的地方）；垂釣竿＝竿上前手的位置 */
@@ -145,6 +152,10 @@ export function makeRod(kind: Gear): Rod {
   // 掛在人物 torso 底下，但不能被換裝／切視角時的「合併人物網格」烤進身體（會留下一支不會動的竿、真的竿被藏起來）
   g.userData[NO_MERGE] = true;
   let bendNow = 0;
+  // 彎向：平滑向量、套用中的單位方向 (dx, dz) 和轉角 phi；aimReady＝竿子矩陣已經算過一次（第一幀的矩陣還是單位矩陣，不能用）
+  const dsm = newBendDir(), ba = newBendAim(), du = { x: 0, z: -1 };
+  let dx = 0, dz = -1, phi = 0, dirDirty = false, aimReady = false;
+  const tS = new Float32Array(41), tC = new Float32Array(41).fill(1);
   // 中心線取樣表（硬段結束到竿尖 N 段）：彎度變了才重算一次，再把每個頂點沿著弧線擺回去（截面跟著轉）；硬段的頂點完全不動
   const N = 40, span = Math.max(0.01, L - rigid), T1 = ROD_MAX_ARC[kind];
   const cY = new Float32Array(N + 1), cZ = new Float32Array(N + 1), cS = new Float32Array(N + 1), cC = new Float32Array(N + 1);
@@ -156,29 +167,53 @@ export function makeRod(kind: Gear): Rod {
       cY[i] = cY[i - 1] + Math.cos(thm) * h; cZ[i] = cZ[i - 1] - Math.sin(thm) * h;
       cS[i] = Math.sin(th); cC[i] = Math.cos(th);
     }
+    // 彎的那個面繞竿身轉 phi（預設 0＝往 -Z）：竿身中心線往 (dx, dz) 方向位移，截面偏移（導線環、半徑）從硬段往竿尖漸漸跟著轉，導線環才會面向線
+    const TW = 0.3; // 硬段結束後這麼長（公尺）內轉完
+    for (let i = 0; i <= N; i++) {
+      const t = Math.min(1, ((i / N) * span) / TW), tw = phi === 0 ? 0 : t * t * (3 - 2 * t);
+      tS[i] = Math.sin(tw * phi); tC[i] = Math.cos(tw * phi);
+    }
     const a = pos.array as Float32Array;
     for (let i = 0; i < a.length; i += 3) {
-      const y = base[i + 1], z0 = base[i + 2];
-      a[i] = base[i];
-      if (y <= rigid) { a[i + 1] = y; a[i + 2] = z0; continue; }
+      const y = base[i + 1], x0 = base[i], z0 = base[i + 2];
+      if (y <= rigid) { a[i] = x0; a[i + 1] = y; a[i + 2] = z0; continue; }
       const f = Math.min(N, ((y - rigid) / span) * N), k = Math.min(N - 1, Math.floor(f)), w = f - k;
-      const yy = cY[k] + (cY[k + 1] - cY[k]) * w + (y > L ? y - L : 0), zz = cZ[k] + (cZ[k + 1] - cZ[k]) * w;
+      const yy = cY[k] + (cY[k + 1] - cY[k]) * w + (y > L ? y - L : 0), sd = -(cZ[k] + (cZ[k + 1] - cZ[k]) * w);
       const sn = cS[k] + (cS[k + 1] - cS[k]) * w, cs = cC[k] + (cC[k + 1] - cC[k]) * w;
-      // 截面偏移（導線環、竿身半徑）跟著切線轉：法線＝(0, sinθ, cosθ)
-      a[i + 1] = yy + z0 * sn; a[i + 2] = zz + z0 * cs;
+      const ts = tS[k] + (tS[k + 1] - tS[k]) * w, tc = tC[k] + (tC[k + 1] - tC[k]) * w;
+      const ox = x0 * tc + z0 * ts, oz = -x0 * ts + z0 * tc;
+      // 截面偏移拆成「沿彎向 ou」和「垂直彎向（不受彎曲影響）」；沿彎向的跟著切線轉：法線＝(沿彎向 cosθ、y sinθ)
+      const ou = ox * dx + oz * dz, mv = sd + ou * cs;
+      a[i] = ox - ou * dx + dx * mv; a[i + 2] = oz - ou * dz + dz * mv; a[i + 1] = yy - ou * sn;
     }
     pos.needsUpdate = true; // 平面著色：法線在 shader 裡算，不用重算頂點法線
   };
   return {
     kind, g,
-    setBend(b) { b = Math.max(-1, Math.min(1, b)); if (Math.abs(b - bendNow) < 0.012) return; bendNow = b; apply(b); },
+    setBend(b) {
+      b = Math.max(-1, Math.min(1, b));
+      if (Math.abs(b - bendNow) < 0.012 && !(dirDirty && Math.abs(b) > 0.02)) return;
+      bendNow = b; dirDirty = false; apply(b);
+    },
+    setAim(p, dt) {
+      if (p && aimReady) {
+        // 竿尖（沒彎）到線頭，換到竿子座標
+        _aimV.set(p.x, p.y, p.z).applyMatrix4(_aimM.copy(g.matrixWorld).invert());
+        bendAimFrom(_aimV.x, _aimV.y - L, _aimV.z, ba);
+      } else { ba.x = 0; ba.z = -1; ba.w = 0; }
+      aimReady = true;
+      stepBendDir(dsm, ba, dt);
+      bendDirUnit(dsm, du);
+      const ph = bendPhi(du.x, du.z);
+      if (Math.abs(ph - phi) > 0.012) { phi = ph; dx = du.x; dz = du.z; dirDirty = true; }
+    },
     setCrank(a) { if (crank) crank.rotation.x = a; },
-    tipLocal(out) { if (bendNow === 0) return out.set(0, L, 0); return out.set(0, cY[N], cZ[N]); },
+    tipLocal(out) { if (bendNow === 0) return out.set(0, L, 0); return out.set(-cZ[N] * dx, cY[N], -cZ[N] * dz); },
     handLLocal(out) {
       if (kind === 'lure' && crank) { const a = crank.rotation.x; return out.set(crankAt.x - 0.02, crankAt.y - Math.cos(a) * CRANK_R, crankAt.z - Math.sin(a) * CRANK_R); }
       if (bendNow === 0 || handL.y <= rigid) return out.copy(handL);
       const f = ((handL.y - rigid) / span) * N, k = Math.min(N - 1, Math.floor(f)), w = f - k;
-      return out.set(handL.x, cY[k] + (cY[k + 1] - cY[k]) * w, cZ[k] + (cZ[k + 1] - cZ[k]) * w);
+      { const sd = -(cZ[k] + (cZ[k + 1] - cZ[k]) * w); return out.set(handL.x + sd * dx, cY[k] + (cY[k + 1] - cY[k]) * w, handL.z + sd * dz); }
     },
     crankHub(out) { if (kind !== 'lure' || !crank) return null; out.set(crankAt.x - 0.02, crankAt.y, crankAt.z); return CRANK_R; },
     dispose() { g.removeFromParent(); geo.dispose(); crank?.geometry.dispose(); },

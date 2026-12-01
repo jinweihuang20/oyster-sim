@@ -31,7 +31,7 @@ export const fpPitchFromBoat = (look: number) => clampP(FP_PITCH.def + (Number.i
 
 export type FpRodPose = { a: number; yaw: number; roll: number; px: number; py: number; pz: number; bend: number; camYaw: number; camRoll: number; camPitch: number };
 /** fight＝拉魚中才有：steer＝玩家搖桿左右（-1 左～1 右，原始值）、pull＝魚／線在鏡頭的哪一邊（弧度，正＝左）、ten＝張力 0～1 */
-export type FpPoseIn = { phase: FishPhase; twitch: number; fight?: { steer: number; pull: number; ten: number } | null };
+export type FpPoseIn = { phase: FishPhase; twitch: number; fight?: { steer: number; pull: number; ten: number } | null; /** 線頭世界座標（竿子往那邊彎；沒有＝預設彎向） */ aim?: { x: number; y: number; z: number } | null };
 /** 拉魚左右對抗：前景平滑後的量（k＝拉魚權重 0～1，進出拉魚平順淡入淡出） */
 export type FpFight = { k: number; s: number; pull: number; ten: number };
 export const newFpFight = (): FpFight => ({ k: 0, s: 0, pull: 0, ten: 0 });
@@ -315,6 +315,7 @@ export function makeFpViewmodel(scene: THREE.Object3D, lo: boolean): FpViewmodel
         fore.copy(rodDir).lerp(sv.dir, sv.pull).normalize();
         pivot.quaternion.premultiply(qFight.setFromUnitVectors(rodDir, fore));
       }
+      rod.setAim(inp.aim ?? null, dt);
       rod.setBend(pose.bend);
       rod.setCrank(st.crank);
       root.visible = true;
