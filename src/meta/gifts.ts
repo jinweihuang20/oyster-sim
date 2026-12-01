@@ -42,11 +42,19 @@ export function initGifts(deps: GiftsDeps) {
 export async function checkGifts(force = false) {
   if (!force && Date.now() - giftAt < 20e3) return; giftAt = Date.now();
   try { giftList = await Social.gifts(); } catch { giftList = []; }
-  const b = document.getElementById('oGift'); if (b) b.style.display = giftList.length ? '' : 'none';
+  syncGiftBtn();
   giftAlert();
 }
 
 export function giftHasPending(): boolean { return giftList.length > 0; }
+
+/** 有待領禮物才顯示主畫面禮物鈕（hidden＋display:none；功能列 CSS 的 display:flex!important 會蓋過只改 style） */
+export function syncGiftBtn(hasGifts = giftList.length > 0) {
+  const b = document.getElementById('oGift');
+  if (!b) return;
+  b.hidden = !hasGifts;
+  b.style.display = hasGifts ? '' : 'none';
+}
 
 function giftNew() { return giftList.filter(g => !giftSeen.includes(String(g.id))); }
 
@@ -109,8 +117,7 @@ export function applyGift(g: Social.Gift) {
 }
 
 export function giftBadge() {
-  const ob = document.getElementById('oGift');
-  if (ob) ob.style.display = giftList.length ? '' : 'none';
+  syncGiftBtn();
   void import('./friends').then(m => m.syncFriendDots()).catch(() => { /* */ });
 }
 

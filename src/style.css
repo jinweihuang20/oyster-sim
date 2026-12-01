@@ -5038,6 +5038,8 @@ html body #overlay.gate.panel.show .gDock>#oGift .ic{background-color:#2a1600!im
 html body #overlay.gate.panel.show .gDock>#oAdmin{background:#eef2f6!important;border-color:#b8c4d0!important}
 /* 後台鈕：非管理者整顆不顯示（不佔格子）；上面 .gDock>button 的 display:flex!important 會蓋過行內 display:none */
 html body #overlay.gate.panel.show .gDock>#oAdmin[hidden],#overlay .sysGrid>#oAdmin[hidden],#oAdmin[hidden]{display:none!important}
+/* 禮物鈕：沒有待領禮物整顆不顯示（不佔格子）；同上，display:flex!important 會蓋過行內 display:none */
+html body #overlay.gate.panel.show .gDock>#oGift[hidden],#overlay .sysGrid>#oGift[hidden],#oGift[hidden]{display:none!important}
 html body #overlay.gate.panel.show .gDock>#oAch.achNew::after{top:3px!important;right:3px!important}
 html body #overlay.gate.panel.show .gDock .newDot{top:-5px!important;right:-5px!important}
 html body #overlay.gate.panel.show .gDock>#oFriends .frDot{top:3px!important;right:3px!important}
