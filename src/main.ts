@@ -95,6 +95,7 @@ import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBo
 import { FP_PITCH, FP_VM_LAYER, fpPitchFromTp, fpPitchFromBoat } from './plaza/boats/fishFp';
 import { boatLookDrag, BOAT_LOOK, tiltLook, boatYawDrag, BOAT_YAW } from './plaza/boats/boatLook';
 import { PLAZA_LOOK, clampTpPitch, plazaTpOrbit, plazaCamFloorY } from './world/plazaLook';
+import { LOOK_SENS, clampLookSens, formatLookSens, lookDelta, filterMouseDelta, lookLockIgnores } from './input/lookSens';
 const _tpTilt = new THREE.Vector3();
 import { nightK } from './plaza/boats/boatLogic';
 import { createPlazaWeather } from './plaza/plazaWeather';
@@ -933,7 +934,7 @@ for (const s of [-1, 1]) { const f = makeAma(s < 0 ? 0x3a9a6a : 0xe86878, s < 0 
 type Mix = { master: number; amb: number; sfx: number; mute: boolean ; music: number; gore: boolean; stats: boolean; feed: boolean; sens: number; invX: boolean; invY: boolean; eco: boolean; rotTip: boolean; bright: number; boot: 'menu' | 'plaza' };
 const MIX_DEF = { master: 0.8, amb: 0.6, sfx: 0.8, mute: false, music: 0.35, gore: true, stats: true, feed: true, sens: 1, invX: false, invY: false, eco: COARSE, rotTip: true, bright: BRIGHT_DEF, boot: 'menu' as const };
 const mix: Mix = (() => { let raw: any = {}; try { raw = JSON.parse(LS.getItem('oyster-mix') || '{}') || {}; } catch { raw = {}; }
-  const m: any = { ...MIX_DEF }; for (const k of Object.keys(MIX_DEF) as (keyof typeof MIX_DEF)[]) if (typeof raw[k] === typeof MIX_DEF[k]) m[k] = raw[k]; m.bright = clampBright(m.bright); if (m.boot !== 'plaza') m.boot = 'menu'; return m; })();
+  const m: any = { ...MIX_DEF }; for (const k of Object.keys(MIX_DEF) as (keyof typeof MIX_DEF)[]) if (typeof raw[k] === typeof MIX_DEF[k]) m[k] = raw[k]; m.bright = clampBright(m.bright); m.sens = clampLookSens(m.sens); if (m.boot !== 'plaza') m.boot = 'menu'; return m; })();
 /** 陰影不每幀重算：廣場／坐下環視時鏡頭一轉就整張 shadow map 重畫會超卡 */
 let shadowAcc = 0;
 function applyPlazaShadowMode() {
@@ -4001,12 +4002,10 @@ function flStartDrag(e: PointerEvent) {
 function flApplyDrag(e: PointerEvent) {
   if (!flDown || pinchOn) return;
   const dx = e.clientX - flDown.x, dy = e.clientY - flDown.y;
-  const k = 0.006 * mix.sens;
-  const xS = mix.invX ? -1 : 1;
-  flYaw = clamp(flDown.yaw - dx * k * xS, -FL_YAW_MAX, FL_YAW_MAX);
-  if (plazaTpOrbitPitch() && tpPitchFree()) tpPitch = clampTpPitch((flDown.tp ?? tpPitch) + dy * k * 0.8);
+  flYaw = clamp(flDown.yaw + lookDelta(dx, mix.sens, !!mix.invX, LOOK_SENS.touchK), -FL_YAW_MAX, FL_YAW_MAX);
+  if (plazaTpOrbitPitch() && tpPitchFree()) tpPitch = clampTpPitch((flDown.tp ?? tpPitch) - lookDelta(dy, mix.sens, false, LOOK_SENS.touchK) * 0.8);
   else if (!plazaTpOrbitPitch()) {
-    tPitch = clamp(flDown.pitch - dy * k * (mix.invY ? -1 : 1), pitchLo(), pitchHi());
+    tPitch = clamp(flDown.pitch + lookDelta(dy, mix.sens, !!mix.invY, LOOK_SENS.touchK), pitchLo(), pitchHi());
     pitch = tPitch;
   }
 }
@@ -4120,23 +4119,21 @@ canvas.addEventListener('pointerdown', e => {
 });
 let lastMoveT = performance.now();
 /** Pointer Lock 滑鼠位移累積：改在每幀套用，避免與 pe／puff 鏡頭搶寫造成準心頓挫 */
-let lookMx = 0, lookMy = 0, boatMouseT = 0;
+let lookMx = 0, lookMy = 0, boatMouseT = 0, lookLockAt = 0;
 function applyLookAccum() {
   if (!lookMx && !lookMy) return;
   const mx = lookMx, my = lookMy;
   lookMx = lookMy = 0;
   if (state !== 'play' || swipePhase()) return;
-  const k = 0.0022 * mix.sens;
-  const xS = mix.invX ? -1 : 1;
-  yaw = tYaw = clamp(tYaw - mx * k * xS, -yl(), yl());
+  yaw = tYaw = clamp(tYaw + lookDelta(mx, mix.sens, !!mix.invX, LOOK_SENS.mouseK), -yl(), yl());
   if (plazaMode && plazaBoatsActive()) plazaBoatsLook(boatLookDrag(plazaBoatsLook(), my, mix.sens, !!mix.invY, BOAT_LOOK.mouseK));
   // 開船／坐船／游泳：滑鼠左右＝追船鏡頭繞著船轉（滑鼠停了就算放開，船在跑會慢慢轉回船後面）
   if (plazaMode && plazaBoatsChaseCam() && mx) { plazaBoatsLookYaw(boatYawDrag(plazaBoatsLookYaw(), mx, mix.sens, !!mix.invX, BOAT_YAW.mouseK), true); boatMouseT = performance.now(); }
   if (plazaTpWalkLockPitch()) {
     pitch = tPitch = PLAZA_WALK_PITCH;
-    if (tpPitchFree()) tpPitch = clampTpPitch(tpPitch + my * k * 0.8);
+    if (tpPitchFree()) tpPitch = clampTpPitch(tpPitch - lookDelta(my, mix.sens, false, LOOK_SENS.mouseK) * 0.8);
   } else {
-    pitch = tPitch = clamp(tPitch - my * k * (mix.invY ? -1 : 1), pitchLo(), pitchHi());
+    pitch = tPitch = clamp(tPitch + lookDelta(my, mix.sens, !!mix.invY, LOOK_SENS.mouseK), pitchLo(), pitchHi());
   }
 }
 window.addEventListener('pointermove', e => {
@@ -4144,10 +4141,11 @@ window.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse' && state === 'play' && !(moonAimOn && down)) {
     if (swipePhase()) { lastMoveT = now; return; }
     lastMoveT = now;
-    if (document.pointerLockElement === canvas) {
-      // 只累積，等 frame 與 pe／puffCamPitch 一次寫入 camera
-      lookMx += e.movementX;
-      lookMy += e.movementY;
+    if (document.pointerLockElement === canvas && !lookLockIgnores(now, lookLockAt)) {
+      // 只累積，等 frame 與 pe／puffCamPitch 一次寫入 camera；丟掉單次異常跳動
+      const d = filterMouseDelta(e.movementX, e.movementY);
+      lookMx += d.x;
+      lookMy += d.y;
     }
     return;
   }
@@ -4178,11 +4176,9 @@ window.addEventListener('pointermove', e => {
     down.lookOn = true;
     // 手機／觸控拖曳：只改 yaw／pitch，鏡頭統一在 frame 寫入（避免與 pe／puff 搶寫頓挫）
     const lxd = e.clientX - (down.lx0 ?? down.x), lyd = e.clientY - (down.ly0 ?? down.y);
-    const k = 0.006 * mix.sens;
-    const xS = mix.invX ? -1 : 1;
-    tYaw = clamp(down.yaw - lxd * k * xS, -yl(), yl());
-    if (plazaTpWalkLockPitch() && tpPitchFree()) tpPitch = clampTpPitch((down.tp ?? tpPitch) + lyd * k * 0.8);
-    tPitch = plazaTpWalkLockPitch() ? PLAZA_WALK_PITCH : clamp(down.pitch - lyd * k * (mix.invY ? -1 : 1), pitchLo(), pitchHi());
+    tYaw = clamp(down.yaw + lookDelta(lxd, mix.sens, !!mix.invX, LOOK_SENS.touchK), -yl(), yl());
+    if (plazaTpWalkLockPitch() && tpPitchFree()) tpPitch = clampTpPitch((down.tp ?? tpPitch) - lookDelta(lyd, mix.sens, false, LOOK_SENS.touchK) * 0.8);
+    tPitch = plazaTpWalkLockPitch() ? PLAZA_WALK_PITCH : clamp(down.pitch + lookDelta(lyd, mix.sens, !!mix.invY, LOOK_SENS.touchK), pitchLo(), pitchHi());
     yaw = tYaw; pitch = tPitch;
     // 船上／水裡：上下滑抬頭／低頭（看煙火）；搖桿、轉向、拋竿不受影響
     if (plazaMode && plazaBoatsActive()) plazaBoatsLook(boatLookDrag(down.boatP ?? 0, lyd, mix.sens, !!mix.invY));
@@ -6913,8 +6909,8 @@ for (const [id, key] of [['v_invX', 'invX'], ['v_invY', 'invY']] as const) { con
 { const g = $('v_feed') as HTMLInputElement; g.checked = mix.feed; g.onchange = () => { mix.feed = g.checked; applyMix(); }; }
 { const g = $('v_rotTip') as HTMLInputElement; g.checked = mix.rotTip; g.onchange = () => { mix.rotTip = g.checked; applyMix(); }; }
   { const g = $('v_gore') as HTMLInputElement; g.checked = mix.gore; g.onchange = () => { mix.gore = g.checked; applyMix(); }; }
-{ const sv = $('v_sens') as HTMLInputElement; sv.value = String(mix.sens); sv.oninput = () => { mix.sens = +sv.value; applyMix(); }; }
-document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === canvas; on('lockHint', !l && state === 'play' && !matchMedia('(pointer: coarse)').matches); setPhase(phase); });
+{ const sv = $('v_sens') as HTMLInputElement; const svv = $('v_sensVal'); const syncSens = () => { sv.value = String(mix.sens); if (svv) svv.textContent = formatLookSens(mix.sens); }; syncSens(); sv.oninput = () => { mix.sens = clampLookSens(+sv.value); applyMix(); syncSens(); }; }
+document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === canvas; if (l) { lookLockAt = performance.now(); lookMx = lookMy = 0; } on('lockHint', !l && state === 'play' && !matchMedia('(pointer: coarse)').matches); setPhase(phase); });
 { const m = $('v_mute') as HTMLInputElement; m.checked = mix.mute; m.onchange = () => { mix.mute = m.checked; applyMix(); }; }
 { const e = $('v_eco') as HTMLInputElement; e.checked = mix.eco; e.onchange = () => { mix.eco = e.checked; applyEcoGfx(); resize(); applyMix(); toastTop(mix.eco ? '已開省電：降解析・關陰影・簡材質／少燈・降面・無後製（重新整理後 AA／精度／GPU／網格才會變）' : '已關省電：柔和陰影（重新整理後抗鋸齒／GPU／網格才會變；後製仍預設關）', TOP_SEC.long); }; }
 { const b = $('v_boot') as HTMLSelectElement; b.value = mix.boot; b.onchange = () => { mix.boot = b.value === 'plaza' ? 'plaza' : 'menu'; applyMix(); toastTop(mix.boot === 'plaza' ? '下次開遊戲會進廣場' : '下次開遊戲會進主畫面', TOP_SEC.mid); }; }
