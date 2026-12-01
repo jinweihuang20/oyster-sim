@@ -99,14 +99,20 @@ export function boatSpdZone(v: number): BoatSpdZone {
   if (a >= FISH.trollMinV) return 'troll';
   return 'slow';
 }
+/** 單位與間隔用 CSS gap／間隔點，不靠 flex 項目頭尾空白（部分瀏覽器會吃掉） */
+export const BOAT_SPD_UNIT = '公尺／秒';
 /** 只在顯示文字或區間變了才改 DOM，不要每幀重寫 innerHTML */
-export function applyBoatSpdHud(el: { root: HTMLElement; v: HTMLElement; z: HTMLElement }, speed: number) {
+export function applyBoatSpdHud(el: { root: HTMLElement; v: HTMLElement; z: HTMLElement; tip?: HTMLElement }, speed: number, tip = '') {
   const txt = fmtBoatSpd(speed);
   if (el.v.textContent !== txt) el.v.textContent = txt;
   const z = boatSpdZone(speed);
   if (el.root.getAttribute('data-zone') !== z) {
     el.root.setAttribute('data-zone', z);
-    el.z.textContent = ' · ' + BOAT_SPD_ZONE_LABEL[z];
+    el.z.textContent = BOAT_SPD_ZONE_LABEL[z];
+  }
+  if (el.tip) {
+    if (el.tip.textContent !== tip) el.tip.textContent = tip;
+    el.root.classList.toggle('hasTip', !!tip);
   }
 }
 

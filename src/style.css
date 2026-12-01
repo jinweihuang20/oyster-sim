@@ -4453,19 +4453,23 @@ body.tideOn #tidePill{display:flex}
 #boatDive{right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 86px);background:#fff!important;color:#2a5a86!important;border-color:#2a5a86!important}
 #boatNote{position:absolute;left:50%;top:calc(var(--sa-top,0px) + 64px);transform:translateX(-50%);display:none;padding:6px 12px;border-radius:12px;background:rgba(20,40,64,.72);color:#e8f2ff;font-size:13px;white-space:nowrap}
 #boatNote.on{display:block}
-/* 船速：狀態列下、左側地圖／離開鈕下方，避開同一排的圖鑑鈕、橫向釣魚列、右側按鈕欄、天氣、聊天。實心半透明、不用毛玻璃與連續動畫；z-index 低於聊天窗 */
-#boatSpd{position:absolute;z-index:2;left:calc(var(--sa-left,0px) + 10px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 42px);display:none;align-items:baseline;gap:0;padding:6px 10px;border-radius:12px;background:rgba(15,24,38,.72);border:1.5px solid rgba(255,255,255,.18);color:#e8f2ff;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.65);transition:none}
+/* 船速：狀態列下、左側地圖／離開鈕下方；開船提示併進第二行。實心半透明、不用毛玻璃與連續動畫；z-index 低於聊天窗 */
+#boatSpd{position:absolute;z-index:2;left:calc(var(--sa-left,0px) + 10px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 42px);display:none;flex-direction:column;align-items:flex-start;gap:2px;padding:6px 10px;border-radius:12px;background:rgba(15,24,38,.72);border:1.5px solid rgba(255,255,255,.18);color:#e8f2ff;font-size:13px;font-weight:700;line-height:1.2;letter-spacing:0;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.65);transition:none}
 #boatSpd.on{display:inline-flex}
+#boatSpd .bspRow{display:inline-flex;align-items:baseline;gap:0.35em;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:0}
 #boatSpd .bspZ{font-weight:800}
+#boatSpd .bspZ::before{content:"·";margin-right:0.35em}
 #boatSpd[data-zone="slow"] .bspZ{color:#c8d0d8}
 #boatSpd[data-zone="troll"] .bspZ{color:#9be37a}
 #boatSpd[data-zone="fast"] .bspZ{color:#ffe08a}
 #boatSpd[data-zone="toofast"] .bspZ{color:#ffb08a}
 #boatSpd[data-zone="nobite"] .bspZ{color:#ff6b5a}
-/* 開船時把置中提示／船貨再往下，避免長提示蓋到左下船速 */
-body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 78px)}
-body.plazaBoating #boatCargo{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 112px)}
-body.plazaBoating #boatRadar{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 80px), calc(var(--sa-top,0px) + 168px))}
+#boatSpd .bspTip{display:none;font-size:11px;font-weight:600;line-height:1.35;letter-spacing:0;white-space:normal;max-width:min(240px,calc(50vw - 24px));opacity:.95}
+#boatSpd.hasTip .bspTip{display:block}
+/* 開船時船貨跟離開／地圖同一排置中；游泳提示在離開鈕下方；雷達在船速框下面留出間距 */
+body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 48px)}
+body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px))}
+body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 118px)}
 @media (pointer:coarse){#boatUi .key{display:none}}
 @media (max-height:500px){
   #boatUi .boatBtn{padding:9px 14px!important;font-size:14px;border-radius:14px!important}
@@ -4474,15 +4478,15 @@ body.plazaBoating #boatRadar{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0
   #boatDive{bottom:calc(var(--sa-bottom,0px) + 64px)}
   #boatNote{top:calc(var(--sa-top,0px) + 48px);font-size:12px}
   #boatSpd{font-size:12px;padding:4px 8px;top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 40px)}
-  body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 70px)}
-  body.plazaBoating #boatCargo{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 100px)}
-  body.plazaBoating #boatRadar{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 76px), calc(var(--sa-top,0px) + 146px))}
+  body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px)}
+  body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px))}
+  body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 104px)}
 }
 @media (pointer:coarse) and (orientation:landscape){
   #boatSpd{left:calc(var(--sa-left,0px) + 8px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 42px);font-size:12px;padding:4px 8px}
-  body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 70px)}
-  body.plazaBoating #boatCargo{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 100px)}
-  body.plazaBoating #boatRadar{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 76px), calc(var(--sa-top,0px) + 146px))}
+  body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px)}
+  body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px))}
+  body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 104px)}
 }
 /* 「動作」選單展開時（只會在岸上走路時展開）：碼頭邊的情境鈕（上船開、釣魚、蚵棚那一欄）先讓開，
    不然會疊在 煙火／收旗／插旗／藥品／躺 上面；收合動作選單就回來（鍵盤 E／G 照樣能用） */
@@ -4527,13 +4531,14 @@ body.plazaBoatSmoke #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 278px)}
 #rackTag.on{display:block}
 #rackTag.priv{border-color:#d84a3a;color:#ffd9d2}
 #rackTag.mine{border-color:#7fb2e0}
-/* 開船海面小雷達：左上、在頂列按鈕和船貨列下面，不擋觸控轉鏡頭；實心半透明、不用毛玻璃 */
-#boatRadar{position:absolute;z-index:1;left:calc(var(--sa-left,0px) + 10px);top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 48px), calc(var(--sa-top,0px) + 136px));width:108px;height:108px;border-radius:50%;background:rgba(12,22,36,.62);border:1px solid rgba(255,255,255,.22);box-shadow:0 2px 8px rgba(0,0,0,.28);pointer-events:none;display:none;overflow:hidden}
+/* 開船海面小雷達：左上、在船速框下面，不擋觸控轉鏡頭；實心半透明、不用毛玻璃。小螢幕縮小，避免蓋住船速或搖桿 */
+#boatRadar{position:absolute;z-index:1;left:calc(var(--sa-left,0px) + 10px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 118px);width:108px;height:108px;border-radius:50%;background:rgba(12,22,36,.62);border:1px solid rgba(255,255,255,.22);box-shadow:0 2px 8px rgba(0,0,0,.28);pointer-events:none;display:none;overflow:hidden}
 #boatRadar.on{display:block}
 #boatRadar canvas{display:block;width:100%;height:100%;border-radius:50%;pointer-events:none}
 @media (min-width:700px){#boatRadar{width:120px;height:120px}}
-@media (max-height:500px){#boatRadar{width:96px;height:96px;left:calc(var(--sa-left,0px) + 8px);top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px), calc(var(--sa-top,0px) + 114px))}}
-@media (pointer:coarse) and (orientation:landscape){#boatRadar{width:96px;height:96px;top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px), calc(var(--sa-top,0px) + 114px))}}
+@media (max-height:500px){#boatRadar{width:88px;height:88px;left:calc(var(--sa-left,0px) + 8px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 104px)}}
+@media (pointer:coarse) and (orientation:landscape){#boatRadar{width:88px;height:88px;top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 104px)}}
+@media (pointer:coarse) and (orientation:portrait) and (max-width:430px){#boatRadar{width:88px;height:88px}}
 body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boatRadar,body.fishReplayOn #boatRadar,body.plazaFishing #boatRadar,body.uiCovered #boatRadar{display:none!important}
 
 #rackUpPanel{position:absolute;right:calc(var(--sa-right,0px) + 16px);top:calc(var(--sa-top,0px) + 60px);display:none;flex-direction:column;gap:6px;width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 120px);overflow:auto;padding:10px 12px;border-radius:14px;background:#f7fafd;color:#1d2b3a;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:auto;touch-action:pan-y}
@@ -4583,6 +4588,9 @@ body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boat
 @keyframes fishReelSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#boatUi #fishReel.pressed .boatIc svg{animation:none}}
 #boatUi #fishJerk{background:#fff!important;color:#2a5a86!important;border-color:#2a5a86!important}
+/* 拋竿、收線、中魚主按鈕共用同一格。預留抽竿佔位（隱藏用 visibility，不改 display），中魚只把抽竿藏起來，主按鈕不會重排跳位；抽竿只在路亞等魚時看得見 */
+#boatUi #fishBar #fishJerk{display:flex;visibility:hidden;pointer-events:none}
+#boatUi #fishBar #fishJerk.on{visibility:visible;pointer-events:auto}
 /* 賣魚永遠排在動作鈕最下面（#fishBar 是 column-reverse，order:-1 會貼在底部，在拋竿／收線下面）；直式橫式同一套 */
 #boatUi #fishBar #fishSell{order:-1;background:#1f6b45!important}
 #boatUi #boatRackBar #fishSell{background:#1f6b45!important}
@@ -4777,9 +4785,11 @@ body.fishReplayOn #fishCatchCard,body.fishReplayOn #fishBar,body.fishReplayOn #f
   #fishMeter{bottom:calc(var(--sa-bottom,0px) + 22px);width:min(300px,40vw)}
   #fishPanel{top:calc(var(--sa-top,0px) + 8px);max-height:calc(100vh - 16px)}
 }
+/* 直向開船：釣魚狀態條改到船速框下方，避免跟左上的船速／提示重疊 */
+body.plazaBoating #fishHud{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 100px)}
 /* 橫向／矮螢幕且夠寬：狀態條跟離開／地圖／釣魚鈕同一排，夾在中間，不另佔一列（右邊讓出 5 顆釣魚小鈕：換餌／圖鑑／回放／第一人稱／不釣了） */
 @media (max-height:500px) and (min-width:600px){
-  #fishHud{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px));left:calc(var(--sa-left,0px) + 98px);right:calc(var(--sa-right,0px) + 272px);transform:none;width:auto;max-width:none}
+  #fishHud,body.plazaBoating #fishHud{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px));left:calc(var(--sa-left,0px) + 98px);right:calc(var(--sa-right,0px) + 272px);transform:none;width:auto;max-width:none}
 }
 #rewardToasts{position:fixed;left:50%;top:calc(var(--plaza-toast-top,calc(var(--sa-top,0px) + 56px)) + 34px);transform:translateX(-50%);z-index:13600;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:max-content;max-width:92vw}
 #rewardToasts .rwT{opacity:0;transform:translateY(-6px) scale(.96);transition:opacity .22s ease-out,transform .22s ease-out;font-variant-numeric:tabular-nums;text-shadow:none;filter:none;-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-font-smoothing:antialiased;white-space:nowrap}

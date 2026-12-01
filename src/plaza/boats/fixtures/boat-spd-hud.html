@@ -19,8 +19,10 @@
     #pzChatFab.mobDock{right:auto;bottom:auto;top:auto;left:auto}
     #fishActs{display:flex}
     #fishHud{display:flex}
-    body.drive #fishActs,body.drive #fishHud{display:none}
+    body.drive #fishActs,body.drive #fishHud,body.drive #fishBar{display:none!important}
     body.drive #boatShell,body.drive #boatDive{display:flex}
+    body.drive #boatCargo.on{display:flex}
+    @media (pointer:fine){#pzChatFab{display:none!important}}
     /* 釣魚中 CSS 會藏丟殼／跳水；這裡用 .drive 模擬開船未釣魚 */
   </style>
 </head>
@@ -44,10 +46,16 @@
   <div id="fishHud">等魚中</div>
   <div id="boatRadar" class="on"></div>
   <div id="boatUi">
-    <div id="boatSpd" class="on" data-zone="fast"><span class="bspV">3.2</span><span class="bspU"> 公尺／秒</span><span class="bspZ"> · 快拖</span></div>
-    <div id="boatNote" class="on">拖釣中：按住 W 會用拖釣速度，再按住 Shift 會更慢</div>
+    <div id="boatSpd" class="on hasTip" data-zone="nobite"><div class="bspRow"><span class="bspV">7.3</span><span class="bspU">公尺／秒</span><span class="bspZ">不咬餌</span></div><div class="bspTip">全速：撞到有人的船會把人撞下水</div></div>
+    <div id="boatNote">游回碼頭或岸邊，或游到慢下來的船旁邊</div>
+    <div id="boatCargo" class="on">船貨 2</div>
     <button id="boatShell" class="boatBtn on" type="button"><span class="lbl">丟殼</span></button>
     <button id="boatDive" class="boatBtn on" type="button"><span class="lbl">跳水</span></button>
+    <div id="fishBar" class="on">
+      <button id="fishJerk" class="boatBtn fishBtn" type="button"><i class="boatIc"></i><span class="lbl">抽竿</span></button>
+      <button id="fishReel" class="boatBtn fishBtn" type="button"><i class="boatIc"></i><span class="lbl">收線</span></button>
+      <button id="fishCast" class="boatBtn fishBtn" type="button"><i class="boatIc"></i><span class="lbl">拋竿</span></button>
+    </div>
   </div>
   <script>
     function box(id) {
@@ -62,6 +70,52 @@
     function overlap(a, b) {
       return !(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t);
     }
+    function inView(b) {
+      return b.l >= -0.5 && b.t >= -0.5 && b.r <= innerWidth + 0.5 && b.b <= innerHeight + 0.5;
+    }
+    function showFish(mode) {
+      const cast = document.getElementById('fishCast');
+      const reel = document.getElementById('fishReel');
+      const jerk = document.getElementById('fishJerk');
+      const bar = document.getElementById('fishBar');
+      if (!cast || !reel || !jerk || !bar) return;
+      bar.classList.add('on');
+      const main = mode === 'cast' ? 'cast' : 'reel';
+      cast.classList.toggle('on', main === 'cast');
+      reel.classList.toggle('on', main === 'reel');
+      // 收線（等魚）才顯示抽竿；拋竿／中魚只隱藏，仍佔位，主按鈕不跳
+      jerk.classList.toggle('on', mode === 'reel');
+      if (mode === 'fight') {
+        const lbl = reel.querySelector('.lbl');
+        if (lbl) lbl.textContent = '收線';
+      }
+    }
+    function placeChat() {
+      const fab = document.getElementById('pzChatFab');
+      if (!fab) return;
+      const land = matchMedia('(orientation: landscape)').matches;
+      const fine = matchMedia('(pointer: fine)').matches;
+      fab.style.top = 'auto';
+      fab.style.right = 'auto';
+      if (fine && innerWidth >= 700) {
+        // 桌機聊天鈕不走 mobDock，掛在離開／地圖同一排右側附近，不進左下
+        fab.classList.remove('mobDock');
+        fab.style.left = 'auto';
+        fab.style.bottom = 'auto';
+        fab.style.top = 'var(--pz-fabs-top)';
+        fab.style.right = 'calc(var(--sa-right) + 10px)';
+      } else if (land) {
+        // 橫向走路／開船：聊天在搖桿右方
+        fab.classList.add('mobDock');
+        fab.style.left = 'calc(var(--sa-left) + 150px)';
+        fab.style.bottom = 'calc(var(--sa-bottom) + 12px)';
+      } else {
+        // 直向：聊天在搖桿上方
+        fab.classList.add('mobDock');
+        fab.style.left = 'calc(var(--sa-left) + 16px)';
+        fab.style.bottom = 'calc(var(--sa-bottom) + 160px)';
+      }
+    }
     window.measureBoatSpd = function measureBoatSpd() {
       const top = document.getElementById('top');
       const fabs = document.getElementById('pzLeftFabs');
@@ -69,11 +123,45 @@
         const gap = 8;
         document.documentElement.style.setProperty('--pz-fabs-top', Math.round(top.getBoundingClientRect().bottom + gap) + 'px');
       }
+      placeChat();
       const spd = box('boatSpd');
-      const ids = ['pzLeftFabs', 'pzChatFab', 'pzWx', 'fishActs', 'fishHud', 'boatNote', 'boatShell', 'boatDive', 'top', 'boatRadar', 'joy'];
+      const ids = ['pzLeftFabs', 'pzChatFab', 'pzWx', 'fishActs', 'fishHud', 'boatNote', 'boatCargo', 'boatShell', 'boatDive', 'top', 'boatRadar', 'joy'];
       const others = ids.map(box).filter(Boolean);
       const hits = others.filter(o => overlap(spd, o)).map(o => o.id);
-      return { spd, others, hits, vw: innerWidth, vh: innerHeight };
+      const radar = box('boatRadar');
+      const radarHits = radar ? others.concat(spd ? [spd] : []).filter(o => o.id !== 'boatRadar' && overlap(radar, o)).map(o => o.id) : [];
+      const overflow = [spd, radar, box('pzLeftFabs'), box('boatCargo')].filter(Boolean).filter(b => !inView(b)).map(b => b.id);
+      const z = document.querySelector('#boatSpd .bspZ');
+      const before = z ? getComputedStyle(z, '::before').content.replace(/^["']|["']$/g, '') : '';
+      const v = document.querySelector('#boatSpd .bspV')?.textContent ?? '';
+      const u = document.querySelector('#boatSpd .bspU')?.textContent ?? '';
+      const lab = z?.textContent ?? '';
+      const typo = [v, u, (before ? before + ' ' : '') + lab].filter(Boolean).join(' ');
+      return {
+        spd, others, hits, radar, radarHits, overflow, typo,
+        radarSize: radar ? { w: Math.round(radar.w), h: Math.round(radar.h) } : null,
+        vw: innerWidth, vh: innerHeight,
+      };
+    };
+    function sameSlot(a, b) {
+      if (!a || !b) return false;
+      return Math.abs(a.t - b.t) <= 1 && Math.abs(a.r - b.r) <= 1 && Math.abs(a.b - b.b) <= 1 && Math.abs(a.l - b.l) <= 2 && Math.abs(a.h - b.h) <= 2 && Math.abs(a.w - b.w) <= 2;
+    }
+    window.measureFishBtns = function measureFishBtns() {
+      showFish('cast');
+      const c = box('fishCast');
+      showFish('reel');
+      const r = box('fishReel');
+      const j = box('fishJerk');
+      showFish('fight');
+      const f = box('fishReel');
+      const jFight = box('fishJerk');
+      const wx = box('pzWx');
+      const same = sameSlot(c, r) && sameSlot(r, f) && sameSlot(c, f);
+      const jerkBelow = r && j && j.t >= r.b - 0.5 && Math.abs(j.r - r.r) <= 2;
+      const jerkHiddenInFight = !jFight;
+      showFish('cast');
+      return { cast: c, reel: r, fight: f, jerk: j, jerkFight: jFight, wx, same, jerkBelow, jerkHiddenInFight, vw: innerWidth, vh: innerHeight };
     };
   </script>
 </body>

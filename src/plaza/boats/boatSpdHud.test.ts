@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { applyBoatSpdHud, boatSpdZone, BOAT_SPD_ZONE_LABEL, FISH, fmtBoatSpd } from './fishLogic';
+import { applyBoatSpdHud, boatSpdZone, BOAT_SPD_ZONE_LABEL, BOAT_SPD_UNIT, FISH, fmtBoatSpd } from './fishLogic';
 import { FISH_REQ, fishClue, fishReqLine, fishSpeedLine } from './fishHints';
 import { FISH_SPECIES, FISH_DESC } from './fishModel';
 
@@ -73,11 +73,51 @@ describe('HUD 只在數值或區間變了才改文字', () => {
     applyBoatSpdHud(el, 3.24);
     applyBoatSpdHud(el, 3.2);
     expect(vWrites).toEqual(['3.2']);
-    expect(zWrites).toEqual([' · 快拖']);
+    expect(zWrites).toEqual(['快拖']);
     applyBoatSpdHud(el, 3.6);
     expect(vWrites).toEqual(['3.2', '3.6']);
-    expect(zWrites).toEqual([' · 快拖', ' · 太快']);
+    expect(zWrites).toEqual(['快拖', '太快']);
     expect(root.zone).toBe('toofast');
+  });
+});
+
+describe('船速文案格式與開船提示', () => {
+  it('單位是「公尺／秒」，區間標籤不含前導空白或間隔點（間隔交給 CSS）', () => {
+    expect(BOAT_SPD_UNIT).toBe('公尺／秒');
+    expect(BOAT_SPD_UNIT).toContain('／');
+    expect(BOAT_SPD_UNIT).not.toMatch(/^\s|\s$/);
+    expect(fmtBoatSpd(7.3) + ' ' + BOAT_SPD_UNIT + ' · ' + BOAT_SPD_ZONE_LABEL.nobite).toBe('7.3 公尺／秒 · 不咬餌');
+  });
+
+  it('提示只在文字變了才寫入，沒有提示就拿掉 hasTip', () => {
+    const root = {
+      zone: '',
+      cls: new Set<string>(),
+      setAttribute(k: string, v: string) { if (k === 'data-zone') this.zone = v; },
+      getAttribute(k: string) { return k === 'data-zone' ? this.zone || null : null; },
+      classList: {
+        toggle(name: string, on: boolean) { if (on) this.parent.cls.add(name); else this.parent.cls.delete(name); },
+        has(name: string) { return this.parent.cls.has(name); },
+        parent: null as unknown as { cls: Set<string> },
+      },
+    };
+    root.classList.parent = root;
+    const v = { textContent: '' as string | null };
+    const z = { textContent: '' as string | null };
+    const tip = { _t: '' as string };
+    const tipWrites: string[] = [];
+    Object.defineProperty(tip, 'textContent', {
+      get() { return this._t ?? ''; },
+      set(n: string) { this._t = n; tipWrites.push(n); },
+    });
+    const el = { root: root as unknown as HTMLElement, v: v as unknown as HTMLElement, z: z as unknown as HTMLElement, tip: tip as unknown as HTMLElement };
+    applyBoatSpdHud(el, 7.3, '全速：撞到有人的船會把人撞下水');
+    applyBoatSpdHud(el, 7.3, '全速：撞到有人的船會把人撞下水');
+    expect(tipWrites).toEqual(['全速：撞到有人的船會把人撞下水']);
+    expect(root.classList.has('hasTip')).toBe(true);
+    applyBoatSpdHud(el, 7.3, '');
+    expect(tipWrites).toEqual(['全速：撞到有人的船會把人撞下水', '']);
+    expect(root.classList.has('hasTip')).toBe(false);
   });
 });
 
@@ -175,5 +215,13 @@ describe('HUD 樣式：位置避開右欄／天氣／聊天，釣魚中仍顯示
     expect(css).toMatch(/body\.fishReplayOn[^{]+#boatSpd/);
     expect(css).toContain('body.fishPanelOpen #boatSpd');
     expect(css).toContain('body.plazaFishing #boatRadar');
+  });
+  it('字距用 gap 與間隔點，開船提示在第二行；小螢幕雷達縮小', () => {
+    expect(block).toMatch(/#boatSpd \.bspRow\{[^}]*gap:0\.35em/);
+    expect(block).toContain('#boatSpd .bspZ::before{content:"·"');
+    expect(block).toContain('#boatSpd.hasTip .bspTip');
+    expect(block).toContain('max-width:min(240px,calc(50vw - 24px))');
+    expect(css).toMatch(/@media \(pointer:coarse\) and \(orientation:portrait\) and \(max-width:430px\)\{#boatRadar\{width:88px;height:88px\}\}/);
+    expect(block).toMatch(/body\.plazaBoating #boatRadar\{top:calc\(var\(--pz-fabs-top/);
   });
 });

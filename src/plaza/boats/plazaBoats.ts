@@ -26,7 +26,7 @@ import { makePlazaSea, type PlazaSea } from './boatScene';
 import { openRacks, closeRacks, onRackSnap, onRackUpd, onRackGone, onRackStolen, onCargo, onLoad, rackSpill, rackSlow, rackPush, rackBeforeLeave, rackKey, tickRacks, rackDbg } from './plazaRacks';
 import type { RadarPlayer } from './rackRadar';
 import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow } from './plazaFish';
-import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud } from './fishLogic';
+import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
 import { newFishPose, stepFishPose, applyFishPose, fishPoseDecodeInto, rodTipWorld, jerkFromSync, fishingBusySt, type FishPoseSt, type FishPoseIn } from './fishPose';
@@ -114,7 +114,7 @@ let ownAnchors: THREE.Object3D[] = [];
 let localOnly = false, localNoticed = false;
 let driveAcc = 0, swimAcc = 0, ramCd = 0, throwCd = 0, throwAnim = 0, mySway = 0, busy = false, splashT = 0, t = 0;
 let prompt: Prompt | null = null;
-let ui: { root: HTMLDivElement; act: HTMLButtonElement; shell: HTMLButtonElement; dive: HTMLButtonElement; note: HTMLDivElement; dock: HTMLDivElement; dockArrow: HTMLElement; dockLbl: HTMLSpanElement; spd: HTMLDivElement; spdV: HTMLElement; spdZ: HTMLElement } | null = null;
+let ui: { root: HTMLDivElement; act: HTMLButtonElement; shell: HTMLButtonElement; dive: HTMLButtonElement; note: HTMLDivElement; dock: HTMLDivElement; dockArrow: HTMLElement; dockLbl: HTMLSpanElement; spd: HTMLDivElement; spdV: HTMLElement; spdZ: HTMLElement; spdTip: HTMLElement } | null = null;
 let resyncT = 0;
 // 漂流箱（伺服器給位置；撈到由伺服器判定）
 let drifts: DriftBox[] = [];
@@ -159,10 +159,13 @@ function buildUi() {
   const dive = mk('boatDive', ICON.dive, '跳水', 'X');
   const note = document.createElement('div'); note.id = 'boatNote'; root.appendChild(note);
   const spd = document.createElement('div'); spd.id = 'boatSpd'; spd.setAttribute('role', 'status'); spd.setAttribute('aria-live', 'polite'); spd.setAttribute('aria-label', '船速');
+  const spdRow = document.createElement('div'); spdRow.className = 'bspRow';
   const spdV = document.createElement('span'); spdV.className = 'bspV';
-  const spdU = document.createElement('span'); spdU.className = 'bspU'; spdU.textContent = ' 公尺／秒';
+  const spdU = document.createElement('span'); spdU.className = 'bspU'; spdU.textContent = BOAT_SPD_UNIT;
   const spdZ = document.createElement('span'); spdZ.className = 'bspZ';
-  spd.append(spdV, spdU, spdZ); root.appendChild(spd);
+  spdRow.append(spdV, spdU, spdZ);
+  const spdTip = document.createElement('div'); spdTip.className = 'bspTip';
+  spd.append(spdRow, spdTip); root.appendChild(spd);
   // 碼頭方向指示：碼頭不在畫面內（或很遠）時，貼在畫面邊緣指向碼頭
   const dock = document.createElement('div'); dock.id = 'boatDockInd'; dock.setAttribute('aria-hidden', 'true');
   dock.innerHTML = `<i class="dockArrow"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M13 8.5l3.5 3.5-3.5 3.5"/></svg></i><span class="dockLbl"></span>`;
@@ -171,7 +174,7 @@ function buildUi() {
   tap(act, () => doPrompt()); tap(shell, () => throwFromBoat()); tap(dive, () => { if (mode === 'walk') void diveFromIslet(); else void jumpIn(); });
   for (const b of [act, shell, dive]) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
   document.body.appendChild(root);
-  ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ };
+  ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip };
 }
 function syncUi() {
   if (!ui) return;
@@ -218,12 +221,19 @@ function layoutActStack() {
 }
 function clearActStack() { for (const id of ACT_STACK_IDS) document.getElementById(id)?.style.removeProperty('bottom'); }
 function note(s: string) { if (ui) { ui.note.textContent = s; ui.note.classList.toggle('on', !!s); } }
+/** 駕駛開船時的提醒（拖釣／撞船／本機預覽）併進船速框第二行，不再另開一塊提示 */
+function boatDriveTip(): string {
+  if (mode !== 'boat' || mySeat !== 0 || myBoat < 0) return '';
+  if (localOnly) return '只有你看得到（伺服器未更新）';
+  if (boatTrollingNow()) return TROLL_DRIVE_TIP;
+  return Math.abs(boats[myBoat].v) >= PB.ramSpeed ? '全速：撞到有人的船會把人撞下水' : '';
+}
 /** 駕駛看本機船速、乘客看同步過來的船速（b.v 已由 tv 內插）；只在數值或區間變了才改文字 */
 function syncBoatSpd() {
   if (!ui) return;
   const b = mode === 'boat' && myBoat >= 0 ? boats[myBoat] : null;
   ui.spd.classList.toggle('on', !!b);
-  if (b) applyBoatSpdHud({ root: ui.spd, v: ui.spdV, z: ui.spdZ }, b.v);
+  if (b) applyBoatSpdHud({ root: ui.spd, v: ui.spdV, z: ui.spdZ, tip: ui.spdTip }, b.v, boatDriveTip());
 }
 
 // ---------------- 開／關 ----------------
@@ -1018,10 +1028,8 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
   // 5) 提示按鈕
   prompt = D.canAct() || mode !== 'walk' ? findPrompt() : null;
   syncUi();
-  if (mode === 'boat' && mySeat === 0) {
-    const b = boats[myBoat];
-    note(localOnly ? '只有你看得到（伺服器未更新）' : boatTrollingNow() ? TROLL_DRIVE_TIP : Math.abs(b.v) >= PB.ramSpeed ? '全速：撞到有人的船會把人撞下水' : '');
-  } else if (mode === 'swim') note('游回碼頭或岸邊，或游到慢下來的船旁邊');
+  // 開船提示改放船速框第二行；#boatNote 只留給游泳
+  if (mode === 'swim') note('游回碼頭或岸邊，或游到慢下來的船旁邊');
   else note('');
   syncBoatSpd();
 }
