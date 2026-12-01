@@ -139,7 +139,7 @@ export type FishReqHint = { hint: string; when: string; bait: string; items: rea
 export const FISH_REQ: Readonly<Record<string, FishReqHint>> = {
   tsubame: { hint: '天剛亮或快天黑時，浪打上岸的地方，有成群的小魚在搶蝦子', when: '清晨 05–07 或黃昏 17–19・岸邊、碼頭、沙洲或壽島馬桶（不能在深水）', bait: '垂釣，蝦仔最好', items: ['shrimp', 'oyster', 'worm', 'squid', 'minnow'] },
   kurohoshi: { hint: '白天蚵棚底下，一群圓圓的影子在啃蚵殼', when: '白天 07–17・蚵棚附近', bait: '垂釣，蚵仔肉最好', items: ['oyster', 'shrimp'] },
-  gomafuedai: { hint: '夜裡的蚵棚和水泥塊邊，有紅色的東西在找蝦子、找掉下來的大塊魚肉', when: '晚上 19–05・蚵棚、碼頭邊或壽島馬桶（不能在深水）', bait: '蝦仔、整條魚的大餌，或貼底爬的軟餌', items: ['shrimp', 'mackerel', 'soft', 'deepcrank'] },
+  gomafuedai: { hint: '夜裡的蚵棚和海上那座馬桶旁，有紅色的東西在找蝦子、找掉下來的大塊魚肉', when: '晚上 19–05・蚵棚、碼頭邊或壽島馬桶（不能在深水）', bait: '蝦仔、整條魚的大餌，或貼底爬的軟餌', items: ['shrimp', 'mackerel', 'soft', 'deepcrank'] },
   hamo: { hint: '晚上的海底，有東西咬住就不放，最愛有腥味的肉', when: '晚上 19–05・不能拖釣', bait: '垂釣貼底，沙蟲、魷魚條或大塊魚肉', items: ['worm', 'squid', 'mackerel'], speed: 'no' },
   nodoguro: { hint: '離岸很遠、很深的海底，紅色的高級魚只看貼著底慢慢動的東西', when: '深水（離岸 35m+）・晚上更多', bait: '深水底層慢收的假餌', items: ['tairubber', 'slowjig', 'glowjig'] },
   barramundi: { hint: '夜裡潮水開始流的那幾分鐘，港邊有大魚在水裡追小魚', when: '晚上 19–02 而且漂流潮（每小時整點後 10 分鐘）・蚵棚、碼頭邊或壽島馬桶（不能在深水）', bait: '會游、會潛的假魚，不是水面濺水花那種', items: ['minnow', 'deepcrank', 'stickbait'] },
@@ -153,16 +153,16 @@ export const FISH_REQ: Readonly<Record<string, FishReqHint>> = {
   mekajiki: { hint: '白天在很深的地方，只有半夜會浮上來追會發光的東西', when: '深夜 22–04・深水', bait: '深夜深水，發光的鐵板或魷魚', items: ['glowjig', 'squid'] },
   megamouth: { hint: '最深的夜、潮水流動的時候，會發光的東西也許能引牠來', when: '深夜 22–04 而且漂流潮（每小時整點後 10 分鐘）・深水', bait: '只認會發光的那種', items: ['glowjig'], only: true },
   // 2026-12-01 白天傳說／巨物（t2211u）
-  nanyouhata: { hint: '白天的蚵棚或水泥塊邊，貼底慢動或會反光的東西會引來有斑點的魚', when: '白天 07–17・蚵棚附近或壽島馬桶（不能在深水、不能拖釣）', bait: '貼底慢收，或白天會反光的鐵板', items: ['tairubber', 'soft', 'slowjig', 'sunjig', 'shrimp'], speed: 'no' },
+  nanyouhata: { hint: '白天的蚵棚或海上那座馬桶旁，貼底慢動或會反光的東西會引來有斑點的魚', when: '白天 07–17・蚵棚附近或壽島馬桶（不能在深水、不能拖釣）', bait: '貼底慢收，或白天會反光的鐵板', items: ['tairubber', 'soft', 'slowjig', 'sunjig', 'shrimp'], speed: 'no' },
   hiramasa: { hint: '大白天的外海，金色的魚會跟著船後會游的假魚走', when: '白天 08–16・深水・坐船拖釣', bait: '坐船拖釣，裙尾或表層滑行的大假魚', items: ['trollskirt', 'stickbait', 'flyfish'], speed: 'troll' },
   amadai: { hint: '白天很深的海底，方頭的魚只看貼底慢慢動的東西', when: '白天 07–17・深水・不能拖釣', bait: '垂釣貼底，或深水底層慢收的假餌', items: ['tairubber', 'worm', 'shrimp'], speed: 'no' },
-  ishidai: { hint: '白天岸邊的水泥岩岸，寬黑帶的魚在找貼底爬的軟餌', when: '白天 07–17・碼頭邊或壽島馬桶（不能在深水、不能拖釣）', bait: '垂釣貼底，沙蟲最好', items: ['worm', 'soft', 'tairubber', 'oyster'], speed: 'no' },
+  ishidai: { hint: '白天碼頭邊或海上那座馬桶旁，寬黑帶的魚在找貼底爬的軟餌', when: '白天 07–17・碼頭邊或壽島馬桶（不能在深水、不能拖釣）', bait: '垂釣貼底，沙蟲最好', items: ['worm', 'soft', 'tairubber', 'oyster'], speed: 'no' },
   akafude: { hint: '白天潮水流動時，深水底層會反光的鐵板能引出暗紅色的魚', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或深水底層慢收', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'], speed: 'no' },
   aozame: { hint: '白天船開得夠快，鐵青背的大鯊魚才追得上飛魚和會反光的鐵板', when: '白天 08–16・深水・坐船拖釣，船速要開到拖釣最快的那一段', bait: '快速拖釣的飛魚，或白天會反光的鐵板', items: ['flyfish', 'trollskirt', 'sunjig'], speed: 'fast' },
   yoshikiri: { hint: '白天潮水流動的外海，亮藍色的細長鯊魚跟在船後', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，裙尾或飛魚', items: ['trollskirt', 'flyfish', 'mackerel'], speed: 'troll' },
   kue: { hint: '白天潮水流動時，深水底層會反光的鐵板或大塊魚肉，能引出尾柄有黑帶的巨大石斑', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或整條魚的大餌', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'], speed: 'no' },
   ushizame: { hint: '白天潮水來到港邊淺水時，整條魚的血味會把吻短的大鯊魚引進來', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・碼頭邊或壽島馬桶（不能在深水）', bait: '整條魚的大餌，或表層滑行的大假魚', items: ['mackerel', 'stickbait', 'sunjig'] },
-  shirowani: { hint: '白天水泥塊附近，長牙外露的鯊魚會咬整條魚，也會追會反光的鐵板', when: '白天 08–16・壽島馬桶（不能拖釣）', bait: '整條魚的大餌，或白天會反光的鐵板', items: ['mackerel', 'sunjig', 'slowjig'], speed: 'no' },
+  shirowani: { hint: '白天海上那座馬桶旁，長牙外露的鯊魚會咬整條魚，也會追會反光的鐵板', when: '白天 08–16・壽島馬桶（不能拖釣）', bait: '整條魚的大餌，或白天會反光的鐵板', items: ['mackerel', 'sunjig', 'slowjig'], speed: 'no' },
 };
 /** 釣過／到過對的時段地點：明確出沒條件 */
 /** 依 FISH_REQ.speed 與共用船速常數自動產生；沒有船速條件就回 null */
