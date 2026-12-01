@@ -65,6 +65,12 @@ export const FISH = {
   rollS: 2, windowS: 0.8,
   /** 駕駛船速超過就自動收線；拖釣船速範圍（乘客、米諾／鐵板／船拖裙尾假餌／大鉛筆餌） */
   driverMaxV: 0.55, trollMinV: 0.8, trollMaxV: 3.5,
+  /**
+   * 鍵盤拖釣巡航速度（m/s）：桌機沒有虛擬搖桿（pointer:fine 會把 #joy 藏起來），W 原本是滿油門 7.5，會超過拖釣上限。
+   * 船上有人正在路亞等魚時，按住 W 鎖在快拖（3.2，落在 3.0～3.5）；再按住 Shift 改慢拖 1.5。
+   * 伺服器超過 FishTooFastV 4.5 沒有魚咬；這兩檔都低於 4.5 和 trollMaxV。
+   */
+  trollCruiseV: 3.2, trollSlowV: 1.5,
   /** 浮標離人太遠（船漂走）就自動收線 */
   dragR: 32,
   /** 路亞：收線速度（剛按 → 按久）、抽竿往回跳幾公尺、假魚下沉／上浮速度（0 水面～1 貼底）、收回來多近算收完 */
@@ -132,6 +138,39 @@ export function castAimYaw(mode: string, walkYaw: number | null | undefined, cam
 }
 /** 拖釣：乘客、米諾／鐵板、船速在範圍內 */
 export const trollOk = (seat: number, item: string, v: number) => seat > 0 && (TROLL_LURES as readonly string[]).includes(item) && Math.abs(v) >= FISH.trollMinV && Math.abs(v) <= FISH.trollMaxV;
+
+/** 路亞等魚（假餌已在水裡）：姿勢低 4 bit＝4，且有路亞 bit。收線（6）／拉魚（5）不算 */
+export const lureWaitSt = (st: number) => (st & 16) !== 0 && (st & 15) === 4;
+
+/**
+ * 座位 1～3 有沒有人正在路亞等魚（給駕駛判斷要不要改用鍵盤拖釣速度）。
+ * stOf 回傳那位玩家目前的釣魚姿勢代碼；沒資料就當作沒在釣。
+ */
+export function anyPassengerLureWait(seats: readonly string[], myId: string, stOf: (connId: string) => number | undefined): boolean {
+  for (let i = 1; i < seats.length; i++) {
+    const c = seats[i];
+    if (!c || c === myId) continue;
+    const st = stOf(c);
+    if (st != null && lureWaitSt(st)) return true;
+  }
+  return false;
+}
+
+/**
+ * 鍵盤開船且船上正在拖釣（路亞假餌已放出等魚）時，把前進油門改成拖釣速度。
+ * 搖桿有在用（手機）就不改；倒車或沒按前進也不改；收線／沒在拖釣時回傳原本的油門。
+ */
+export function keyboardTrollThr(rawThr: number, opts: { joyActive: boolean; trolling: boolean; shift: boolean; maxSpd?: number }): number {
+  if (opts.joyActive || !opts.trolling || rawThr <= 0) return rawThr;
+  const max = opts.maxSpd ?? 7.5;
+  const v = opts.shift ? FISH.trollSlowV : FISH.trollCruiseV;
+  return Math.max(0, Math.min(1, v / max));
+}
+
+/** 自己在拖釣等魚時的提示（給釣魚的乘客看，也讓桌機駕駛知道怎麼開） */
+export const TROLL_WAIT_TIP = '拖釣中：假魚跟在後面。鍵盤請駕駛按住 W，船會用拖釣速度；再按住 Shift 會更慢。搖桿請輕輕推，不要推到底';
+/** 駕駛看的船上提示 */
+export const TROLL_DRIVE_TIP = '拖釣中：按住 W 會用拖釣速度，再按住 Shift 會更慢';
 
 /** 蚵仔肉：每天 oysterPerDay 塊（day＝台北日期 yyyymmdd） */
 export function oysterLeft(day: number, usedDay: number, used: number) { return Math.max(0, FISH.oysterPerDay - (usedDay === day ? used : 0)); }

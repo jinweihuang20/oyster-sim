@@ -13,7 +13,7 @@ import { PB, pierNearest } from './boatLogic';
 import { isletSellNear } from '../islet';
 import { toiletSellNear } from '../toiletMark';
 import type { BoatNet } from './boatNet';
-import { FISH, FishSM, ITEM_NAME, LURE_TIP, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
+import { FISH, FishSM, ITEM_NAME, LURE_TIP, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, TROLL_WAIT_TIP, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
 import { makeFishMesh, FISH_TIER } from './fishModel';
@@ -1455,7 +1455,7 @@ function syncUi(mode: 'walk' | 'boat' | 'swim', b: FishBoat | null) {
   const troll = !!b && lure && trollOk(C.mySeat(), sm.item, b.v);
   const tip = ph === 'idle' ? (C.mySeat() === 0 && b && Math.abs(b.v) > FISH.driverMaxV ? '先停船才能拋竿' : '按住「拋竿」蓄力，放開拋出去')
     : ph === 'charge' ? '放開就拋出去' : ph === 'cast' || ph === 'fly' ? '' 
-    : ph === 'wait' ? (troll ? '拖釣中：船慢慢開，假魚跟在後面' : lure ? (sm.lure?.follow ? '有魚跟上來了，節奏保持住' : LURE_TIP[sm.item as LureKey]) : '等魚咬…')
+    : ph === 'wait' ? (troll ? TROLL_WAIT_TIP : lure ? (sm.lure?.follow ? '有魚跟上來了，節奏保持住' : LURE_TIP[sm.item as LureKey]) : '等魚咬…')
     : ph === 'nibble' ? '有魚在試吃，還不要收' : ph === 'sink' ? '浮標沉下去了！快收竿' : ph === 'hook' ? '' 
     : ph === 'fight' ? (sm.fight?.lure && sm.fight.run !== 0 ? `魚往${sm.fight.run < 0 ? '左' : '右'}衝，搖桿往${sm.fight.run < 0 ? '右' : '左'}拉` : '按住收線，張力別到紅色') : '';
   if (tip !== tipS) { tipS = tip; ui.hudTip.textContent = tip; ui.hudTip.classList.toggle('on', !!tip); }

@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PB, stepPlazaBoat } from './boatLogic';
-import { FISH, TROLL_LURES, LURE_KEYS, type LureKey } from './fishLogic';
+import { FISH, TROLL_LURES, LURE_KEYS, keyboardTrollThr, type LureKey } from './fishLogic';
 import { SEA } from '../../sea/seaLogic';
 import { ISLET } from '../islet';
 import { TOILET_MARK as T } from '../toiletMark';
@@ -147,11 +147,19 @@ describe('中魚條件可達性：地點與船速', () => {
     expect(Math.abs(b.v)).toBeCloseTo(target, 2);
     expect(Math.abs(b.v)).toBeGreaterThanOrEqual(FAST_TROLL_V);
     expect(Math.abs(b.v)).toBeLessThanOrEqual(FISH.trollMaxV);
-    // 鍵盤滿油門會衝到 7.5，超過拖釣上限；要用搖桿（手機或畫面上的虛擬搖桿）
+    // 沒在拖釣時，鍵盤滿油門仍是 7.5（超過拖釣上限和「太快沒魚」4.5）
     const full = { x: -90, z: 20, h: 0, v: 0 };
     for (let i = 0; i < 180; i++) stepPlazaBoat(full, 1, 0, 1 / 60);
     expect(Math.abs(full.v)).toBeCloseTo(PB.maxSpd, 2);
     expect(PB.maxSpd).toBeGreaterThan(FISH.trollMaxV);
+    // 桌機 pointer:fine 會把虛擬搖桿藏起來；拖釣中按住 W 改鎖在 3.2
+    const kThr = keyboardTrollThr(1, { joyActive: false, trolling: true, shift: false, maxSpd: PB.maxSpd });
+    const keyed = { x: -90, z: 20, h: 0, v: 0 };
+    for (let i = 0; i < 180; i++) stepPlazaBoat(keyed, kThr, 0, 1 / 60);
+    expect(Math.abs(keyed.v)).toBeCloseTo(FISH.trollCruiseV, 2);
+    expect(Math.abs(keyed.v)).toBeGreaterThanOrEqual(3.0);
+    expect(Math.abs(keyed.v)).toBeLessThanOrEqual(FISH.trollMaxV);
+    expect(FISH.trollCruiseV).toBeLessThan(4.5);
   });
 });
 

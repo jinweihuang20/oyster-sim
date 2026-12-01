@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { FISH, FishSM, chargePower, castDist, castPoint, yawOf, newLure, stepLure, rhythmOk, lureDepthZone, inDepthZone, LURE_KEYS, newFight, stepFight, trollOk, oysterLeft, taipeiDay, type LureKey, type LureSt } from './fishLogic';
+import { PB, stepPlazaBoat } from './boatLogic';
+import { FISH, FishSM, chargePower, castDist, castPoint, yawOf, newLure, stepLure, rhythmOk, lureDepthZone, inDepthZone, LURE_KEYS, newFight, stepFight, trollOk, oysterLeft, taipeiDay, keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_WAIT_TIP, TROLL_DRIVE_TIP, type LureKey, type LureSt } from './fishLogic';
 
 const run = (sm: FishSM, s: number, inp = { reel: false, jerk: false, dir: 0 }) => { const evs: string[] = []; for (let t = 0; t < s; t += 1 / 60) { const e = sm.tick(1 / 60, inp); if (e) evs.push(e); } return evs; };
 
@@ -166,5 +167,75 @@ describe('釣魚：拉扯張力', () => {
     for (let i = 0; i < 60 * 20 && !r; i++) r = stepFight(f, true, 0, 1 / 60);
     expect(r).toBe('landed');
     expect(f.t * 1000).toBeGreaterThan(2500 / 2);
+  });
+});
+
+
+describe('鍵盤拖釣速度（桌機沒有虛擬搖桿）', () => {
+  const tooFastV = 4.5; // 伺服器 FishTooFastV：超過就沒有魚咬
+  const hold = (thr: number, seconds = 3) => {
+    const b = { x: -90, z: 20, h: 0, v: 0 };
+    for (let i = 0; i < Math.round(seconds * 60); i++) stepPlazaBoat(b, thr, 0, 1 / 60);
+    return Math.abs(b.v);
+  };
+
+  it('快拖／慢拖落在拖釣範圍，且低於「太快沒魚」', () => {
+    expect(FISH.trollCruiseV).toBe(3.2);
+    expect(FISH.trollSlowV).toBe(1.5);
+    expect(FISH.trollCruiseV).toBeGreaterThanOrEqual(3.0);
+    expect(FISH.trollCruiseV).toBeLessThanOrEqual(FISH.trollMaxV);
+    expect(FISH.trollSlowV).toBeGreaterThanOrEqual(FISH.trollMinV);
+    expect(FISH.trollSlowV).toBeLessThanOrEqual(FISH.trollMaxV);
+    expect(FISH.trollCruiseV).toBeLessThan(tooFastV);
+    expect(FISH.trollSlowV).toBeLessThan(tooFastV);
+    expect(PB.maxSpd).toBeGreaterThan(tooFastV);
+  });
+
+  it('鍵盤前進且拖釣中：油門鎖在快拖 3.2；按住 Shift 改慢拖 1.5', () => {
+    const fast = keyboardTrollThr(1, { joyActive: false, trolling: true, shift: false, maxSpd: PB.maxSpd });
+    const slow = keyboardTrollThr(1, { joyActive: false, trolling: true, shift: true, maxSpd: PB.maxSpd });
+    expect(fast).toBeCloseTo(FISH.trollCruiseV / PB.maxSpd, 5);
+    expect(slow).toBeCloseTo(FISH.trollSlowV / PB.maxSpd, 5);
+    expect(hold(fast)).toBeCloseTo(FISH.trollCruiseV, 2);
+    expect(hold(slow)).toBeCloseTo(FISH.trollSlowV, 2);
+    expect(hold(fast)).toBeGreaterThanOrEqual(3.0);
+    expect(hold(fast)).toBeLessThanOrEqual(FISH.trollMaxV);
+    expect(trollOk(1, 'trollskirt', hold(fast))).toBe(true);
+    expect(trollOk(1, 'flyfish', hold(slow))).toBe(true);
+  });
+
+  it('搖桿、沒在拖釣、收線後的倒車／沒油門：行為跟現在一樣', () => {
+    expect(keyboardTrollThr(1, { joyActive: true, trolling: true, shift: false })).toBe(1);
+    expect(keyboardTrollThr(0.4, { joyActive: true, trolling: true, shift: false })).toBe(0.4);
+    expect(keyboardTrollThr(1, { joyActive: false, trolling: false, shift: false })).toBe(1);
+    expect(keyboardTrollThr(1, { joyActive: false, trolling: false, shift: true })).toBe(1);
+    expect(keyboardTrollThr(0, { joyActive: false, trolling: true, shift: false })).toBe(0);
+    expect(keyboardTrollThr(-1, { joyActive: false, trolling: true, shift: false })).toBe(-1);
+    expect(hold(1)).toBeCloseTo(PB.maxSpd, 2);
+  });
+
+  it('只在路亞等魚時算拖釣中；收線、拉魚不算', () => {
+    expect(lureWaitSt(4 | 16)).toBe(true);
+    expect(lureWaitSt(4)).toBe(false);
+    expect(lureWaitSt(6 | 16)).toBe(false);
+    expect(lureWaitSt(5 | 16)).toBe(false);
+    expect(lureWaitSt(3 | 16)).toBe(false);
+    expect(lureWaitSt(0)).toBe(false);
+    const seats = ['driver', 'p1', 'p2', ''];
+    expect(anyPassengerLureWait(seats, 'driver', c => c === 'p1' ? (4 | 16) : 0)).toBe(true);
+    expect(anyPassengerLureWait(seats, 'driver', c => c === 'p1' ? (6 | 16) : 0)).toBe(false);
+    expect(anyPassengerLureWait(seats, 'driver', c => c === 'p1' ? (5 | 16) : 0)).toBe(false);
+    expect(anyPassengerLureWait(seats, 'driver', () => 4 | 16)).toBe(true);
+    expect(anyPassengerLureWait(['driver', '', '', ''], 'driver', () => 4 | 16)).toBe(false);
+    expect(anyPassengerLureWait(seats, 'driver', () => undefined)).toBe(false);
+  });
+
+  it('提示說明鍵盤怎麼開，沒有用表情符號', () => {
+    expect(TROLL_DRIVE_TIP).toMatch(/按住 W/);
+    expect(TROLL_DRIVE_TIP).toMatch(/Shift/);
+    expect(TROLL_WAIT_TIP).toMatch(/按住 W/);
+    expect(TROLL_WAIT_TIP).toMatch(/Shift/);
+    expect(TROLL_WAIT_TIP).toMatch(/搖桿/);
+    expect(TROLL_DRIVE_TIP + TROLL_WAIT_TIP).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 });

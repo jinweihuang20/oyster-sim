@@ -30,6 +30,7 @@ import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
 import { newFishPose, stepFishPose, applyFishPose, fishPoseDecodeInto, rodTipWorld, jerkFromSync, type FishPoseSt, type FishPoseIn } from './fishPose';
 import { FISH_SYNC, newFishSync, copyFishSync, fishSyncDue, fishSyncLost, fishBadgeOf, fishLineOut, fishLineEnd, remoteFightSide, remoteReelSide, type FishSyncMsg } from './fishSync';
+import { keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP } from './fishLogic';
 import { makeFishMesh } from './fishModel';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
@@ -753,15 +754,34 @@ function wake(b: BoatSt) {
 }
 
 // ---------------- 每幀 ----------------
+function boatTrollingNow() {
+  if (mode !== 'boat' || mySeat !== 0) return false;
+  const b = boats[myBoat];
+  if (!b) return false;
+  return anyPassengerLureWait(b.seats, myId(), c => {
+    const f = fishers.get(c);
+    return f && f.boat ? f.st : undefined;
+  });
+}
+
 function input() {
   // 站起來釣魚：搖桿拿去在甲板上走（駕駛站著不能開船，坐回去才能開）
   if (fishHoldsInput() || stand.on) return { thr: 0, steer: 0 };
   const k = (c: string) => (walkKeys.has(c) ? 1 : 0);
   let thr = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown');
   let steer = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
-  if (Math.abs(joy.y) > 0.15) thr = -joy.y;
+  const joyActive = Math.abs(joy.y) > 0.15;
+  if (joyActive) thr = -joy.y;
   if (Math.abs(joy.x) > 0.12) steer = joy.x;
-  return { thr: Math.max(-1, Math.min(1, thr)), steer: Math.max(-1, Math.min(1, steer)) };
+  thr = Math.max(-1, Math.min(1, thr));
+  // 桌機沒有虛擬搖桿：鍵盤拖釣中把 W 鎖在快拖／慢拖，避免滿油門超過拖釣上限
+  thr = keyboardTrollThr(thr, {
+    joyActive,
+    trolling: boatTrollingNow(),
+    shift: walkKeys.has('ShiftLeft') || walkKeys.has('ShiftRight'),
+    maxSpd: PB.maxSpd,
+  });
+  return { thr, steer: Math.max(-1, Math.min(1, steer)) };
 }
 
 let lastCam: THREE.Camera | null = null;
@@ -983,7 +1003,7 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
   syncUi();
   if (mode === 'boat' && mySeat === 0) {
     const b = boats[myBoat];
-    note(localOnly ? '只有你看得到（伺服器未更新）' : Math.abs(b.v) >= PB.ramSpeed ? '全速：撞到有人的船會把人撞下水' : '');
+    note(localOnly ? '只有你看得到（伺服器未更新）' : boatTrollingNow() ? TROLL_DRIVE_TIP : Math.abs(b.v) >= PB.ramSpeed ? '全速：撞到有人的船會把人撞下水' : '');
   } else if (mode === 'swim') note('游回碼頭或岸邊，或游到慢下來的船旁邊');
   else note('');
 }
