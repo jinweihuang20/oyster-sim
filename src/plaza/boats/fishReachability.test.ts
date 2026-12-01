@@ -15,7 +15,7 @@ import { FISH_SPECIES } from './fishModel';
 import { FISH_REQ, FISH_TAGS } from './fishHints';
 
 const SRV_ROOT = [
-  '/workspace/gss-fish-day/StatsServer/Plaza',
+  '/workspace/gss-bait-catalog/StatsServer/Plaza',
   '/workspace/game-stats-server-box/StatsServer/Plaza',
 ].find(d => existsSync(`${d}/PlazaWorld.Fish.cs`)) ?? '';
 

@@ -4,8 +4,10 @@
  * 資料：本機快取（localStorage）＋廣場伺服器 FishState＋REST /s/fishdex，取最大值合併。
  */
 import { FISH_SPECIES, FISH_DESC, FISH_TIER, FISH_PHOTO } from './fishModel';
-import { fishThumb, mountFishViewer, releaseFish3d } from './fish3d';
-import { fishClue, fishRecLine, fishReqLine } from './fishHints';
+import { fishThumb, mountFishViewer, releaseFish3d, tackleThumbCached, fillTackleThumbs } from './fish3d';
+import { fishClue, fishSeenClue, fishRecItems, fishReqLine, FISH_REQ } from './fishHints';
+import { ITEM_NAME, type ItemKey } from './fishLogic';
+import { directionOf, labelChips } from './baitCatalog';
 
 export type FishDexRow = { kg: number; n: number };
 const LS_KEY = 'oysterFishDex1';
@@ -71,6 +73,25 @@ export const fishDexOrder = () => FISH_SPECIES.map((s, i) => ({ s, i })).sort((a
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const kgS = (kg: number) => kg.toFixed(kg < 10 ? 2 : 1);
 
+/** 圖鑑餌圖示：顯示 48×30，依螢幕密度畫 2～3 倍（跟雜貨店同一組 3D 縮圖） */
+const tkPx = () => { const k = Math.min(3, Math.max(2, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1))); return { w: 48 * k, h: 30 * k }; };
+const tkImg = (url: string) => `<img class="fdxBaitImg" src="${url}" alt="" width="48" height="30" draggable="false">`;
+/** 釣到後：能釣到這條魚的餌（小圖示＋商品名）＋注記（只吃這些、要拖釣…） */
+export function fishRecHtml(sp: string): string {
+  const r = fishRecItems(sp), px = tkPx();
+  const ic = (k: ItemKey) => { const u = tackleThumbCached(k, px.w, px.h); return u ? `<span class="fdxBaitIc" data-tk="${k}" data-tkok="1">${tkImg(u)}</span>` : `<span class="fdxBaitIc" data-tk="${k}"></span>`; };
+  const list = r.items.length
+    ? `<div class="fdxBaits">${r.items.map(k => `<span class="fdxBait" data-item="${k}">${ic(k)}<span class="fdxBaitN">${esc(ITEM_NAME[k])}</span></span>`).join('')}</div>`
+    : '<span class="fdxBaitNone">什麼餌都可能</span>';
+  return `<div class="fdxHint fdxRec"><b class="fdxRecH">能釣到的餌</b>${list}${r.notes.length ? `<span class="bcTags">${labelChips(r.notes, 'bcTag bcNote')}</span>` : ''}</div>`;
+}
+/** 見過但還沒釣到：只給分區和短標籤的方向，不寫商品名、不放商品圖 */
+export function fishDirHtml(sp: string): string {
+  const rq = FISH_REQ[sp]; if (!rq) return '';
+  const d = directionOf(rq.items, rq.time);
+  return `<div class="fdxHint fdxDir"><b class="fdxRecH">餌的方向</b><span class="bcTags">${labelChips(d.secs, 'bcTag bcSec')}${labelChips(d.labels)}${rq.only ? labelChips(['只認這些'], 'bcTag bcNote') : ''}</span></div>`;
+}
+
 export type FishDexView = { refresh(): void; stop(release?: boolean): void; open(id: string | null): void };
 /**
  * 把圖鑑畫進 host（格子 → 點卡片看 3D／照片）；回傳 refresh（資料變了重畫）／stop（關掉：停 3D、放掉 WebGL）／open（打開某條魚的詳情）。
@@ -110,13 +131,15 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
         <div class="fdxNav"><span class="fdxBack" role="button" tabindex="0">返回圖鑑</span><span class="fdxTier">${TIER[s.tier] ?? ''}</span></div>
         ${view}
         <h3 class="fdxName">${d ? esc(s.name) : '？？？'}</h3>
-        ${d ? `<p class="fdxStat">最大 ${kgS(d.kg)} kg・釣過 ${d.n} 條</p><p class="fdxHint fdxRec">${esc(fishRecLine(s.id))}</p><p class="fdxHint fdxClue">${esc(fishReqLine(s.id) ?? fishClue(s.id).replace('線索：', '出沒：'))}</p><p class="fdxDesc">${esc(FISH_DESC[s.id] ?? '')}</p>` : `<p class="fdxHint fdxClue">${esc(fishClue(s.id, fishSeen(s.id)))}</p><p class="fdxDesc">還沒釣過。釣到之後才看得到牠的樣子、介紹和推薦假餌。</p>`}
+        ${d ? `<p class="fdxStat">最大 ${kgS(d.kg)} kg・釣過 ${d.n} 條</p>${fishRecHtml(s.id)}<p class="fdxHint fdxClue">${esc(fishReqLine(s.id) ?? fishClue(s.id).replace('線索：', '出沒：'))}</p><p class="fdxDesc">${esc(FISH_DESC[s.id] ?? '')}</p>` : (FISH_REQ[s.id] && fishSeen(s.id) ? `<p class="fdxHint fdxClue">${esc(fishSeenClue(s.id))}</p>${fishDirHtml(s.id)}` : `<p class="fdxHint fdxClue">${esc(fishClue(s.id))}</p>`) + `<p class="fdxDesc">還沒釣過。釣到之後才看得到牠的樣子、介紹和能釣到牠的餌。</p>`}
       </div>`;
       const back = host.querySelector<HTMLElement>('.fdxBack')!;
       const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); detail = null; opts.onOpenDetail?.(null); render(); restoreList(); };
       back.addEventListener('click', go);
       back.addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter') go(e); });
       if (!photo) stopViewer = mountFishViewer(host.querySelector<HTMLCanvasElement>('.fdxCv')!, s.id, !d);
+      // 餌圖示：沒畫過的分批補上（不能 3D 就只留商品名）
+      if (d) { const px = tkPx(); fillTackleThumbs(host, (el, url) => { if (url) el.innerHTML = tkImg(url); }, px.w, px.h); }
       return;
     }
     const got = FISH_SPECIES.filter(s => m.has(s.id)).length;

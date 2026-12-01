@@ -135,9 +135,9 @@ export const LURE_TIP: Record<LureKey, string> = {
   tairubber: '沉到底，再慢慢等速收：收收停停別抽竿，貼底魚愛吃',
   deepcrank: '按住一直收就會自己潛下去：中速收線最好上手',
   squidjig: '沉到中底層，輕輕抽一下、停一下：專釣軟絲、花枝、章魚，白帶魚也愛',
-  glowjig: '讓它沉到深處，輕抽慢落：天黑（19～05 點）才會發光，白天幾乎沒用',
+  glowjig: '讓它沉到深處，輕抽慢落：晚上 19–05 才會發光，白天幾乎沒用',
   flyfish: '坐船拖釣最好，拋出去就一直快收：外海追飛魚的大魚最愛',
-  sunjig: '讓它沉到深處，輕抽慢落：白天會反光，晚上幾乎沒用',
+  sunjig: '讓它沉到深處，輕抽慢落：白天 05–19 會反光，晚上幾乎沒用；不能拖釣',
 };
 export const LURE_KEYS: readonly LureKey[] = ['minnow', 'jig', 'soft', 'popper', 'stickbait', 'trollskirt', 'slowjig', 'egi', 'vib', 'tairubber', 'deepcrank', 'squidjig', 'glowjig', 'flyfish', 'sunjig'];
 export const isLure = (k: string): k is LureKey => (LURE_KEYS as readonly string[]).includes(k);

@@ -3,6 +3,7 @@ import { FISH, LURE_KEYS, TROLL_LURES, ITEM_NAME, castRange } from './fishLogic'
 import { FISH_SPECIES, FISH_DESC, buildFishGeometry, makeFishMesh, fishModelIds } from './fishModel';
 import { FISH_REQ, FISH_TAGS, fishClue, fishReqLine, fishRecLine, fishBestLures, fishBestBaits, itemHintLine, LURE_FAV, BIG_LURES } from './fishHints';
 import { LURE_GOOD, fishShopRows } from '../../shop/fishShop';
+import { directionOf, BAIT_SECTIONS } from './baitCatalog';
 import { fishSeen, fishSeenMerge, fishSeenResetForTest } from './fishDex';
 import { fishCastV, FISH_CLIENT_V, fishDbg } from './plazaFish';
 
@@ -50,7 +51,11 @@ describe('2026-11-30 新魚 15 種', () => {
       expect(a).not.toContain(name); expect(b).not.toContain(name);
       expect(b.length).toBeGreaterThan(a.length);
       expect(b).toContain(FISH_REQ[id].when);
-      expect(b).toContain(`餌：${FISH_REQ[id].bait}`); expect(a).not.toContain('餌：');
+      expect(b).toContain('餌的方向：'); expect(a).not.toContain('餌的方向');
+      const dir = b.slice(b.indexOf('餌的方向：'));
+      for (const n of directionOf(FISH_REQ[id].items, FISH_REQ[id].time).secs) expect(dir, id).toContain(n);
+      // 見過階段只給方向：不寫商品名（名字剛好就是分區名的「鐵板」除外）
+      for (const k of FISH_REQ[id].items) if (!BAIT_SECTIONS.some(sc => sc.n.includes(ITEM_NAME[k]))) expect(dir, `${id} ${k}`).not.toContain(ITEM_NAME[k]);
       expect(fishReqLine(id)).toContain(`出沒：${FISH_REQ[id].when}`);
       for (const k of FISH_REQ[id].items) expect(fishRecLine(id)).toContain(ITEM_NAME[k]);
     }
@@ -126,7 +131,7 @@ describe('線索關鍵詞對得到雜貨店說明（t2190u）', () => {
       ['nitari', 'S 形', 'stickbait'], ['barramundi', '追小魚', 'minnow'],
     ];
     for (const [id, kw, item] of pairs) { expect(FISH_REQ[id].hint, id).toContain(kw); expect(shop(item), item).toContain(kw === '追小魚' ? '會游' : kw === '大塊魚肉' ? '整條魚' : kw); }
-    expect(FISH_REQ.barramundi.bait).toContain('會游、會潛'); expect(shop('deepcrank')).toContain('會游'); expect(shop('popper')).toContain('晚上沒用');
+    expect(shop('deepcrank')).toContain('會游'); expect(shop('popper')).toContain('晚上沒用');
   });
   it('圖鑑線索用「表層」，不再寫「水面系」', () => {
     expect(fishClue('suzuki')).toContain('表層'); expect(fishClue('suzuki')).not.toContain('水面系');

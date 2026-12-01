@@ -20,7 +20,8 @@ import { makeFishMesh, FISH_TIER } from './fishModel';
 import { HOIST_S, HOIST_HANG_S, HOIST_TIP_DROP, HOIST_CARD_U, fishLenM, fightCloseK, fightFishDepth, fightFishYaw, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistU, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth } from './fishHoist';
 import { makeFishFx, FX, type FishFx } from './fishFx';
 import { mountFishDex, fishDexMerge, fishSeenMerge, type FishDexView } from './fishDex';
-import { ITEM_HINT, itemHintHtml } from './fishHints';
+import { itemHintHtml } from './fishHints';
+import { groupBySection, labelText } from './baitCatalog';
 import { makeFpViewmodel, loadFishFp, saveFishFp, type FpViewmodel, type FpPoseIn } from './fishFp';
 import { newFishPose, stepFishPose, applyFishPose, rodTipWorld, fishPoseCode, jerkTn, steerablePhase, type FishPoseIn, type FishPhase } from './fishPose';
 import { remoteReelSide, type FishSyncMsg } from './fishSync';
@@ -591,6 +592,18 @@ async function sellFish() {
 }
 
 // ---------------- 換餌／圖鑑面板 ----------------
+/** 換餌面板「釣具」分頁內容（純 HTML；餌依 baitCatalog 分區排列，抽出來方便測試和截圖檢查） */
+export function fishGearBodyHtml(o: { rod: Gear; pick: Record<Gear, ItemKey>; owns: (g: Gear) => boolean; countOf: (k: ItemKey) => number; holdN: number; holdVal: number }): string {
+  const { rod, pick, owns, countOf, holdN, holdVal } = o;
+  const rodRow = (['float', 'lure'] as Gear[]).map(gr => `<button type="button" data-rod="${gr}" class="fpPick ${rod === gr ? 'on' : ''}" ${owns(gr) ? '' : 'disabled'}><b>${FISH.rods[gr].n}</b><small>${owns(gr) ? (gr === 'float' ? '掛餌等魚咬' : '操控假魚') : '雜貨店有賣'}</small></button>`).join('');
+  const items: { k: ItemKey; n: string }[] = rod === 'float' ? FISH.baits.map(b => ({ k: b.k, n: b.n })) : FISH.lures.map(l => ({ k: l.k, n: l.n }));
+  // 依共用分區（baitCatalog）分組，每區一個小標題；格子裡的短標籤也用同一份定義
+  const cell = (it: { k: ItemKey; n: string }) => { const c = countOf(it.k); return `<button type="button" data-item="${it.k}" class="fpPick ${pick[rod] === it.k ? 'on' : ''}" ${c > 0 ? '' : 'disabled'}><b>${it.n}</b><small class="fpTag">${labelText(it.k)}</small><small>${it.k === 'oyster' ? `今天剩 ${c} 塊` : `剩 ${c}`}</small></button>`; };
+  const itemRow = groupBySection(items).map(g => `<h5 class="fpSec" data-sec="${g.sec}">${g.n}</h5><div class="fpRow">${g.items.map(cell).join('')}</div>`).join('');
+  const cr = castRange(pick[rod]);
+  const tip = itemHintHtml(pick[rod], 'fhHint fpHint') + (rod === 'lure' ? `<p class="fpTip">${LURE_TIP[pick.lure as LureKey]}</p>` : '<p class="fpTip">浮標小小抖動是魚在試吃，等整個沉下去再收竿</p>') + `<p class="fpTip">拋竿距離 ${cr.min}～${cr.max} m${rod === 'lure' ? '（越重的假魚拋越遠）' : ''}</p>`;
+  return `<h4>釣竿</h4><div class="fpRow">${rodRow}</div><h4>${rod === 'float' ? '餌' : '假魚'}</h4>${itemRow}${tip}<p class="fpFoot">魚獲 ${holdN}／${FISH.holdMax}・約 ${money(holdVal)}（到碼頭全部賣得掉）</p>`;
+}
 function openPanel(tab: 'gear' | 'dex') { panelTab = tab; panelOn = true; renderPanel(); ui?.panel.classList.add('on'); document.body.classList.add('fishPanelOpen'); if (tab === 'dex') void fetchState(); }
 function closePanel() { dexView?.stop(); dexView = null; panelOn = false; ui?.panel.classList.remove('on'); document.body.classList.remove('fishPanelOpen'); }
 function renderPanel() {
@@ -598,12 +611,7 @@ function renderPanel() {
   const tabs = `<div class="fpTabs"><button type="button" data-tab="gear" class="${panelTab === 'gear' ? 'on' : ''}">釣具</button><button type="button" data-tab="dex" class="${panelTab === 'dex' ? 'on' : ''}">魚類圖鑑</button><button type="button" class="fpLb" aria-label="釣魚排行榜">${ICON.rank}<span>排行榜</span></button><button type="button" class="fpX" aria-label="關閉">${ICON.exit}</button></div>`;
   let body = '';
   if (panelTab === 'gear') {
-    const rodRow = (['float', 'lure'] as Gear[]).map(gr => `<button type="button" data-rod="${gr}" class="fpPick ${rod === gr ? 'on' : ''}" ${owns(gr) ? '' : 'disabled'}><b>${FISH.rods[gr].n}</b><small>${owns(gr) ? (gr === 'float' ? '掛餌等魚咬' : '操控假魚') : '雜貨店有賣'}</small></button>`).join('');
-    const items: { k: ItemKey; n: string }[] = rod === 'float' ? FISH.baits.map(b => ({ k: b.k, n: b.n })) : FISH.lures.map(l => ({ k: l.k, n: l.n }));
-    const itemRow = items.map(it => { const c = countOf(it.k); return `<button type="button" data-item="${it.k}" class="fpPick ${pick[rod] === it.k ? 'on' : ''}" ${c > 0 ? '' : 'disabled'}><b>${it.n}</b><small class="fpTag">${ITEM_HINT[it.k].tag}</small><small>${it.k === 'oyster' ? `今天剩 ${c} 塊` : `剩 ${c}`}</small></button>`; }).join('');
-    const cr = castRange(pick[rod]);
-    const tip = itemHintHtml(pick[rod], 'fhHint fpHint') + (rod === 'lure' ? `<p class="fpTip">${LURE_TIP[pick.lure as LureKey]}</p>` : '<p class="fpTip">浮標小小抖動是魚在試吃，等整個沉下去再收竿</p>') + `<p class="fpTip">拋竿距離 ${cr.min}～${cr.max} m${rod === 'lure' ? '（越重的假魚拋越遠）' : ''}</p>`;
-    body = `<h4>釣竿</h4><div class="fpRow">${rodRow}</div><h4>${rod === 'float' ? '餌' : '假魚'}</h4><div class="fpRow">${itemRow}</div>${tip}<p class="fpFoot">魚獲 ${holdN}／${FISH.holdMax}・約 ${money(holdVal)}（到碼頭全部賣得掉）</p>`;
+    body = fishGearBodyHtml({ rod, pick, owns, countOf, holdN, holdVal });
   }
   dexView?.stop(false); dexView = null;
   ui.panel.innerHTML = tabs + `<div class="fpBody">${body}</div>`;

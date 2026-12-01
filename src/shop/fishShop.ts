@@ -6,6 +6,7 @@
 import { FISH, type LureKey } from '../plaza/boats/fishLogic';
 import type { TackleKey } from './tackleModel';
 import { itemHintHtml } from '../plaza/boats/fishHints';
+import { BAIT_DEF, groupBySection, labelChips } from '../plaza/boats/baitCatalog';
 
 export const FISH_BUY_ATTR = 'data-fishbuy';
 
@@ -23,9 +24,9 @@ export const LURE_GOOD: Record<LureKey, string> = {
   tairubber: '路亞：沉到底慢慢等速收，貼底的魚最愛',
   deepcrank: '路亞：會游、會潛，按住收線就自己潛到中深層，最好上手',
   squidjig: '路亞：中底層輕抽短停，專釣軟絲、花枝、章魚，白帶魚也愛',
-  glowjig: '進階大物：天黑才會發光，深夜沉到最深處輕抽慢落，引出被光吸引的深海大傢伙',
+  glowjig: '進階大物：晚上 19–05 才會發光，深夜沉到最深處輕抽慢落，引出被光吸引的深海大傢伙',
   flyfish: '進階大物：像一條逃命的飛魚，坐船拖釣、船開越快越像，外海追飛魚的快速大魚最愛',
-  sunjig: '進階大物：白天深水會反光，太陽愈亮愈像小魚，輕抽慢落引出日間深海大傢伙；晚上幾乎沒用',
+  sunjig: '進階大物：白天 05–19 在深水會反光，太陽愈亮愈像小魚，輕抽慢落引出白天的大傢伙；晚上幾乎沒用，也不能拖釣',
 };
 
 export type FishShopRow = {
@@ -85,13 +86,19 @@ export function fishCardHtml(r: FishShopRow, save: FishShopSave, svg: string, fm
   const btn = r.once && own > 0
     ? `<span class="shopOwnPx"><i class="ic ic-check" aria-hidden="true"></i> 已擁有</span>`
     : `${r.once ? '' : fmt.qtyHtml(k)}<button ${FISH_BUY_ATTR}="${r.id}" ${save.money < fmt.px(k, r.price) ? 'disabled' : ''}>${fmt.pxHtml(k, r.price)}</button>`;
-  return `<div class="itemCard">${tackleIcHtml(r, svg, thumb)}<div class="itemTx"><b>${r.n}</b><small style="color:#9be37a">${r.good}</small>${r.tk ? itemHintHtml(r.tk, 'fhHint shopHint') : ''}${r.bad ? `<small style="color:#ff8a7a">${r.bad}</small>` : ''}<small>${r.once ? (own > 0 ? '已擁有' : '一次買斷') : `持有 ${own}`}</small>${fmt.pxCd(k)}</div><div class="buyRow">${btn}</div></div>`;
+  return `<div class="itemCard">${tackleIcHtml(r, svg, thumb)}<div class="itemTx"><b>${r.n}</b>${r.tk ? `<span class="bcTags">${labelChips(BAIT_DEF[r.tk].labels)}</span>` : ''}<small style="color:#9be37a">${r.good}</small>${r.tk ? itemHintHtml(r.tk, 'fhHint shopHint') : ''}${r.bad ? `<small style="color:#ff8a7a">${r.bad}</small>` : ''}<small>${r.once ? (own > 0 ? '已擁有' : '一次買斷') : `持有 ${own}`}</small>${fmt.pxCd(k)}</div><div class="buyRow">${btn}</div></div>`;
 }
 
 export function fishShopHtml(save: FishShopSave, svgs: { rod: string; bait: string; lure: string }, fmt: FishShopFmt, thumb?: (k: TackleKey) => string | undefined) {
   const rows = fishShopRows();
   const svgOf = (r: FishShopRow) => r.kind === 'rod' ? svgs.rod : r.kind === 'bait' ? svgs.bait : svgs.lure;
-  return fishShopIntroHtml() + rows.map(r => fishCardHtml(r, save, svgOf(r), fmt, thumb)).join('');
+  // 釣竿在最上面；餌和假魚依共用分區（baitCatalog）排列，每區一個小標題
+  const card = (r: FishShopRow) => fishCardHtml(r, save, svgOf(r), fmt, thumb);
+  const rods = rows.filter(r => r.kind === 'rod');
+  const tk = rows.filter((r): r is FishShopRow & { tk: TackleKey } => !!r.tk).map(r => ({ ...r, k: r.tk as keyof typeof BAIT_DEF }));
+  return fishShopIntroHtml()
+    + `<h4 class="shopSec">釣竿</h4>` + rods.map(card).join('')
+    + groupBySection(tk).map(g => `<h4 class="shopSec" data-sec="${g.sec}">${g.n}</h4>` + g.items.map(card).join('')).join('');
 }
 
 /** 從按鈕讀釣具 id；對不到（例如誤抓到廣場旗幟的空 data-fbuy）就回傳 undefined，呼叫端必須略過，不能直接讀 .id */

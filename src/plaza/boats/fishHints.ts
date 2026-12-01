@@ -12,6 +12,7 @@
  */
 import { FISH, LURE_KEYS, TROLL_LURES, ITEM_NAME, type ItemKey, type LureKey, type BaitKey } from './fishLogic';
 import { FISH_SPECIES } from './fishModel';
+import { directionOf } from './baitCatalog';
 
 export type FishTag = 'float' | 'pred' | 'deep' | 'bottom' | 'surf' | 'troll' | 'night' | 'rack' | 'squid' | 'giant';
 
@@ -58,7 +59,7 @@ export const LURE_FAV: Readonly<Partial<Record<LureKey, readonly string[]>>> = {
   squidjig: ['tachiuo', 'tako', 'aoriika', 'kouika', 'daiouika', 'ryugu', 'madai'],
   glowjig: ['mekajiki', 'megamouth', 'gusoku', 'nodoguro', 'ryugu', 'daiouika'],
   flyfish: ['kihada', 'wahoo', 'shirokajiki', 'nitari', 'kurokajiki', 'shiira', 'aozame', 'yoshikiri'],
-  sunjig: ['nanyouhata', 'amadai', 'ishidai', 'akafude', 'kue', 'aozame', 'shirowani', 'ushizame'],
+  sunjig: ['nanyouhata', 'akafude', 'kue', 'shirowani', 'ushizame'],
 };
 export const BIG_LURES: readonly LureKey[] = ['stickbait', 'trollskirt', 'slowjig', 'glowjig', 'flyfish', 'sunjig'];
 export const SQUID_LURES: readonly LureKey[] = ['egi', 'squidjig'];
@@ -91,8 +92,6 @@ export const itemGood = (item: ItemKey, sp: string) => itemScore(item, sp) >= 3;
 
 // ---------------- 雜貨店／換餌：每種餌／假魚的提示 ----------------
 export type ItemHint = {
-  /** 換餌按鈕上的短標籤（6 字內） */
-  tag: string;
   /** 適合水層／釣法 */
   how: string;
   /** 代表目標魚（都要 itemGood） */
@@ -104,65 +103,67 @@ export type ItemHint = {
 };
 
 export const ITEM_HINT: Readonly<Record<ItemKey, ItemHint>> = {
-  oyster: { tag: '垂釣・免費', how: '垂釣・每天免費 20 塊・蚵棚附近魚多', fish: ['kurodai', 'aigo', 'hanguoyu', 'kisu'] },
-  shrimp: { tag: '垂釣・通吃', how: '垂釣・什麼魚都吃一點', fish: ['kurodai', 'kisu', 'aji', 'isaki', 'bora'] },
-  worm: { tag: '垂釣・貼底', how: '垂釣・貼底魚愛吃・稀有魚多', fish: ['madai', 'fugu', 'hata', 'torahata', 'hirame'] },
-  squid: { tag: '垂釣・夜釣', how: '垂釣・晚上 18:00–05:00 咬餌最好', fish: ['isaki', 'tachiuo', 'aoriika'] },
-  minnow: { tag: '巡游・可拖', how: '各水層巡游・會游會潛・可拖釣', fish: ['aji', 'suzuki', 'tachiuo', 'sawara', 'kamasu'] },
-  jig: { tag: '深水・可拖', how: '深水・可拖釣', fish: ['katsuo', 'kanpachi', 'madai', 'kamasu'], big: '深水大物：黑鮪魚、浪人鰺', bigFish: ['maguro', 'gt'] },
-  soft: { tag: '底層貼底', how: '底層貼底慢收', fish: ['hata', 'torahata', 'hirame', 'akahata', 'fugu'] },
-  popper: { tag: '表層・晨昏', how: '表層濺水花・只有清晨／黃昏有效・晚上沒用', fish: ['suzuki', 'shiira', 'sawara', 'bora'], big: '大物：浪人鰺', bigFish: ['gt'] },
-  stickbait: { tag: '表層・大物', how: '表層 S 形滑行・整天有效・可拖釣・大物加成', fish: ['gt', 'sawara', 'shiira', 'suzuki', 'kurokajiki'], big: '有機會中巨物（雙髻鯊、鬼蝠魟）', bigFish: ['shumoku', 'manta'] },
-  trollskirt: { tag: '拖釣・大物', how: '坐船拖釣最強・大物加成', fish: ['shiira', 'kajiki', 'maguro', 'kurokajiki', 'mebachi'], big: '有機會中巨物（雙髻鯊、鯨鯊）', bigFish: ['shumoku', 'jinbei'] },
-  slowjig: { tag: '深水・大物', how: '深水底層・慢抽飄落・大物加成', fish: ['sugi', 'kanpachi', 'torahata', 'tamakai', 'mebachi'], big: '有機會中深海巨物（翻車魚、雙髻鯊）', bigFish: ['manbou', 'shumoku'] },
-  egi: { tag: '頭足類', how: '底層蚵棚・專釣頭足類，不咬巨物', fish: ['aoriika', 'kouika', 'tako'] },
-  vib: { tag: '中深層・可拖', how: '中深層震動・可拖釣', fish: ['kamasu', 'katsuo', 'kanpachi', 'sawara', 'suzuki'], big: '傳說皇帶魚、浪人鰺，偶有巨物鬼蝠魟', bigFish: ['ryugu', 'gt', 'manta'] },
-  tairubber: { tag: '深水底層', how: '深水底層・等速慢收', fish: ['madai', 'hirame', 'akahata', 'torahata'], big: '傳說：龍膽石斑、魟魚', bigFish: ['tamakai', 'ei'] },
-  deepcrank: { tag: '中深層・可拖', how: '中深層・會游會潛・可拖釣・好上手', fish: ['suzuki', 'madai', 'bora', 'kamasu', 'akahata'] },
-  squidjig: { tag: '頭足類・夜', how: '中底層・夜釣更強・專釣頭足類', fish: ['tachiuo', 'aoriika', 'kouika', 'tako'], big: '有機會中深海巨物（大王烏賊）', bigFish: ['daiouika'] },
-  mackerel: { tag: '垂釣・大餌', how: '垂釣・血味重的大餌・夜裡大魚多', fish: ['hamo', 'gomafuedai', 'ei'], big: '有機會中巨物（虎鯊只吃這個）', bigFish: ['itachizame'] },
-  glowjig: { tag: '深夜・大物', how: '深水・天黑 19:00–05:00 才發光・被光吸引・大物加成', fish: ['nodoguro', 'gusoku', 'ryugu'], big: '有機會中深海巨物（劍旗魚、巨口鯊）', bigFish: ['mekajiki', 'megamouth'] },
-  flyfish: { tag: '拖釣・大物', how: '坐船拖釣・船越快越像飛魚・大物加成', fish: ['shiira', 'kurokajiki', 'kihada', 'wahoo'], big: '有機會中巨物（立翅旗魚、長尾鯊）', bigFish: ['shirokajiki', 'nitari'] },
-  sunjig: { tag: '白天・大物', how: '深水・白天會反光・晚上幾乎沒用・大物加成', fish: ['nanyouhata', 'amadai', 'akafude'], big: '有機會中日間深海巨物（鞍帶石斑、灰鯖鯊、錐齒鯊）', bigFish: ['kue', 'aozame', 'shirowani'] },
+  oyster: { how: '垂釣・每天免費 20 塊・蚵棚附近魚多', fish: ['kurodai', 'aigo', 'hanguoyu', 'kisu'] },
+  shrimp: { how: '垂釣・什麼魚都吃一點', fish: ['kurodai', 'kisu', 'aji', 'isaki', 'bora'] },
+  worm: { how: '垂釣・貼底魚愛吃・稀有魚多', fish: ['madai', 'fugu', 'hata', 'torahata', 'hirame'] },
+  squid: { how: '垂釣・晚上 18–05 咬餌最好', fish: ['isaki', 'tachiuo', 'aoriika'] },
+  minnow: { how: '各水層巡游・會游會潛・可拖釣', fish: ['aji', 'suzuki', 'tachiuo', 'sawara', 'kamasu'] },
+  jig: { how: '深水・可拖釣', fish: ['katsuo', 'kanpachi', 'madai', 'kamasu'], big: '深水大物：黑鮪魚、浪人鰺', bigFish: ['maguro', 'gt'] },
+  soft: { how: '底層貼底慢收', fish: ['hata', 'torahata', 'hirame', 'akahata', 'fugu'] },
+  popper: { how: '表層濺水花・只有清晨／黃昏有效・晚上沒用', fish: ['suzuki', 'shiira', 'sawara', 'bora'], big: '大物：浪人鰺', bigFish: ['gt'] },
+  stickbait: { how: '表層 S 形滑行・整天有效・可拖釣・大物加成', fish: ['gt', 'sawara', 'shiira', 'suzuki', 'kurokajiki'], big: '有機會中巨物（雙髻鯊、鬼蝠魟）', bigFish: ['shumoku', 'manta'] },
+  trollskirt: { how: '坐船拖釣最強・大物加成', fish: ['shiira', 'kajiki', 'maguro', 'kurokajiki', 'mebachi'], big: '有機會中巨物（雙髻鯊、鯨鯊）', bigFish: ['shumoku', 'jinbei'] },
+  slowjig: { how: '深水底層・慢抽飄落・大物加成', fish: ['sugi', 'kanpachi', 'torahata', 'tamakai', 'mebachi'], big: '有機會中深海巨物（翻車魚、雙髻鯊）', bigFish: ['manbou', 'shumoku'] },
+  egi: { how: '底層蚵棚・專釣頭足類，不咬巨物', fish: ['aoriika', 'kouika', 'tako'] },
+  vib: { how: '中深層震動・可拖釣', fish: ['kamasu', 'katsuo', 'kanpachi', 'sawara', 'suzuki'], big: '傳說皇帶魚、浪人鰺，偶有巨物鬼蝠魟', bigFish: ['ryugu', 'gt', 'manta'] },
+  tairubber: { how: '深水底層・等速慢收', fish: ['madai', 'hirame', 'akahata', 'torahata'], big: '傳說：龍膽石斑、魟魚', bigFish: ['tamakai', 'ei'] },
+  deepcrank: { how: '中深層・會游會潛・可拖釣・好上手', fish: ['suzuki', 'madai', 'bora', 'kamasu', 'akahata'] },
+  squidjig: { how: '中底層・夜釣更強・專釣頭足類', fish: ['tachiuo', 'aoriika', 'kouika', 'tako'], big: '有機會中深海巨物（大王烏賊）', bigFish: ['daiouika'] },
+  mackerel: { how: '垂釣・血味重的大餌・夜裡大魚多', fish: ['hamo', 'gomafuedai', 'ei'], big: '有機會中巨物（虎鯊只吃這個）', bigFish: ['itachizame'] },
+  glowjig: { how: '深水・晚上 19–05 才發光・被光吸引・大物加成', fish: ['nodoguro', 'gusoku', 'ryugu'], big: '有機會中深海巨物（劍旗魚、巨口鯊）', bigFish: ['mekajiki', 'megamouth'] },
+  flyfish: { how: '坐船拖釣・船越快越像飛魚・大物加成', fish: ['shiira', 'kurokajiki', 'kihada', 'wahoo'], big: '有機會中巨物（立翅旗魚、長尾鯊）', bigFish: ['shirokajiki', 'nitari'] },
+  sunjig: { how: '深水・白天 05–19 會反光・晚上幾乎沒用・不能拖釣・大物加成', fish: ['nanyouhata', 'akafude'], big: '有機會中白天的巨物（鞍帶石斑、錐齒鯊、公牛鯊）', bigFish: ['kue', 'shirowani', 'ushizame'] },
 };
 
 // ---------------- 2026-11-30 新魚種的出現條件（伺服器 PlazaWorld.FishReq.cs） ----------------
 /**
  * hint＝還沒到過對的時段地點時的線索（不寫魚名，帶一個對得到雜貨店說明的吃餌暗示）；when＝到過（伺服器 seen）或釣過之後的明確條件；
- * bait＝到過之後（第 2 段）多給的餌方向（不寫道具全名，關鍵詞對得到雜貨店說明）；
+ * 到過之後（第 2 段）的餌方向由 items 經 baitCatalog.directionOf 自動產生（只給分區和短標籤，不寫商品名）；
  * items＝伺服器 FishReq 的 Items（推薦用，順序照寫的）；only＝限定（其他餌完全釣不到）。
  * fishHints.test.ts 會在旁邊有伺服器原始碼時比對 items。
  */
 /** speed＝船速硬條件：troll＝拖釣範圍、fast＝快拖、no＝不能拖釣；提示文案由 fishSpeedLine 依 FISH 常數自動產生，不要手寫數字 */
 export type FishSpeedNeed = 'troll' | 'fast' | 'no';
-export type FishReqHint = { hint: string; when: string; bait: string; items: readonly ItemKey[]; only?: boolean; speed?: FishSpeedNeed };
+/** time＝出現時段落在哪：day＝都在白天 05–19（日光鐵板有效）、night＝都在晚上 19–05（夜光鐵板有效）、any＝兩邊都有 */
+export type FishReqTime = 'day' | 'night' | 'any';
+export type FishReqHint = { hint: string; when: string; time: FishReqTime; items: readonly ItemKey[]; only?: boolean; speed?: FishSpeedNeed };
 export const FISH_REQ: Readonly<Record<string, FishReqHint>> = {
-  tsubame: { hint: '天剛亮或快天黑時，浪打上岸的地方，有成群的小魚在搶蝦子', when: '清晨 05–07 或黃昏 17–19・岸邊、碼頭、沙洲或壽島馬桶（不能在深水）', bait: '垂釣，蝦仔最好', items: ['shrimp', 'oyster', 'worm', 'squid', 'minnow'] },
-  kurohoshi: { hint: '白天蚵棚底下，一群圓圓的影子在啃蚵殼', when: '白天 07–17・蚵棚附近', bait: '垂釣，蚵仔肉最好', items: ['oyster', 'shrimp'] },
-  gomafuedai: { hint: '夜裡的蚵棚和海上那座馬桶旁，有紅色的東西在找蝦子、找掉下來的大塊魚肉', when: '晚上 19–05・蚵棚、碼頭邊或壽島馬桶（不能在深水）', bait: '蝦仔、整條魚的大餌，或貼底爬的軟餌', items: ['shrimp', 'mackerel', 'soft', 'deepcrank'] },
-  hamo: { hint: '晚上的海底，有東西咬住就不放，最愛有腥味的肉', when: '晚上 19–05・不能拖釣', bait: '垂釣貼底，沙蟲、魷魚條或大塊魚肉', items: ['worm', 'squid', 'mackerel'], speed: 'no' },
-  nodoguro: { hint: '離岸很遠、很深的海底，紅色的高級魚只看貼著底慢慢動的東西', when: '深水（離岸 35m+）・晚上更多', bait: '深水底層慢收的假餌', items: ['tairubber', 'slowjig', 'glowjig'] },
-  barramundi: { hint: '夜裡潮水開始流的那幾分鐘，港邊有大魚在水裡追小魚', when: '晚上 19–02 而且漂流潮（每小時整點後 10 分鐘）・蚵棚、碼頭邊或壽島馬桶（不能在深水）', bait: '會游、會潛的假魚，不是水面濺水花那種', items: ['minnow', 'deepcrank', 'stickbait'] },
-  karasumi: { hint: '晨昏時的蚵棚邊，肚子特別飽滿的銀色魚群在吃蚵棚上的東西', when: '清晨 05–07 或黃昏 17–19・蚵棚附近或沙洲', bait: '垂釣，蚵仔肉或蝦仔', items: ['oyster', 'shrimp'] },
-  kihada: { hint: '天亮時外海追著飛魚群的黃色魚鰭', when: '清晨 05–08・深水・坐船拖釣', bait: '坐船拖釣，像飛魚的最好', items: ['trollskirt', 'flyfish'], speed: 'troll' },
-  wahoo: { hint: '船開得夠快，牠才追得上來，越像逃命的小魚越好', when: '白天 06–18・深水・坐船拖釣，船速要開到拖釣最快的那一段', bait: '快速拖釣的假魚，飛魚或震動型', items: ['flyfish', 'vib', 'deepcrank'], speed: 'fast' },
-  gusoku: { hint: '深夜最深的海底，有東西在撿沉下來的魷魚，也會被微光吸引', when: '深夜 22–04・深水・不能拖釣', bait: '深夜垂釣魷魚條，或會發光的鐵板', items: ['squid', 'glowjig'], speed: 'no' },
-  itachizame: { hint: '夜裡的外海，整條魚的血味會把牠引來，一般的餌牠看都不看', when: '晚上 19–05・深水', bait: '只吃整條魚的大餌（魷魚條偶爾）', items: ['mackerel', 'squid'], only: true },
-  nitari: { hint: '天剛亮的外海，長尾巴追著在水面下 S 形逃竄的小魚', when: '清晨 05–07 或黃昏 17–19・深水', bait: '表層滑行的大假魚，或拖飛魚', items: ['stickbait', 'flyfish'] },
-  shirokajiki: { hint: '潮水流起來時，外海最大的那種會跟在船後追飛魚', when: '漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，飛魚最好', items: ['flyfish', 'trollskirt'], speed: 'troll' },
-  mekajiki: { hint: '白天在很深的地方，只有半夜會浮上來追會發光的東西', when: '深夜 22–04・深水', bait: '深夜深水，發光的鐵板或魷魚', items: ['glowjig', 'squid'] },
-  megamouth: { hint: '最深的夜、潮水流動的時候，會發光的東西也許能引牠來', when: '深夜 22–04 而且漂流潮（每小時整點後 10 分鐘）・深水', bait: '只認會發光的那種', items: ['glowjig'], only: true },
+  tsubame: { hint: '天剛亮或快天黑時，浪打上岸的地方，有成群的小魚在搶蝦子', when: '清晨 05–07 或黃昏 17–19・岸邊、碼頭、沙洲或壽島馬桶（不能在深水）', time: 'day', items: ['shrimp', 'oyster', 'worm', 'squid', 'minnow'] },
+  kurohoshi: { hint: '白天蚵棚底下，一群圓圓的影子在啃蚵殼', when: '白天 07–17・蚵棚附近', time: 'day', items: ['oyster', 'shrimp'] },
+  gomafuedai: { hint: '夜裡的蚵棚和海上那座馬桶旁，有紅色的東西在找蝦子、找掉下來的大塊魚肉', when: '晚上 19–05・蚵棚、碼頭邊或壽島馬桶（不能在深水）', time: 'night', items: ['shrimp', 'mackerel', 'soft', 'deepcrank'] },
+  hamo: { hint: '晚上的海底，有東西咬住就不放，最愛有腥味的肉', when: '晚上 19–05・不能拖釣', time: 'night', items: ['worm', 'squid', 'mackerel'], speed: 'no' },
+  nodoguro: { hint: '離岸很遠、很深的海底，紅色的高級魚只看貼著底慢慢動的東西', when: '深水（離岸 35m+）・晚上更多', time: 'any', items: ['tairubber', 'slowjig', 'glowjig'] },
+  barramundi: { hint: '夜裡潮水開始流的那幾分鐘，港邊有大魚在水裡追小魚', when: '晚上 19–02 而且漂流潮（每小時整點後 10 分鐘）・蚵棚、碼頭邊或壽島馬桶（不能在深水）', time: 'night', items: ['minnow', 'deepcrank', 'stickbait'] },
+  karasumi: { hint: '晨昏時的蚵棚邊，肚子特別飽滿的銀色魚群在吃蚵棚上的東西', when: '清晨 05–07 或黃昏 17–19・蚵棚附近或沙洲', time: 'day', items: ['oyster', 'shrimp'] },
+  kihada: { hint: '天亮時外海追著飛魚群的黃色魚鰭', when: '清晨 05–08・深水・坐船拖釣', time: 'day', items: ['trollskirt', 'flyfish'], speed: 'troll' },
+  wahoo: { hint: '船開得夠快，牠才追得上來，越像逃命的小魚越好', when: '白天 06–18・深水・坐船拖釣，船速要開到拖釣最快的那一段', time: 'day', items: ['flyfish', 'vib', 'deepcrank'], speed: 'fast' },
+  gusoku: { hint: '深夜最深的海底，有東西在撿沉下來的魷魚，也會被微光吸引', when: '深夜 22–04・深水・不能拖釣', time: 'night', items: ['squid', 'glowjig'], speed: 'no' },
+  itachizame: { hint: '夜裡的外海，整條魚的血味會把牠引來，一般的餌牠看都不看', when: '晚上 19–05・深水', time: 'night', items: ['mackerel', 'squid'], only: true },
+  nitari: { hint: '天剛亮的外海，長尾巴追著在水面下 S 形逃竄的小魚', when: '清晨 05–07 或黃昏 17–19・深水', time: 'day', items: ['stickbait', 'flyfish'] },
+  shirokajiki: { hint: '潮水流起來時，外海最大的那種會跟在船後追飛魚', when: '漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', time: 'any', items: ['flyfish', 'trollskirt'], speed: 'troll' },
+  mekajiki: { hint: '白天在很深的地方，只有半夜會浮上來追會發光的東西', when: '深夜 22–04・深水', time: 'night', items: ['glowjig', 'squid'] },
+  megamouth: { hint: '最深的夜、潮水流動的時候，會發光的東西也許能引牠來', when: '深夜 22–04 而且漂流潮（每小時整點後 10 分鐘）・深水', time: 'night', items: ['glowjig'], only: true },
   // 2026-12-01 白天傳說／巨物（t2211u）
-  nanyouhata: { hint: '白天的蚵棚或海上那座馬桶旁，貼底慢動或會反光的東西會引來有斑點的魚', when: '白天 07–17・蚵棚附近或壽島馬桶（不能在深水、不能拖釣）', bait: '貼底慢收，或白天會反光的鐵板', items: ['tairubber', 'soft', 'slowjig', 'sunjig', 'shrimp'], speed: 'no' },
-  hiramasa: { hint: '大白天的外海，金色的魚會跟著船後會游的假魚走', when: '白天 08–16・深水・坐船拖釣', bait: '坐船拖釣，裙尾或表層滑行的大假魚', items: ['trollskirt', 'stickbait', 'flyfish'], speed: 'troll' },
-  amadai: { hint: '白天很深的海底，方頭的魚只看貼底慢慢動的東西', when: '白天 07–17・深水・不能拖釣', bait: '垂釣貼底，或深水底層慢收的假餌', items: ['tairubber', 'worm', 'shrimp'], speed: 'no' },
-  ishidai: { hint: '白天碼頭邊或海上那座馬桶旁，寬黑帶的魚在找貼底爬的軟餌', when: '白天 07–17・碼頭邊或壽島馬桶（不能在深水、不能拖釣）', bait: '垂釣貼底，沙蟲最好', items: ['worm', 'soft', 'tairubber', 'oyster'], speed: 'no' },
-  akafude: { hint: '白天潮水流動時，深水底層會反光的鐵板能引出暗紅色的魚', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或深水底層慢收', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'], speed: 'no' },
-  aozame: { hint: '白天船開得夠快，鐵青背的大鯊魚才追得上飛魚和會反光的鐵板', when: '白天 08–16・深水・坐船拖釣，船速要開到拖釣最快的那一段', bait: '快速拖釣的飛魚，或白天會反光的鐵板', items: ['flyfish', 'trollskirt', 'sunjig'], speed: 'fast' },
-  yoshikiri: { hint: '白天潮水流動的外海，亮藍色的細長鯊魚跟在船後', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，裙尾或飛魚', items: ['trollskirt', 'flyfish', 'mackerel'], speed: 'troll' },
-  kue: { hint: '白天潮水流動時，深水底層會反光的鐵板或大塊魚肉，能引出尾柄有黑帶的巨大石斑', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或整條魚的大餌', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'], speed: 'no' },
-  ushizame: { hint: '白天潮水來到港邊淺水時，整條魚的血味會把吻短的大鯊魚引進來', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・碼頭邊或壽島馬桶（不能在深水）', bait: '整條魚的大餌，或表層滑行的大假魚', items: ['mackerel', 'stickbait', 'sunjig'] },
-  shirowani: { hint: '白天海上那座馬桶旁，長牙外露的鯊魚會咬整條魚，也會追會反光的鐵板', when: '白天 08–16・壽島馬桶（不能拖釣）', bait: '整條魚的大餌，或白天會反光的鐵板', items: ['mackerel', 'sunjig', 'slowjig'], speed: 'no' },
+  nanyouhata: { hint: '白天的蚵棚或海上那座馬桶旁，貼底慢動或會反光的東西會引來有斑點的魚', when: '白天 07–17・蚵棚附近或壽島馬桶（不能在深水、不能拖釣）', time: 'day', items: ['tairubber', 'soft', 'slowjig', 'sunjig', 'shrimp'], speed: 'no' },
+  hiramasa: { hint: '大白天的外海，金色的魚會跟著船後會游的假魚走', when: '白天 08–16・深水・坐船拖釣', time: 'day', items: ['trollskirt', 'stickbait', 'flyfish'], speed: 'troll' },
+  amadai: { hint: '白天很深的海底，方頭的魚只看貼底慢慢動的東西', when: '白天 07–17・深水・不能拖釣', time: 'day', items: ['tairubber', 'worm', 'shrimp'], speed: 'no' },
+  ishidai: { hint: '白天碼頭邊或海上那座馬桶旁，寬黑帶的魚在找貼底爬的軟餌', when: '白天 07–17・碼頭邊或壽島馬桶（不能在深水、不能拖釣）', time: 'day', items: ['worm', 'soft', 'tairubber', 'oyster'], speed: 'no' },
+  akafude: { hint: '白天潮水流動時，深水底層會反光的鐵板能引出暗紅色的魚', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', time: 'day', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'], speed: 'no' },
+  aozame: { hint: '白天船開得夠快，鐵青背的大鯊魚才追得上船後逃命的飛魚', when: '白天 08–16・深水・坐船拖釣，船速要開到拖釣最快的那一段', time: 'day', items: ['flyfish', 'trollskirt'], speed: 'fast' },
+  yoshikiri: { hint: '白天潮水流動的外海，亮藍色的細長鯊魚跟在船後', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', time: 'day', items: ['trollskirt', 'flyfish'], speed: 'troll' },
+  kue: { hint: '白天潮水流動時，深水底層會反光的鐵板或大塊魚肉，能引出尾柄有黑帶的巨大石斑', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', time: 'day', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'], speed: 'no' },
+  ushizame: { hint: '白天潮水來到港邊淺水時，整條魚的血味會把吻短的大鯊魚引進來', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・碼頭邊或壽島馬桶（不能在深水）', time: 'day', items: ['mackerel', 'stickbait', 'sunjig'] },
+  shirowani: { hint: '白天海上那座馬桶旁，長牙外露的鯊魚會咬整條魚，也會追會反光的鐵板', when: '白天 08–16・壽島馬桶（不能拖釣）', time: 'day', items: ['mackerel', 'sunjig', 'slowjig'], speed: 'no' },
 };
 /** 釣過／到過對的時段地點：明確出沒條件 */
 /** 依 FISH_REQ.speed 與共用船速常數自動產生；沒有船速條件就回 null */
@@ -196,15 +197,16 @@ export function itemHintHtml(k: ItemKey, cls = 'fhHint'): string {
 // ---------------- 圖鑑：出沒線索／推薦 ----------------
 const CLUE: readonly [FishTag, string][] = [
   ['rack', '蚵棚附近'], ['float', '垂釣'], ['deep', '深水（離岸 35m+）'], ['bottom', '貼底'], ['surf', '表層'], ['pred', '愛追假魚'],
-  ['troll', '拖釣'], ['night', '夜釣（18:00–05:00）'], ['squid', '頭足類假餌'],
+  ['troll', '拖釣'], ['night', '夜釣（晚上 18–05）'], ['squid', '頭足類假餌'],
 ];
 /** 沒釣過的魚：出沒線索（只用伺服器標籤和稀有度，不寫魚名） */
 export function fishClue(sp: string, seen = false): string {
   // 新魚種：第一段只給一句線索；到過對的時段地點（伺服器 seen）多給明確條件
   const rq = FISH_REQ[sp];
   if (rq) {
-    const spd = seen ? fishSpeedLine(sp) : null;
-    return `線索：${rq.hint}${seen ? `。${rq.when}。餌：${rq.bait}${spd ? `。${spd}` : ''}` : ''}`;
+    if (!seen) return `線索：${rq.hint}`;
+    const spd = fishSpeedLine(sp), d = directionOf(rq.items, rq.time);
+    return `線索：${rq.hint}。${rq.when}。餌的方向：${[...d.secs, ...d.labels].join('・')}${rq.only ? '（只認這些）' : ''}${spd ? `。${spd}` : ''}`;
   }
   const tags = FISH_TAGS[sp] ?? []; const s = spOf(sp);
   const out = CLUE.filter(([t]) => tags.includes(t)).map(([, w]) => w);
@@ -231,6 +233,34 @@ export function fishBestBaits(sp: string): BaitKey[] {
   if (!sc.length) return [];
   const mx = Math.max(...sc.map(o => o.x));
   return sc.filter(o => o.x === mx).map(o => o.k);
+}
+/** 見過但還沒釣到：去掉餌方向的線索（圖鑑另外用標籤晶片畫方向） */
+export function fishSeenClue(sp: string): string {
+  const rq = FISH_REQ[sp];
+  if (!rq) return fishClue(sp);
+  const spd = fishSpeedLine(sp);
+  return `線索：${rq.hint}。${rq.when}${spd ? `。${spd}` : ''}`;
+}
+/**
+ * 釣過的魚：能釣到牠的餌（圖鑑列小圖示＋商品名）＋注記。
+ * 新魚種＝伺服器 FishReq 的 Items；舊魚＝對味的假魚＋垂釣餌（吃垂釣的魚先列垂釣餌）。
+ * notes：只吃這些（限定）、要拖釣／要快拖、不能拖釣、坐船拖釣更好。
+ */
+export function fishRecItems(sp: string): { items: ItemKey[]; notes: string[] } {
+  const rq = FISH_REQ[sp];
+  if (rq) {
+    const notes: string[] = [];
+    if (rq.only) notes.push('只吃這些');
+    if (rq.speed === 'troll') notes.push('要拖釣');
+    else if (rq.speed === 'fast') notes.push('要拖釣（快拖）');
+    else if (rq.speed === 'no') notes.push('不能拖釣');
+    return { items: [...rq.items], notes };
+  }
+  const lures = fishBestLures(sp), baits = fishBestBaits(sp);
+  const items: ItemKey[] = hasTag(sp, 'float') ? [...baits, ...lures] : [...lures, ...baits];
+  const notes: string[] = [];
+  if (lures.some(k => (TROLL_LURES as readonly string[]).includes(k)) && hasTag(sp, 'troll')) notes.push('坐船拖釣更好');
+  return { items, notes };
 }
 /** 釣過的魚：推薦假餌／餌料一行 */
 export function fishRecLine(sp: string): string {

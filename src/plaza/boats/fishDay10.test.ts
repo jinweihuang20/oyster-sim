@@ -3,6 +3,7 @@ import { FISH, LURE_KEYS, TROLL_LURES, ITEM_NAME, LURE_TIP, castRange, rhythmOk,
 import { FISH_SPECIES, FISH_DESC, buildFishGeometry, makeFishMesh, fishModelIds } from './fishModel';
 import { FISH_REQ, FISH_TAGS, fishClue, fishReqLine, fishRecLine, itemHintLine, LURE_FAV, BIG_LURES, fishBestLures } from './fishHints';
 import { LURE_GOOD, fishShopRows } from '../../shop/fishShop';
+import { directionOf, BAIT_SECTIONS } from './baitCatalog';
 import { TACKLE_KEYS, buildTackleGeometry } from '../../shop/tackleModel';
 import { fishCastV, FISH_CLIENT_V, fishDbg } from './plazaFish';
 import * as THREE from 'three';
@@ -55,7 +56,11 @@ describe('2026-12-01 白天傳說／巨物 10 種', () => {
       expect(a).not.toContain(name); expect(b).not.toContain(name);
       expect(b.length).toBeGreaterThan(a.length);
       expect(b).toContain(FISH_REQ[id].when);
-      expect(b).toContain(`餌：${FISH_REQ[id].bait}`); expect(a).not.toContain('餌：');
+      expect(b).toContain('餌的方向：'); expect(a).not.toContain('餌的方向');
+      const dir = b.slice(b.indexOf('餌的方向：'));
+      for (const n of directionOf(FISH_REQ[id].items, FISH_REQ[id].time).secs) expect(dir, id).toContain(n);
+      // 見過階段只給方向：不寫商品名（名字剛好就是分區名的「鐵板」除外）
+      for (const k of FISH_REQ[id].items) if (!BAIT_SECTIONS.some(sc => sc.n.includes(ITEM_NAME[k]))) expect(dir, `${id} ${k}`).not.toContain(ITEM_NAME[k]);
       expect(fishReqLine(id)).toContain(`出沒：${FISH_REQ[id].when}`);
       for (const k of FISH_REQ[id].items) expect(fishRecLine(id)).toContain(ITEM_NAME[k]);
     }
@@ -91,7 +96,7 @@ describe('日光鐵板', () => {
     expect(castRange('sunjig').max).toBe(42);
     expect(TROLL_LURES).not.toContain('sunjig');
     expect(BIG_LURES).toContain('sunjig');
-    expect(LURE_FAV.sunjig).toEqual(expect.arrayContaining(['nanyouhata', 'akafude', 'kue', 'aozame', 'shirowani']));
+    expect(LURE_FAV.sunjig).toEqual(['nanyouhata', 'akafude', 'kue', 'shirowani', 'ushizame']);
     expect(LURE_TIP.sunjig).toMatch(/白天/);
     expect(LURE_TIP.sunjig).toMatch(/反光|晚上/);
     expect(LURE_GOOD.sunjig).toMatch(/反光/);

@@ -2,8 +2,9 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readFileSync } from 'fs';
 import { FISH_SPECIES } from './fishModel';
 import { LURE_KEYS, ITEM_NAME, type ItemKey } from './fishLogic';
-import { FISH_TAGS, ITEM_LIKES, LURE_FAV, BIG_LURES, SQUID_LURES, ITEM_HINT, FISH_REQ, itemHintLine, itemHintHtml, itemGood, fishClue, fishRecLine, fishBestLures } from './fishHints';
-import { fishDexOrder, mountFishDex, fishDexMerge } from './fishDex';
+import { FISH_TAGS, ITEM_LIKES, LURE_FAV, BIG_LURES, SQUID_LURES, ITEM_HINT, FISH_REQ, itemHintLine, itemHintHtml, itemGood, fishClue, fishRecLine, fishRecItems, fishBestLures } from './fishHints';
+import { fishDexOrder, mountFishDex, fishDexMerge, fishRecHtml } from './fishDex';
+import { BAIT_DEF } from './baitCatalog';
 import { fishShopRows, fishShopHtml } from '../../shop/fishShop';
 
 const nm = (id: string) => FISH_SPECIES.find(s => s.id === id)!.name;
@@ -15,9 +16,11 @@ describe('CR-23 假餌／餌料提示', () => {
     for (const k of ALL_ITEMS) {
       const h = ITEM_HINT[k];
       expect(h.how.length, k).toBeGreaterThan(2);
-      expect(h.tag.length, k).toBeGreaterThan(0);
-      expect(h.tag.length, k).toBeLessThanOrEqual(6);
-      expect(h.fish.length, k).toBeGreaterThanOrEqual(3);
+      // 短標籤改由 baitCatalog 統一定義（1～3 個）
+      expect(BAIT_DEF[k].labels.length, k).toBeGreaterThan(0);
+      expect(BAIT_DEF[k].labels.length, k).toBeLessThanOrEqual(3);
+      expect(h.fish.length, k).toBeGreaterThanOrEqual(2);
+      expect(h.fish.length + (h.bigFish?.length ?? 0), k).toBeGreaterThanOrEqual(3);
       for (const f of [...h.fish, ...(h.bigFish ?? [])]) {
         expect(FISH_SPECIES.some(s => s.id === f), `${k}:${f}`).toBe(true);
         expect(itemGood(k, f), `${k} 不該寫 ${f}`).toBe(true);
@@ -111,7 +114,8 @@ describe('CR-23 圖鑑線索／推薦', () => {
       expect(h.innerHTML).not.toContain('fdxRec');
       fishDexMerge([{ sp: 'manbou', kg: 120, n: 1 }]);
       v.refresh();
-      expect(h.innerHTML).toContain(`<p class="fdxHint fdxRec">${fishRecLine('manbou')}</p>`);
+      expect(h.innerHTML).toContain(fishRecHtml('manbou'));
+      for (const k of fishRecItems('manbou').items) expect(h.innerHTML).toContain(`data-tk="${k}"`);
       expect(h.innerHTML).toContain('翻車魚');
       v.stop(false);
     });
@@ -119,7 +123,7 @@ describe('CR-23 圖鑑線索／推薦', () => {
 });
 
 // 旁邊有伺服器原始碼（開發機）就逐表比對；CI 沒有就跳過
-const SRV = ['/workspace/gss-fish-day/StatsServer/Plaza/PlazaWorld.Fish.cs', '/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.Fish.cs'].find(p => existsSync(p)) ?? '';
+const SRV = ['/workspace/gss-bait-catalog/StatsServer/Plaza/PlazaWorld.Fish.cs', '/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.Fish.cs'].find(p => existsSync(p)) ?? '';
 describe.skipIf(!existsSync(SRV))('跟伺服器 PlazaWorld.Fish.cs 一致', () => {
   const src = existsSync(SRV) ? readFileSync(SRV, 'utf8') : '';
   const arr = (s: string) => [...s.matchAll(/"([a-z]+)"/g)].map(m => m[1]);
