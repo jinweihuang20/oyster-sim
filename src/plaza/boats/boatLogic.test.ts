@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { PB, dockSlot, stepPlazaBoat, pushStatic, pushFromBoat, isHardRam, stepSwim, freePassengerSeat, boatEmpty, distToLand, landSpot, onLand, knockSpot, nightK, hullPts, dockEdge, DOCK_IND_NEAR } from './boatLogic';
+import { readFileSync } from 'node:fs';
+import { PB, dockSlot, stepPlazaBoat, pushStatic, pushFromBoat, isHardRam, stepSwim, freePassengerSeat, boatEmpty, distToLand, landSpot, onLand, knockSpot, ramKnockSeats, nightK, hullPts, dockEdge, DOCK_IND_NEAR } from './boatLogic';
+import { fishingBusySt, fishPoseCode } from './fishPose';
+import { fishingBusyPhase } from './fishLogic';
 
 describe('廣場膠筏', () => {
   it('10 艘排在碼頭兩側（各 5 艘）、不互相重疊、船尾靠碼頭、從碼頭走得到', () => {
@@ -122,5 +125,47 @@ describe('碼頭指示避開按鈕', () => {
       expect(hit).toBe(false);
     }
     expect(p.x).toBeGreaterThanOrEqual(sz.hw); expect(p.x).toBeLessThanOrEqual(W - sz.hw);
+  });
+});
+
+describe('撞船：釣魚中不會落海（t2221u）', () => {
+  const boat = { x: -60, z: 0, h: 0 };
+  it('沒在釣魚的人照舊被甩出去，釣魚中（已拋竿／等魚／收線／拉魚）會留下', () => {
+    const seats = ['drv', 'pax', 'fish', ''];
+    const busy = new Set(['fish']);
+    const k = ramKnockSeats(seats, boat, 1, 0, c => busy.has(c));
+    expect(k.map(x => x.connId)).toEqual(['drv', 'pax']);
+    expect(k[0]).toEqual({ connId: 'drv', ...knockSpot(boat, 1, 0, 0), h: 0 });
+    const none = ramKnockSeats(seats, boat, 1, 0, () => false);
+    expect(none.map(x => x.connId)).toEqual(['drv', 'pax', 'fish']);
+    const allFish = ramKnockSeats(seats, boat, 1, 0, c => c === 'drv' || c === 'pax' || c === 'fish');
+    expect(allFish).toEqual([]);
+  });
+  it('姿勢代碼／自己的階段：甩竿到拉魚算釣魚中，拿竿、蓄力、秀漁獲不算', () => {
+    expect(fishingBusySt(fishPoseCode('cast', false, false))).toBe(true);
+    expect(fishingBusySt(fishPoseCode('wait', false, true))).toBe(true);
+    expect(fishingBusySt(fishPoseCode('wait', true, true))).toBe(true); // 收線＝6
+    expect(fishingBusySt(fishPoseCode('fight', false, false))).toBe(true);
+    expect(fishingBusySt(fishPoseCode('fight', false, false, 1))).toBe(true);
+    expect(fishingBusySt(fishPoseCode('hold', false, false))).toBe(false);
+    expect(fishingBusySt(fishPoseCode('charge', false, false))).toBe(false);
+    expect(fishingBusySt(fishPoseCode('show', false, false))).toBe(false);
+    expect(fishingBusySt(0)).toBe(false);
+    expect(fishingBusyPhase('cast')).toBe(true);
+    expect(fishingBusyPhase('fly')).toBe(true);
+    expect(fishingBusyPhase('wait')).toBe(true);
+    expect(fishingBusyPhase('nibble')).toBe(true);
+    expect(fishingBusyPhase('sink')).toBe(true);
+    expect(fishingBusyPhase('hook')).toBe(true);
+    expect(fishingBusyPhase('fight')).toBe(true);
+    expect(fishingBusyPhase('idle')).toBe(false);
+    expect(fishingBusyPhase('charge')).toBe(false);
+    expect(fishingBusyPhase('land')).toBe(false);
+    expect(fishingBusyPhase('off')).toBe(false);
+  });
+  it('本機預測假撞與 main 接線都用 ramKnockSeats，並以姿勢代碼判斷釣魚中', () => {
+    const src = readFileSync(new URL('./plazaBoats.ts', import.meta.url), 'utf8');
+    expect(src).toMatch(/const knocked = ramKnockSeats\(o\.seats, o, ux, uz, ramFishing\)/);
+    expect(src).toMatch(/fishingBusySt\(isMe\(c\) \? fishPoseNow\(\) : \(fishers\.get\(c\)\?\.st \?\? 0\)\)/);
   });
 });

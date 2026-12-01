@@ -14,7 +14,7 @@ import type { PlazaWorldView } from '../worldView';
 import type { Raft } from '../../sea/seaModels';
 import {
   PB, SEATS, dockSlot, stepPlazaBoat, pushStatic, pushFromBoat, isHardRam, stepSwim, freePassengerSeat, boatEmpty,
-  distToLand, landSpot, hullPts, knockSpot, boatBob, pierNearest, dockEdge, avoidBoxes, nearestDrift, type ScreenBox, DRIFT, type Hull,
+  distToLand, landSpot, hullPts, knockSpot, ramKnockSeats, boatBob, pierNearest, dockEdge, avoidBoxes, nearestDrift, type ScreenBox, DRIFT, type Hull,
   stackActs, ACT_STACK_IDS, actStackSkipLeft,
 } from './boatLogic';
 import { onIsletWalk, isletDiveSpot, isletFogDist } from '../islet';
@@ -25,11 +25,11 @@ import { poseRider, swimPetSpot } from './boatPose';
 import { makePlazaSea, type PlazaSea } from './boatScene';
 import { openRacks, closeRacks, onRackSnap, onRackUpd, onRackGone, onRackStolen, onCargo, onLoad, rackSpill, rackSlow, rackPush, rackBeforeLeave, rackKey, tickRacks, rackDbg } from './plazaRacks';
 import type { RadarPlayer } from './rackRadar';
-import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm } from './plazaFish';
+import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow } from './plazaFish';
 import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
-import { newFishPose, stepFishPose, applyFishPose, fishPoseDecodeInto, rodTipWorld, jerkFromSync, type FishPoseSt, type FishPoseIn } from './fishPose';
+import { newFishPose, stepFishPose, applyFishPose, fishPoseDecodeInto, rodTipWorld, jerkFromSync, fishingBusySt, type FishPoseSt, type FishPoseIn } from './fishPose';
 import { FISH_SYNC, newFishSync, copyFishSync, fishSyncDue, fishSyncLost, fishBadgeOf, fishLineOut, fishLineEnd, remoteFightSide, remoteReelSide, type FishSyncMsg } from './fishSync';
 import { keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP } from './fishLogic';
 import { makeFishMesh } from './fishModel';
@@ -1459,9 +1459,11 @@ function fakeRig(c: string) {
   const rig = makePlayerAvatar({ shirt: 0x3a7ab8, hair: 0x222222, pants: 0x2a2a40 }, M, add, false);
   D.scene.add(rig.outer); fakeRigs.set(c, rig);
 }
+function ramFishing(c: string) {
+  return fishingBusySt(isMe(c) ? fishPoseNow() : (fishers.get(c)?.st ?? 0));
+}
 function fakeRam(b: BoatSt, o: BoatSt, ux: number, uz: number) {
-  const knocked: SwimDto[] = [];
-  o.seats.forEach((c, i) => { if (!c) return; const p = knockSpot(o, ux, uz, i); knocked.push({ connId: c, x: p.x, z: p.z, h: o.h }); });
+  const knocked = ramKnockSeats(o.seats, o, ux, uz, ramFishing);
   for (const k of knocked) if (fakeRigs.has(k.connId) || isMe(k.connId)) { /* 假人／自己 */ }
   onRam({ by: myId(), byNick: D?.myNick() ?? '', fromBoat: b.id, target: o.id, x: (b.x + o.x) / 2, z: (b.z + o.z) / 2, ix: ux, iz: uz, knocked });
   for (const k of knocked) { const w = swimmers.get(k.connId); if (w && fakeRigs.has(k.connId)) w.fake = true; }

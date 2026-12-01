@@ -238,6 +238,8 @@ export function fishSteerOf(code: number): -1 | 0 | 1 {
   return L === R ? 0 : L ? -1 : 1;
 }
 
+/** 已拋竿（甩竿／等魚／收線／拉魚）：撞船時不要落海。不含只拿著竿、蓄力、展示漁獲。 */
+export const fishingBusySt = (st: number) => { const b = st & 15; return b === 3 || b === 4 || b === 5 || b === 6; };
 /** 線上同步用的姿勢代碼：0 沒在釣、1 持竿、2 蓄力、3 甩竿、4 等待、5 拉魚、6 捲線、7 秀漁獲；+16＝路亞竿；拉魚／捲線時 +32＝往左拉、+64＝往右拉 */
 export function fishPoseCode(phase: FishPhase, reel: boolean, lure: boolean, steer = 0) {
   const b = phase === 'off' ? 0 : phase === 'hold' ? 1 : phase === 'charge' ? 2 : phase === 'cast' ? 3 : phase === 'fight' ? 5 : phase === 'show' ? 7 : reel ? 6 : 4;

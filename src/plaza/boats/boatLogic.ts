@@ -186,6 +186,22 @@ export function knockSpot(t: { x: number; z: number }, ux: number, uz: number, k
   return { x: clamp(t.x + ux * 2.6 - uz * side, PB.sea.x0, PB.sea.x1), z: clamp(t.z + uz * 2.6 + ux * side, PB.sea.z0, PB.sea.z1) };
 }
 
+/** 撞船落水名單：沒在釣魚的人沿撞擊方向甩出；fishing(connId)＝正在釣魚就跳過（本機預測跟伺服器同一套） */
+export function ramKnockSeats(
+  seats: readonly string[],
+  boat: { x: number; z: number; h: number },
+  ux: number, uz: number,
+  fishing: (connId: string) => boolean,
+) {
+  const knocked: { connId: string; x: number; z: number; h: number }[] = [];
+  seats.forEach((c, i) => {
+    if (!c || fishing(c)) return;
+    const p = knockSpot(boat, ux, uz, i);
+    knocked.push({ connId: c, x: p.x, z: p.z, h: boat.h });
+  });
+  return knocked;
+}
+
 /** 船身擺動（跟出海採蚵的 placeRaft 一致）：回傳 y 偏移、rx、rz */
 export function boatBob(x: number, z: number, t: number, v: number, sway = 0) {
   const y = PB.waterY + 0.05 + Math.sin(t * 2.1 + x) * 0.05;

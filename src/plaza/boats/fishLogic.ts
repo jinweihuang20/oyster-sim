@@ -413,6 +413,9 @@ export function stepFight(f: Fight, reel: boolean, dir: number, dt: number, rnd:
  * nibble：魚在試吃（浮標小抖，這時收竿會掉餌）；sink：浮標整個沉下去（時間窗內收竿＝中魚）；hook：等伺服器；fight：拉扯；land：等伺服器結算
  */
 export type Phase = 'off' | 'idle' | 'charge' | 'cast' | 'fly' | 'wait' | 'nibble' | 'sink' | 'hook' | 'fight' | 'land';
+/** 線已拋出或正在搏鬥（跟 fishingBusySt 對齊）：甩竿、飛行、等魚、咬餌、拉魚。不含拿竿、蓄力、秀漁獲。 */
+export const fishingBusyPhase = (phase: Phase) =>
+  phase === 'cast' || phase === 'fly' || phase === 'wait' || phase === 'nibble' || phase === 'sink' || phase === 'hook' || phase === 'fight';
 export type FishEv = 'sink' | 'missed' | 'landed' | 'snap' | 'unhook' | 'back' | null;
 
 export class FishSM {
