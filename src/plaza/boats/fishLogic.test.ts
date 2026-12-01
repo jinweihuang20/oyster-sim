@@ -172,7 +172,7 @@ describe('釣魚：拉扯張力', () => {
 
 
 describe('鍵盤拖釣速度（桌機沒有虛擬搖桿）', () => {
-  const tooFastV = 4.5; // 伺服器 FishTooFastV：超過就沒有魚咬
+  const tooFastV = FISH.tooFastV; // 伺服器 FishTooFastV：超過就沒有魚咬
   const hold = (thr: number, seconds = 3) => {
     const b = { x: -90, z: 20, h: 0, v: 0 };
     for (let i = 0; i < Math.round(seconds * 60); i++) stepPlazaBoat(b, thr, 0, 1 / 60);

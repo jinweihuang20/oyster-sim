@@ -53,6 +53,8 @@ describe('中魚條件可達性：邊界常數', () => {
   it('拖釣船速、拋距、駕駛上限', () => {
     expect(FISH.trollMinV).toBe(0.8);
     expect(FISH.trollMaxV).toBe(3.5);
+    expect(FISH.trollFastV).toBe(FAST_TROLL_V);
+    expect(FISH.tooFastV).toBe(4.5);
     expect(FAST_TROLL_V).toBeLessThanOrEqual(FISH.trollMaxV);
     expect(FAST_TROLL_V).toBeGreaterThanOrEqual(FISH.trollMinV);
     expect(FISH.driverMaxV).toBe(0.55); // 伺服器 0.6，客戶端比較嚴
@@ -251,7 +253,8 @@ describe.skipIf(!SRV_ROOT)('中魚條件可達性：跟伺服器常數對齊', (
     expect(num(fish, 'FishTrollMinV')).toBe(FISH.trollMinV);
     expect(num(fish, 'FishTrollMaxV')).toBe(FISH.trollMaxV);
     expect(num(fish, 'FishDriverMaxV')).toBe(0.6);
-    expect(num(req, 'FishFastTrollV')).toBe(FAST_TROLL_V);
+    expect(num(req, 'FishFastTrollV')).toBe(FISH.trollFastV);
+    expect(num(fish, 'FishTooFastV')).toBe(FISH.tooFastV);
     expect(num(req, 'FishToiletSpotR')).toBe(TOILET_SPOT_R);
     expect(num(req, 'FishIsletSpotR')).toBe(ISLET_SPOT_R);
     expect(fish.match(/FishCastMin = ([\d.]+)f/)![1]).toBe(String(FISH.castMin));

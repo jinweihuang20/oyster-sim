@@ -65,6 +65,8 @@ export const FISH = {
   rollS: 2, windowS: 0.8,
   /** 駕駛船速超過就自動收線；拖釣船速範圍（乘客、米諾／鐵板／船拖裙尾假餌／大鉛筆餌） */
   driverMaxV: 0.55, trollMinV: 0.8, trollMaxV: 3.5,
+  /** 與伺服器 FishFastTrollV／FishTooFastV 同一組：快拖下限、超過就沒有魚咬 */
+  trollFastV: 3.0, tooFastV: 4.5,
   /**
    * 鍵盤拖釣巡航速度（m/s）：桌機沒有虛擬搖桿（pointer:fine 會把 #joy 藏起來），W 原本是滿油門 7.5，會超過拖釣上限。
    * 船上有人正在路亞等魚時，按住 W 鎖在快拖（3.2，落在 3.0～3.5）；再按住 Shift 改慢拖 1.5。
@@ -82,6 +84,31 @@ export const FISH = {
   /** 魚獲最多幾條（賣魚沒有每日上限） */
   holdMax: 20,
 };
+
+/** 船速落在哪個拖釣區間（绝对值，公尺／秒）；門檻跟 FISH.troll*／tooFastV 同一組 */
+export type BoatSpdZone = 'slow' | 'troll' | 'fast' | 'toofast' | 'nobite';
+export const BOAT_SPD_ZONE_LABEL: Record<BoatSpdZone, string> = {
+  slow: '太慢', troll: '拖釣', fast: '快拖', toofast: '太快', nobite: '不咬餌',
+};
+export const fmtBoatSpd = (v: number) => Math.abs(v).toFixed(1);
+export function boatSpdZone(v: number): BoatSpdZone {
+  const a = Math.abs(v);
+  if (a > FISH.tooFastV) return 'nobite';
+  if (a > FISH.trollMaxV) return 'toofast';
+  if (a >= FISH.trollFastV) return 'fast';
+  if (a >= FISH.trollMinV) return 'troll';
+  return 'slow';
+}
+/** 只在顯示文字或區間變了才改 DOM，不要每幀重寫 innerHTML */
+export function applyBoatSpdHud(el: { root: HTMLElement; v: HTMLElement; z: HTMLElement }, speed: number) {
+  const txt = fmtBoatSpd(speed);
+  if (el.v.textContent !== txt) el.v.textContent = txt;
+  const z = boatSpdZone(speed);
+  if (el.root.getAttribute('data-zone') !== z) {
+    el.root.setAttribute('data-zone', z);
+    el.z.textContent = ' · ' + BOAT_SPD_ZONE_LABEL[z];
+  }
+}
 
 export const ITEM_NAME: Record<ItemKey, string> = {
   oyster: '蚵仔肉', shrimp: '蝦仔餌', worm: '沙蟲', squid: '魷魚條', minnow: '米諾', jig: '鐵板', soft: '軟蟲', popper: '波趴',

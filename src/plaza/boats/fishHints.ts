@@ -133,39 +133,52 @@ export const ITEM_HINT: Readonly<Record<ItemKey, ItemHint>> = {
  * items＝伺服器 FishReq 的 Items（推薦用，順序照寫的）；only＝限定（其他餌完全釣不到）。
  * fishHints.test.ts 會在旁邊有伺服器原始碼時比對 items。
  */
-export type FishReqHint = { hint: string; when: string; bait: string; items: readonly ItemKey[]; only?: boolean };
+/** speed＝船速硬條件：troll＝拖釣範圍、fast＝快拖、no＝不能拖釣；提示文案由 fishSpeedLine 依 FISH 常數自動產生，不要手寫數字 */
+export type FishSpeedNeed = 'troll' | 'fast' | 'no';
+export type FishReqHint = { hint: string; when: string; bait: string; items: readonly ItemKey[]; only?: boolean; speed?: FishSpeedNeed };
 export const FISH_REQ: Readonly<Record<string, FishReqHint>> = {
   tsubame: { hint: '天剛亮或快天黑時，浪打上岸的地方，有成群的小魚在搶蝦子', when: '清晨 05–07 或黃昏 17–19・岸邊、碼頭、沙洲或壽島馬桶（不能在深水）', bait: '垂釣，蝦仔最好', items: ['shrimp', 'oyster', 'worm', 'squid', 'minnow'] },
   kurohoshi: { hint: '白天蚵棚底下，一群圓圓的影子在啃蚵殼', when: '白天 07–17・蚵棚附近', bait: '垂釣，蚵仔肉最好', items: ['oyster', 'shrimp'] },
   gomafuedai: { hint: '夜裡的蚵棚和水泥塊邊，有紅色的東西在找蝦子、找掉下來的大塊魚肉', when: '晚上 19–05・蚵棚、碼頭邊或壽島馬桶（不能在深水）', bait: '蝦仔、整條魚的大餌，或貼底爬的軟餌', items: ['shrimp', 'mackerel', 'soft', 'deepcrank'] },
-  hamo: { hint: '晚上的海底，有東西咬住就不放，最愛有腥味的肉', when: '晚上 19–05・不能拖釣', bait: '垂釣貼底，沙蟲、魷魚條或大塊魚肉', items: ['worm', 'squid', 'mackerel'] },
+  hamo: { hint: '晚上的海底，有東西咬住就不放，最愛有腥味的肉', when: '晚上 19–05・不能拖釣', bait: '垂釣貼底，沙蟲、魷魚條或大塊魚肉', items: ['worm', 'squid', 'mackerel'], speed: 'no' },
   nodoguro: { hint: '離岸很遠、很深的海底，紅色的高級魚只看貼著底慢慢動的東西', when: '深水（離岸 35m+）・晚上更多', bait: '深水底層慢收的假餌', items: ['tairubber', 'slowjig', 'glowjig'] },
   barramundi: { hint: '夜裡潮水開始流的那幾分鐘，港邊有大魚在水裡追小魚', when: '晚上 19–02 而且漂流潮（每小時整點後 10 分鐘）・蚵棚、碼頭邊或壽島馬桶（不能在深水）', bait: '會游、會潛的假魚，不是水面濺水花那種', items: ['minnow', 'deepcrank', 'stickbait'] },
   karasumi: { hint: '晨昏時的蚵棚邊，肚子特別飽滿的銀色魚群在吃蚵棚上的東西', when: '清晨 05–07 或黃昏 17–19・蚵棚附近或沙洲', bait: '垂釣，蚵仔肉或蝦仔', items: ['oyster', 'shrimp'] },
-  kihada: { hint: '天亮時外海追著飛魚群的黃色魚鰭', when: '清晨 05–08・深水・坐船拖釣', bait: '坐船拖釣，像飛魚的最好', items: ['trollskirt', 'flyfish'] },
-  wahoo: { hint: '船開得夠快，牠才追得上來，越像逃命的小魚越好', when: '白天 06–18・深水・坐船拖釣，船速要開到拖釣最快的那一段', bait: '快速拖釣的假魚，飛魚或震動型', items: ['flyfish', 'vib', 'deepcrank'] },
-  gusoku: { hint: '深夜最深的海底，有東西在撿沉下來的魷魚，也會被微光吸引', when: '深夜 22–04・深水・不能拖釣', bait: '深夜垂釣魷魚條，或會發光的鐵板', items: ['squid', 'glowjig'] },
+  kihada: { hint: '天亮時外海追著飛魚群的黃色魚鰭', when: '清晨 05–08・深水・坐船拖釣', bait: '坐船拖釣，像飛魚的最好', items: ['trollskirt', 'flyfish'], speed: 'troll' },
+  wahoo: { hint: '船開得夠快，牠才追得上來，越像逃命的小魚越好', when: '白天 06–18・深水・坐船拖釣，船速要開到拖釣最快的那一段', bait: '快速拖釣的假魚，飛魚或震動型', items: ['flyfish', 'vib', 'deepcrank'], speed: 'fast' },
+  gusoku: { hint: '深夜最深的海底，有東西在撿沉下來的魷魚，也會被微光吸引', when: '深夜 22–04・深水・不能拖釣', bait: '深夜垂釣魷魚條，或會發光的鐵板', items: ['squid', 'glowjig'], speed: 'no' },
   itachizame: { hint: '夜裡的外海，整條魚的血味會把牠引來，一般的餌牠看都不看', when: '晚上 19–05・深水', bait: '只吃整條魚的大餌（魷魚條偶爾）', items: ['mackerel', 'squid'], only: true },
   nitari: { hint: '天剛亮的外海，長尾巴追著在水面下 S 形逃竄的小魚', when: '清晨 05–07 或黃昏 17–19・深水', bait: '表層滑行的大假魚，或拖飛魚', items: ['stickbait', 'flyfish'] },
-  shirokajiki: { hint: '潮水流起來時，外海最大的那種會跟在船後追飛魚', when: '漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，飛魚最好', items: ['flyfish', 'trollskirt'] },
+  shirokajiki: { hint: '潮水流起來時，外海最大的那種會跟在船後追飛魚', when: '漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，飛魚最好', items: ['flyfish', 'trollskirt'], speed: 'troll' },
   mekajiki: { hint: '白天在很深的地方，只有半夜會浮上來追會發光的東西', when: '深夜 22–04・深水', bait: '深夜深水，發光的鐵板或魷魚', items: ['glowjig', 'squid'] },
   megamouth: { hint: '最深的夜、潮水流動的時候，會發光的東西也許能引牠來', when: '深夜 22–04 而且漂流潮（每小時整點後 10 分鐘）・深水', bait: '只認會發光的那種', items: ['glowjig'], only: true },
   // 2026-12-01 白天傳說／巨物（t2211u）
-  nanyouhata: { hint: '白天的蚵棚或水泥塊邊，貼底慢動或會反光的東西會引來有斑點的魚', when: '白天 07–17・蚵棚附近或壽島馬桶（不能在深水、不能拖釣）', bait: '貼底慢收，或白天會反光的鐵板', items: ['tairubber', 'soft', 'slowjig', 'sunjig', 'shrimp'] },
-  hiramasa: { hint: '大白天的外海，金色的魚會跟著船後會游的假魚走', when: '白天 08–16・深水・坐船拖釣', bait: '坐船拖釣，裙尾或表層滑行的大假魚', items: ['trollskirt', 'stickbait', 'flyfish'] },
-  amadai: { hint: '白天很深的海底，方頭的魚只看貼底慢慢動的東西', when: '白天 07–17・深水・不能拖釣', bait: '垂釣貼底，或深水底層慢收的假餌', items: ['tairubber', 'worm', 'shrimp'] },
-  ishidai: { hint: '白天岸邊的水泥岩岸，寬黑帶的魚在找貼底爬的軟餌', when: '白天 07–17・碼頭邊或壽島馬桶（不能在深水、不能拖釣）', bait: '垂釣貼底，沙蟲最好', items: ['worm', 'soft', 'tairubber', 'oyster'] },
-  akafude: { hint: '白天潮水流動時，深水底層會反光的鐵板能引出暗紅色的魚', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或深水底層慢收', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'] },
-  aozame: { hint: '白天船開得夠快，鐵青背的大鯊魚才追得上飛魚和會反光的鐵板', when: '白天 08–16・深水・坐船拖釣，船速要開到拖釣最快的那一段', bait: '快速拖釣的飛魚，或白天會反光的鐵板', items: ['flyfish', 'trollskirt', 'sunjig'] },
-  yoshikiri: { hint: '白天潮水流動的外海，亮藍色的細長鯊魚跟在船後', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，裙尾或飛魚', items: ['trollskirt', 'flyfish', 'mackerel'] },
-  kue: { hint: '白天潮水流動時，深水底層會反光的鐵板或大塊魚肉，能引出尾柄有黑帶的巨大石斑', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或整條魚的大餌', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'] },
+  nanyouhata: { hint: '白天的蚵棚或水泥塊邊，貼底慢動或會反光的東西會引來有斑點的魚', when: '白天 07–17・蚵棚附近或壽島馬桶（不能在深水、不能拖釣）', bait: '貼底慢收，或白天會反光的鐵板', items: ['tairubber', 'soft', 'slowjig', 'sunjig', 'shrimp'], speed: 'no' },
+  hiramasa: { hint: '大白天的外海，金色的魚會跟著船後會游的假魚走', when: '白天 08–16・深水・坐船拖釣', bait: '坐船拖釣，裙尾或表層滑行的大假魚', items: ['trollskirt', 'stickbait', 'flyfish'], speed: 'troll' },
+  amadai: { hint: '白天很深的海底，方頭的魚只看貼底慢慢動的東西', when: '白天 07–17・深水・不能拖釣', bait: '垂釣貼底，或深水底層慢收的假餌', items: ['tairubber', 'worm', 'shrimp'], speed: 'no' },
+  ishidai: { hint: '白天岸邊的水泥岩岸，寬黑帶的魚在找貼底爬的軟餌', when: '白天 07–17・碼頭邊或壽島馬桶（不能在深水、不能拖釣）', bait: '垂釣貼底，沙蟲最好', items: ['worm', 'soft', 'tairubber', 'oyster'], speed: 'no' },
+  akafude: { hint: '白天潮水流動時，深水底層會反光的鐵板能引出暗紅色的魚', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或深水底層慢收', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'], speed: 'no' },
+  aozame: { hint: '白天船開得夠快，鐵青背的大鯊魚才追得上飛魚和會反光的鐵板', when: '白天 08–16・深水・坐船拖釣，船速要開到拖釣最快的那一段', bait: '快速拖釣的飛魚，或白天會反光的鐵板', items: ['flyfish', 'trollskirt', 'sunjig'], speed: 'fast' },
+  yoshikiri: { hint: '白天潮水流動的外海，亮藍色的細長鯊魚跟在船後', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・深水・坐船拖釣', bait: '坐船拖釣，裙尾或飛魚', items: ['trollskirt', 'flyfish', 'mackerel'], speed: 'troll' },
+  kue: { hint: '白天潮水流動時，深水底層會反光的鐵板或大塊魚肉，能引出尾柄有黑帶的巨大石斑', when: '白天 08–16 而且漂流潮（每小時整點後 10 分鐘）・深水・不能拖釣', bait: '白天會反光的鐵板，或整條魚的大餌', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'], speed: 'no' },
   ushizame: { hint: '白天潮水來到港邊淺水時，整條魚的血味會把吻短的大鯊魚引進來', when: '白天 07–17 而且漂流潮（每小時整點後 10 分鐘）・碼頭邊或壽島馬桶（不能在深水）', bait: '整條魚的大餌，或表層滑行的大假魚', items: ['mackerel', 'stickbait', 'sunjig'] },
-  shirowani: { hint: '白天水泥塊附近，長牙外露的鯊魚會咬整條魚，也會追會反光的鐵板', when: '白天 08–16・壽島馬桶（不能拖釣）', bait: '整條魚的大餌，或白天會反光的鐵板', items: ['mackerel', 'sunjig', 'slowjig'] },
+  shirowani: { hint: '白天水泥塊附近，長牙外露的鯊魚會咬整條魚，也會追會反光的鐵板', when: '白天 08–16・壽島馬桶（不能拖釣）', bait: '整條魚的大餌，或白天會反光的鐵板', items: ['mackerel', 'sunjig', 'slowjig'], speed: 'no' },
 };
 /** 釣過／到過對的時段地點：明確出沒條件 */
+/** 依 FISH_REQ.speed 與共用船速常數自動產生；沒有船速條件就回 null */
+export function fishSpeedLine(sp: string): string | null {
+  const s = FISH_REQ[sp]?.speed;
+  if (!s) return null;
+  const n = (v: number) => v.toFixed(1);
+  if (s === 'fast') return `船速：維持快拖 ${n(FISH.trollFastV)}–${n(FISH.trollMaxV)} 公尺／秒`;
+  if (s === 'troll') return `船速：維持拖釣 ${n(FISH.trollMinV)}–${n(FISH.trollMaxV)} 公尺／秒`;
+  return `船速：不要拖釣，停船或保持在 ${n(FISH.trollMinV)} 公尺／秒以下`;
+}
 export function fishReqLine(sp: string): string | null {
   const r = FISH_REQ[sp];
-  return r ? `出沒：${r.when}` : null;
+  if (!r) return null;
+  const spd = fishSpeedLine(sp);
+  return spd ? `出沒：${r.when}。${spd}` : `出沒：${r.when}`;
 }
 
 const nameOf = (id: string) => spOf(id)?.name ?? id;
@@ -189,7 +202,10 @@ const CLUE: readonly [FishTag, string][] = [
 export function fishClue(sp: string, seen = false): string {
   // 新魚種：第一段只給一句線索；到過對的時段地點（伺服器 seen）多給明確條件
   const rq = FISH_REQ[sp];
-  if (rq) return `線索：${rq.hint}${seen ? `。${rq.when}。餌：${rq.bait}` : ''}`;
+  if (rq) {
+    const spd = seen ? fishSpeedLine(sp) : null;
+    return `線索：${rq.hint}${seen ? `。${rq.when}。餌：${rq.bait}${spd ? `。${spd}` : ''}` : ''}`;
+  }
   const tags = FISH_TAGS[sp] ?? []; const s = spOf(sp);
   const out = CLUE.filter(([t]) => tags.includes(t)).map(([, w]) => w);
   // 巨物（頭足類以外）：進階大物路亞讓巨物機率變高、對味權重也在那三支

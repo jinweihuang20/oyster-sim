@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>boat spd hud layout</title>
+  <link rel="stylesheet" href="../../../style.css">
+  <style>
+    html,body{margin:0;height:100%;background:#0b1a28}
+    :root{--sa-top:0px;--sa-right:0px;--sa-bottom:0px;--sa-left:0px;--pz-fabs-top:58px;--pz-wx-right:calc(var(--sa-right) + 10px);--pz-wx-bottom:calc(var(--sa-bottom) + 96px)}
+    /* 廣場左上鈕與聊天（本來寫在 session.ts） */
+    #pzLeftFabs{pointer-events:none;position:absolute;left:calc(var(--sa-left) + 10px);right:auto;top:var(--pz-fabs-top, calc(var(--sa-top) + 58px));bottom:auto;z-index:2;display:flex;flex-direction:row;align-items:center;gap:8px}
+    #pzLeftFabs>button{pointer-events:auto;position:relative;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border:1px solid rgba(232,246,255,.4);border-radius:50%;background:rgba(32,72,96,.5);color:#e8f6ff;display:inline-flex}
+    @media (pointer:fine){#pzLeftFabs{top:var(--pz-fabs-top, calc(var(--sa-top) + 58px));left:calc(var(--sa-left) + 10px)}}
+    @media (pointer:coarse) and (orientation:landscape){
+      #pzLeftFabs{top:var(--pz-fabs-top, calc(var(--sa-top) + 52px));left:calc(var(--sa-left) + 8px);gap:8px}
+    }
+    #pzChatFab{pointer-events:auto;position:absolute;left:calc(var(--sa-left) + 10px);right:auto;top:var(--pz-fabs-top, calc(var(--sa-top) + 58px));bottom:auto;z-index:3;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border:1px solid rgba(232,246,255,.4);border-radius:50%;background:rgba(32,72,96,.5);display:inline-flex}
+    #pzChatFab.mobDock{right:auto;bottom:auto;top:auto;left:auto}
+    #fishActs{display:flex}
+    #fishHud{display:flex}
+    body.drive #fishActs,body.drive #fishHud{display:none}
+    body.drive #boatShell,body.drive #boatDive{display:flex}
+    /* 釣魚中 CSS 會藏丟殼／跳水；這裡用 .drive 模擬開船未釣魚 */
+  </style>
+</head>
+<body class="onShift plazaMode plazaRoam plazaBoating plazaFishing">
+  <div id="hud">
+    <div id="top">
+      <span id="openHud"> ost  ost</span>
+      <span id="countHud">12</span>
+      <span id="pearlHud">$ 12,000</span>
+      <button id="hudMenuBtn" type="button">選單</button>
+    </div>
+  </div>
+  <div id="pzLeftFabs">
+    <button id="pzMapFab" type="button" aria-label="地圖"></button>
+    <button id="pzX" type="button" aria-label="離開"></button>
+  </div>
+  <div id="joy" class="on"></div>
+  <button id="pzChatFab" class="mobDock" type="button" aria-label="聊天" style="left:calc(var(--sa-left) + 16px);bottom:calc(var(--sa-bottom) + 160px);top:auto;right:auto"></button>
+  <div id="pzWx" data-on="1" data-pos="1" role="status">東北風 3 級・26°</div>
+  <div id="fishActs"><button type="button">換餌</button><button type="button">圖鑑</button><button type="button">不釣了</button></div>
+  <div id="fishHud">等魚中</div>
+  <div id="boatRadar" class="on"></div>
+  <div id="boatUi">
+    <div id="boatSpd" class="on" data-zone="fast"><span class="bspV">3.2</span><span class="bspU"> 公尺／秒</span><span class="bspZ"> · 快拖</span></div>
+    <div id="boatNote" class="on">拖釣中：按住 W 會用拖釣速度，再按住 Shift 會更慢</div>
+    <button id="boatShell" class="boatBtn on" type="button"><span class="lbl">丟殼</span></button>
+    <button id="boatDive" class="boatBtn on" type="button"><span class="lbl">跳水</span></button>
+  </div>
+  <script>
+    function box(id) {
+      const e = document.getElementById(id);
+      if (!e) return null;
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+      const r = e.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return null;
+      return { id, l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height };
+    }
+    function overlap(a, b) {
+      return !(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t);
+    }
+    window.measureBoatSpd = function measureBoatSpd() {
+      const top = document.getElementById('top');
+      const fabs = document.getElementById('pzLeftFabs');
+      if (top && fabs) {
+        const gap = 8;
+        document.documentElement.style.setProperty('--pz-fabs-top', Math.round(top.getBoundingClientRect().bottom + gap) + 'px');
+      }
+      const spd = box('boatSpd');
+      const ids = ['pzLeftFabs', 'pzChatFab', 'pzWx', 'fishActs', 'fishHud', 'boatNote', 'boatShell', 'boatDive', 'top', 'boatRadar', 'joy'];
+      const others = ids.map(box).filter(Boolean);
+      const hits = others.filter(o => overlap(spd, o)).map(o => o.id);
+      return { spd, others, hits, vw: innerWidth, vh: innerHeight };
+    };
+  </script>
+</body>
+</html>

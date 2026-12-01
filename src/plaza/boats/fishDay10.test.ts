@@ -56,7 +56,7 @@ describe('2026-12-01 白天傳說／巨物 10 種', () => {
       expect(b.length).toBeGreaterThan(a.length);
       expect(b).toContain(FISH_REQ[id].when);
       expect(b).toContain(`餌：${FISH_REQ[id].bait}`); expect(a).not.toContain('餌：');
-      expect(fishReqLine(id)).toBe(`出沒：${FISH_REQ[id].when}`);
+      expect(fishReqLine(id)).toContain(`出沒：${FISH_REQ[id].when}`);
       for (const k of FISH_REQ[id].items) expect(fishRecLine(id)).toContain(ITEM_NAME[k]);
     }
   });
