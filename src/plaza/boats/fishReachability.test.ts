@@ -15,6 +15,7 @@ import { FISH_SPECIES } from './fishModel';
 import { FISH_REQ, FISH_TAGS } from './fishHints';
 
 const SRV_ROOT = [
+  '/workspace/gss-tide-20min/StatsServer/Plaza',
   '/workspace/gss-bait-catalog/StatsServer/Plaza',
   '/workspace/game-stats-server-box/StatsServer/Plaza',
 ].find(d => existsSync(`${d}/PlazaWorld.Fish.cs`)) ?? '';
@@ -166,15 +167,16 @@ describe('中魚條件可達性：地點與船速', () => {
 });
 
 describe('中魚條件可達性：時段、潮汐、商店', () => {
-  it('漂流潮每小時整點後 10 分鐘，白天也會來', () => {
-    const every = 3_600_000, dur = 600_000;
+  it('漂流潮每小時整點後 20 分鐘，白天也會來', () => {
+    const every = 3_600_000, dur = 1_200_000;
     const inTide = (now: number) => ((now % every) + every) % every < dur;
     const day = Date.UTC(2026, 11, 1, 0, 0, 0) - 8 * 3600_000; // 台北 2026-12-01 00:00
     for (let h = 0; h < 24; h++) {
       const start = day + h * 3600_000;
       expect(inTide(start), `hour ${h}`).toBe(true);
-      expect(inTide(start + 9 * 60_000)).toBe(true);
-      expect(inTide(start + 10 * 60_000)).toBe(false);
+      expect(inTide(start + 15 * 60_000)).toBe(true);
+      expect(inTide(start + 20 * 60_000)).toBe(false);
+      expect(inTide(start + 25 * 60_000)).toBe(false);
     }
     expect(inTide(day + 8 * 3600_000)).toBe(true);
     expect(inTide(day + 12 * 3600_000)).toBe(true);
@@ -260,7 +262,7 @@ describe.skipIf(!SRV_ROOT)('中魚條件可達性：跟伺服器常數對齊', (
     expect(fish.match(/FishCastMin = ([\d.]+)f/)![1]).toBe(String(FISH.castMin));
     expect(fish.match(/FishCastMax = ([\d.]+)f/)![1]).toBe(String(FISH.castMax));
     expect(Number(drift.match(/DriftTideEveryMs = ([\d_]+)/)![1].replaceAll('_', ''))).toBe(3_600_000);
-    expect(Number(drift.match(/DriftTideDurMs = ([\d_]+)/)![1].replaceAll('_', ''))).toBe(600_000);
+    expect(Number(drift.match(/DriftTideDurMs = ([\d_]+)/)![1].replaceAll('_', ''))).toBe(1_200_000);
     const spots = [...racks.matchAll(/\((-?\d+)f, (-?\d+)f,/g)].map(m => [Number(m[1]), Number(m[2])] as [number, number]);
     expect(spots.slice(0, 7)).toEqual(PUBLIC_RACKS);
   });

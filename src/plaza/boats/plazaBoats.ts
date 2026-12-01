@@ -373,7 +373,7 @@ function onDriftTide(e: DriftTide) {
   if (!D) return;
   // 岸上的人只看字、不播海上音效（反之船上才聽到）
   if (mode !== 'walk') D.sfx('launch');
-  toastTop(`漂流潮來了！接下來 10 分鐘海上多了 ${e.n} 個漂流箱${e.gold ? '，還有一個金色大箱子（要 2 個人以上一起拉）' : ''}`, 4);
+  toastTop(`漂流潮來了！接下來 20 分鐘海上多了 ${e.n} 個漂流箱${e.gold ? '，還有一個金色大箱子（要 2 個人以上一起拉）' : ''}`, 4);
 }
 /** 有人在拉金箱子：附近的人看得到，叫人來幫忙 */
 function onDriftPull(e: DriftPull) {
@@ -413,7 +413,7 @@ function driftHint() {
   if (driftHinted || localOnly) return;
   driftHinted = true;
   // 只說有這回事，不說在哪（要自己出海找）
-  later(1.8, () => toastTop(`海上藏著漂流箱（${money(driftPay.min)}～${money(driftPay.max)}），位置會換，要自己找；每個整點有 10 分鐘「漂流潮」。西邊海上的公共蚵棚熟了會亮燈，靠近可以拉蚵串回碼頭賣`));
+  later(1.8, () => toastTop(`海上藏著漂流箱（${money(driftPay.min)}～${money(driftPay.max)}），位置會換，要自己找；每個整點有 20 分鐘「漂流潮」。西邊海上的公共蚵棚熟了會亮燈，靠近可以拉蚵串回碼頭賣`));
 }
 /** 靠近漂流箱：請伺服器判定（伺服器用自己知道的船／泳者位置），成功才入帳 */
 function tickDrift(dt: number, fogFar: number, cx: number, cz: number) {

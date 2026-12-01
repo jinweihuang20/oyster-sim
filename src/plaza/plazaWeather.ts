@@ -255,7 +255,7 @@ export function createPlazaWeather(d: PlazaWeatherDeps) {
     if (wx) rows[0].textContent = wx;
     if (td) rows[wx ? 1 : 0].textContent = td.txt;
     hudEl.dataset.rows = wx && td ? '2' : '1';
-    hudEl.title = td ? '嘉義東石即時天氣（每 5 分鐘更新）；漂流潮＝每小時整點後 10 分鐘，海上有漂流箱、有些魚只在這時候出現' : '嘉義東石即時天氣（每 5 分鐘更新）';
+    hudEl.title = td ? '嘉義東石即時天氣（每 5 分鐘更新）；漂流潮＝每小時整點後 20 分鐘，海上有漂流箱、有些魚只在這時候出現' : '嘉義東石即時天氣（每 5 分鐘更新）';
     layoutHud();
   }
 

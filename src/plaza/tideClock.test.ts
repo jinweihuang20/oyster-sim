@@ -5,20 +5,29 @@ import { FISH_REQ, fishClue } from './boats/fishHints';
 
 // 2026-11-30 23:00:00 台北＝15:00:00 UTC
 const T23 = Date.UTC(2026, 10, 30, 15, 0, 0);
-const srv = (() => { try { return readFileSync('/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.Drift.cs', 'utf8'); } catch { return ''; } })();
+const srv = (() => {
+  for (const p of [
+    '/workspace/gss-tide-20min/StatsServer/Plaza/PlazaWorld.Drift.cs',
+    '/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.Drift.cs',
+  ]) { try { return readFileSync(p, 'utf8'); } catch { /* next */ } }
+  return '';
+})();
 
 describe('漂流潮時鐘（跟伺服器 InTide 同一份）', () => {
-  it('每小時整點後 10 分鐘；界線含頭不含尾', () => {
+  it('每小時整點後 20 分鐘；界線含頭不含尾', () => {
     expect(inDriftTide(T23)).toBe(true);
-    expect(inDriftTide(T23 + 9 * 60_000 + 59_999)).toBe(true);
-    expect(inDriftTide(T23 + 10 * 60_000)).toBe(false);
+    expect(inDriftTide(T23 + 15 * 60_000)).toBe(true);
+    expect(inDriftTide(T23 + 19 * 60_000 + 59_999)).toBe(true);
+    expect(inDriftTide(T23 + 20 * 60_000)).toBe(false);
+    expect(inDriftTide(T23 + 25 * 60_000)).toBe(false);
     expect(inDriftTide(T23 - 1)).toBe(false);
     expect(nextDriftTideAt(T23 + 25 * 60_000)).toBe(T23 + 3_600_000);
     expect(nextDriftTideAt(T23)).toBe(T23 + 3_600_000);
   });
   it('小字：潮中「漂流潮」；否則「下次漂流潮 N 分」（進位，最少 1 分）', () => {
     expect(tideHudText(T23 + 3 * 60_000)).toEqual({ txt: '漂流潮', on: true });
-    expect(tideHudText(T23 + 10 * 60_000)).toEqual({ txt: '下次漂流潮 50 分', on: false });
+    expect(tideHudText(T23 + 15 * 60_000)).toEqual({ txt: '漂流潮', on: true });
+    expect(tideHudText(T23 + 20 * 60_000)).toEqual({ txt: '下次漂流潮 40 分', on: false });
     expect(tideHudText(T23 + 59 * 60_000 + 30_000)).toEqual({ txt: '下次漂流潮 1 分', on: false });
     expect(tideHudText(T23 + 30 * 60_000 + 1)).toEqual({ txt: '下次漂流潮 30 分', on: false });
   });
@@ -28,10 +37,10 @@ describe('漂流潮時鐘（跟伺服器 InTide 同一份）', () => {
     expect(Number(m[2].replace(/_/g, ''))).toBe(TIDE_DUR_MS);
     expect(srv).toContain('now % DriftTideEveryMs < DriftTideDurMs');
   });
-  it('第 1 段說潮水的魚，第 2 段都寫明「漂流潮（每小時整點後 10 分鐘）」', () => {
+  it('第 1 段說潮水的魚，第 2 段都寫明「漂流潮（每小時整點後 20 分鐘）」', () => {
     const ids = Object.keys(FISH_REQ).filter(id => /潮/.test(FISH_REQ[id].hint));
     expect(ids.length).toBeGreaterThanOrEqual(3);
-    for (const id of ids) expect(fishClue(id, true), id).toContain('漂流潮（每小時整點後 10 分鐘）');
+    for (const id of ids) expect(fishClue(id, true), id).toContain('漂流潮（每小時整點後 20 分鐘）');
   });
 });
 

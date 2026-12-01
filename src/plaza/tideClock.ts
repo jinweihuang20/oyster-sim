@@ -1,10 +1,10 @@
 /**
  * 漂流潮時鐘（跟伺服器 PlazaWorld.Drift.cs 同一份）：
- * InTide(now) = now % DriftTideEveryMs < DriftTideDurMs，每小時整點後 10 分鐘（台北整點＝UTC 整點，+8 是整數小時）。
+ * InTide(now) = now % DriftTideEveryMs < DriftTideDurMs，每小時整點後 20 分鐘（台北整點＝UTC 整點，+8 是整數小時）。
  * 釣魚時天氣小字下面顯示「漂流潮」或「下次漂流潮 N 分」。
  */
 export const TIDE_EVERY_MS = 3_600_000;
-export const TIDE_DUR_MS = 600_000;
+export const TIDE_DUR_MS = 1_200_000;
 
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 export const inDriftTide = (now: number) => mod(now, TIDE_EVERY_MS) < TIDE_DUR_MS;
