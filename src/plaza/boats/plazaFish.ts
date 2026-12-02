@@ -13,6 +13,7 @@ import { PB, pierNearest } from './boatLogic';
 import { isletSellNear } from '../islet';
 import { toiletSellNear } from '../toiletMark';
 import type { BoatNet } from './boatNet';
+import { FISH_MOUSE_IDLE, fishMouseStep, type FishMouseEv, type FishMouseState } from './fishMouse';
 import { FISH, FishSM, ITEM_NAME, LURE_TIP, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, TROLL_WAIT_TIP, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
@@ -236,9 +237,9 @@ export function openFish(ctx: FishCtx, root: HTMLElement) {
   const entry = mk('fishGo', ICON.rod, '釣魚', 'G');
   const sell = mk('fishSell', ICON.sell, '賣魚');
   const bar = document.createElement('div'); bar.id = 'fishBar';
-  const jerk = mk('fishJerk', ICON.jerk, '抽竿', 'J');
-  const reel = mk('fishReel', ICON.reel, '收線', '空白鍵');
-  const cast = mk('fishCast', ICON.cast, '拋竿', '空白鍵');
+  const jerk = mk('fishJerk', ICON.jerk, '抽竿', 'J／右鍵');
+  const reel = mk('fishReel', ICON.reel, '收線', '空白鍵／左鍵');
+  const cast = mk('fishCast', ICON.cast, '拋竿', '空白鍵／左鍵');
   bar.append(jerk, reel, cast);
   const hud = document.createElement('div'); hud.id = 'fishHud';
   hud.innerHTML = `<div id="fishDepth" aria-label="水深" aria-hidden="true"><span class="fdLo">淺</span><div class="fdTrack"><div class="fdRail"><div class="fdZone"></div><div class="fdDot"></div></div></div><span class="fdHi">深</span></div><span class="fhDist" aria-label="距離"></span><div class="fhTx"><span class="fhMain"></span><span class="fhTip"></span></div>`;
@@ -289,6 +290,11 @@ export function openFish(ctx: FishCtx, root: HTMLElement) {
   ui = { entry, sell, bar, cast, reel, jerk, hud, acts, hudTx: hud.querySelector('.fhMain')!, hudDist: hud.querySelector('.fhDist')!, hudTip: hud.querySelector('.fhTip')!, depth: hud.querySelector('#fishDepth')!, depthZone: hud.querySelector('.fdZone')!, depthDot: hud.querySelector('.fdDot')!, meter, fill: meter.querySelector('.fmFill')!, mLbl: meter.querySelector('.fmLbl')!, dirL: meter.querySelector('.fmDir.l')!, dirR: meter.querySelector('.fmDir.r')!, panel };
   addEventListener('keyup', onKeyUp);
   addEventListener('pointerdown', onAnyInput, { passive: true });
+  mouseSt = FISH_MOUSE_IDLE;
+  addEventListener('mousedown', onMouseDown);
+  addEventListener('mouseup', onMouseUp);
+  addEventListener('blur', onMouseCancel);
+  addEventListener('contextmenu', onFishContext);
   buildGfx(ctx.scene);
 }
 export function closeFish() {
@@ -299,6 +305,11 @@ export function closeFish() {
   if (ui) { ui.entry.remove(); ui.sell.remove(); ui.bar.remove(); ui.hud.remove(); ui.acts.remove(); ui.meter.remove(); ui.panel.remove(); ui = null; }
   removeEventListener('keyup', onKeyUp);
   removeEventListener('pointerdown', onAnyInput);
+  removeEventListener('mousedown', onMouseDown);
+  removeEventListener('mouseup', onMouseUp);
+  removeEventListener('blur', onMouseCancel);
+  removeEventListener('contextmenu', onFishContext);
+  mouseSt = FISH_MOUSE_IDLE;
   document.body.classList.remove('plazaFishing', 'fishPanelOpen', 'fishFight');
   clearFishToastTop();
   ffx?.dispose(); ffx = null;
@@ -309,6 +320,36 @@ export function closeFish() {
   sm.exit(); C = null; reelHeld = false;
 }
 function onAnyInput() { act = true; }
+/** 電腦版（有滑鼠）才顯示滑鼠操作說明 */
+export const PC_FISH_TIP = '電腦操作：左鍵按住蓄力、放開拋竿，拋出去後按住左鍵收線，右鍵抽竿（空白鍵、J 一樣能用）；按住時照樣可以移動滑鼠轉鏡頭';
+const pcMouse = () => { try { return matchMedia('(pointer: fine)').matches && !matchMedia('(pointer: coarse)').matches; } catch { return false; } };
+// ---------------- 滑鼠（電腦版）：左鍵＝空白鍵（拋竿蓄力／收線）、右鍵＝J（抽竿） ----------------
+// 轉鏡頭靠 Pointer Lock，滑鼠移動和按鍵互不相干：按住左鍵時照樣能轉鏡頭，動作只看鍵有沒有按著（見 fishMouse.ts）
+let mouseSt: FishMouseState = FISH_MOUSE_IDLE;
+function mouseStep(ev: FishMouseEv, target: EventTarget | null) {
+  const lock = document.pointerLockElement;
+  const r = fishMouseStep(mouseSt, ev, { phase: sm.phase, replay: !!rp, panel: panelOn, locked: !!lock, onLockTarget: !!lock && target === lock });
+  mouseSt = r.state;
+  switch (r.act) {
+    case 'charge': act = true; pressCast(); break;
+    case 'release': releaseCast(); break;
+    case 'reelDown': act = true; if (reelFeel) reelFeel.keyDown(); else pressReel(); break;
+    case 'reelUp': if (reelFeel) reelFeel.keyUp(); else reelHeld = false; break;
+    case 'jerk': act = true; jerkQ = true; break;
+    default: return false;
+  }
+  return true;
+}
+function onMouseDown(e: MouseEvent) { if (mouseStep({ kind: 'down', button: e.button }, e.target)) e.preventDefault(); }
+function onMouseUp(e: MouseEvent) { mouseStep({ kind: 'up', button: e.button }, e.target); }
+function onMouseCancel() { mouseStep({ kind: 'cancel' }, null); }
+/** 釣魚中（鎖住游標、沒開回放）右鍵是抽竿，不跳瀏覽器選單；輸入框、面板照常 */
+function onFishContext(e: Event) {
+  if (sm.phase === 'off' || rp || !document.pointerLockElement) return;
+  const el = e.target as HTMLElement | null;
+  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+  e.preventDefault();
+}
 function onKeyUp(e: KeyboardEvent) {
   if (e.code === 'Space') { releaseCast(); if (reelFeel) reelFeel.keyUp(); else reelHeld = false; }
 }
@@ -384,7 +425,7 @@ export function exitFish(why = '') {
   }
   stopReplay(); hideCatchCard();
   if (rec.on) { if (recEndT > 0) finishRec(); else recReset(rec); }
-  sm.exit(); sm.sid = 0; reelHeld = false; reelFeel?.release(); hooked = null;
+  sm.exit(); sm.sid = 0; reelHeld = false; reelFeel?.release(); hooked = null; mouseSt = FISH_MOUSE_IDLE;
   catchT = 0; dropFishMesh();
   closePanel();
   document.body.classList.remove('plazaFishing', 'fishFight');
@@ -604,7 +645,7 @@ export function fishGearBodyHtml(o: { rod: Gear; pick: Record<Gear, ItemKey>; ow
   const cell = (it: { k: ItemKey; n: string }) => { const c = countOf(it.k); return `<button type="button" data-item="${it.k}" class="fpPick ${pick[rod] === it.k ? 'on' : ''}" ${c > 0 ? '' : 'disabled'}><b>${it.n}</b><small class="fpTag">${labelText(it.k)}</small><small>${it.k === 'oyster' ? `今天剩 ${c} 塊` : `剩 ${c}`}</small></button>`; };
   const itemRow = groupBySection(items).map(g => `<h5 class="fpSec" data-sec="${g.sec}">${g.n}</h5><div class="fpRow">${g.items.map(cell).join('')}</div>`).join('');
   const cr = castRange(pick[rod]);
-  const tip = itemHintHtml(pick[rod], 'fhHint fpHint') + (rod === 'lure' ? `<p class="fpTip">${LURE_TIP[pick.lure as LureKey]}</p>` : '<p class="fpTip">浮標小小抖動是魚在試吃，等整個沉下去再收竿</p>') + `<p class="fpTip">拋竿距離 ${cr.min}～${cr.max} m${rod === 'lure' ? '（越重的假魚拋越遠）' : ''}</p>`;
+  const tip = itemHintHtml(pick[rod], 'fhHint fpHint') + (rod === 'lure' ? `<p class="fpTip">${LURE_TIP[pick.lure as LureKey]}</p>` : '<p class="fpTip">浮標小小抖動是魚在試吃，等整個沉下去再收竿</p>') + `<p class="fpTip">拋竿距離 ${cr.min}～${cr.max} m${rod === 'lure' ? '（越重的假魚拋越遠）' : ''}</p>` + (pcMouse() ? `<p class="fpTip">${PC_FISH_TIP}</p>` : '');
   return `<h4>釣竿</h4><div class="fpRow">${rodRow}</div><h4>${rod === 'float' ? '餌' : '假魚'}</h4>${itemRow}${tip}<p class="fpFoot">魚獲 ${holdN}／${FISH.holdMax}・約 ${money(holdVal)}（到碼頭全部賣得掉）</p>`;
 }
 function openPanel(tab: 'gear' | 'dex') { panelTab = tab; panelOn = true; renderPanel(); ui?.panel.classList.add('on'); document.body.classList.add('fishPanelOpen'); if (tab === 'dex') void fetchState(); }

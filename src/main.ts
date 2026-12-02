@@ -4100,6 +4100,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   if (e.button === 2) {
+    if (plazaMode && plazaFishing()) return; // 釣魚中右鍵＝抽竿（plazaFish 處理），不丟殼
     if (mgActive && plazaOnMg()) { mgFireHeld = true; void tryMgFireOnce(); return; }
     throwShell(); return;
   }
