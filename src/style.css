@@ -3159,6 +3159,43 @@ body.partyMode #hint{top:calc(var(--party-hud-top, calc(var(--sa-top) + 52px)) +
   #partyHud .ptActsHud button{min-height:28px;font-size:11px;padding:2px 7px}
 }
 
+/* 廣場右上角：好友休閒房邀請（非全螢幕、無毛玻璃、無持續動畫） */
+#partyPlazaInvite{
+  position:fixed;z-index:12850;
+  top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px));
+  right:calc(var(--sa-right,0px) + 10px);
+  width:min(252px, calc(100vw - 20px));
+  box-sizing:border-box;display:none;pointer-events:auto;
+  padding:8px 10px;border-radius:10px;
+  background:rgba(16,24,36,.92);
+  border:1.5px solid rgba(232,246,255,.28);color:#e8f6ff;
+  box-shadow:0 6px 18px rgba(0,0,0,.35)
+}
+#partyPlazaInvite.on{display:block}
+#partyPlazaInvite .ptPzMsg{margin:0 0 8px;font-size:13px;font-weight:800;line-height:1.35;word-break:break-word}
+#partyPlazaInvite .ptPzActs{display:flex;gap:6px}
+#partyPlazaInvite button{
+  flex:1;min-height:36px;padding:4px 8px;border-radius:8px;
+  border:1.5px solid #4a6a88;background:#243448;color:#e8edf2;
+  font-weight:800;font-size:13px;cursor:pointer
+}
+#partyPlazaInvite button.ptPri{background:#2a5a86;border-color:#4a8ab8}
+#partyPlazaInvite button:disabled{opacity:.55;cursor:default}
+#partyPlazaInvite .ptPzKeys{display:none;margin-top:4px;font-size:11px;font-weight:700;opacity:.75}
+@media (pointer:fine){#partyPlazaInvite .ptPzKeys{display:block}}
+/* 釣魚中右上已有換餌／不釣了，通知改掛在那一排下面，避免擋住 */
+body.plazaFishing #partyPlazaInvite,body.fishPanelOpen #partyPlazaInvite{
+  top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 44px);
+}
+/* 844x390 這類矮橫向：再壓矮一點，不要蓋到畫面中間 */
+@media (max-height:430px){
+  #partyPlazaInvite{padding:6px 8px;width:min(220px, calc(100vw - 16px))}
+  #partyPlazaInvite .ptPzMsg{margin:0 0 6px;font-size:12px}
+  #partyPlazaInvite button{min-height:32px;font-size:12px}
+  #partyPlazaInvite .ptPzKeys{display:none}
+}
+
+
 /* 1v1 單挑競速 */
 #raceModal{position:fixed;inset:0;z-index:13050;display:none;align-items:center;justify-content:center;background:rgba(8,12,18,.55);padding:16px}
 #raceModal.show{display:flex}

@@ -25,7 +25,7 @@ import { poseRider, swimPetSpot } from './boatPose';
 import { makePlazaSea, type PlazaSea } from './boatScene';
 import { openRacks, closeRacks, onRackSnap, onRackUpd, onRackGone, onRackStolen, onCargo, onLoad, rackSpill, rackSlow, rackPush, rackBeforeLeave, rackKey, tickRacks, rackDbg } from './plazaRacks';
 import type { RadarPlayer } from './rackRadar';
-import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow } from './plazaFish';
+import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow } from './plazaFish';
 import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
@@ -317,7 +317,7 @@ export function closePlazaBoats() {
 export const plazaBoatsActive = () => !!D && mode !== 'walk';
 /** main.ts：人物都擺好之後（camTick 之後）套釣魚動作／釣竿／釣線 */
 export function plazaFishPostPose(dt: number) { if (D) fishPostPose(Math.min(dt, 0.1)); }
-export { fishActive as plazaFishing };
+export { fishActive as plazaFishing, fishInviteBusy };
 /** 第一人稱釣魚中（鏡頭在頭上、藏自己、畫前景手＋竿）；前景給 main 最後一趟畫 */
 export const plazaFishFp = () => !!D && fishFpOn();
 export const plazaFishFpVm = () => (D ? fishFpVm() : null);

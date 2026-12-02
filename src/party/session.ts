@@ -6,6 +6,7 @@ import {
   PARTY_CAPACITY, PARTY_MAX_NPCS, partyInviteUrl, partyZhErr, normPartySnap,
   type PartyInvite, type PartySnap,
 } from './types';
+import { inviteShowPlan, PLAZA_INVITE_AUTO_HIDE_MS, type InviteGate } from './inviteGate';
 
 export type PartyHooks = {
   id: string;
@@ -15,6 +16,12 @@ export type PartyHooks = {
   canEnter: () => boolean;
   /** 已在廣場／對局中時 deep link 提示 */
   busyToast?: () => void;
+  /** 廣場／選單都能問邀請；拉扯中會回 showNow:false */
+  inviteGate?: () => InviteGate;
+  /** 從廣場接受邀請：先離開廣場再進房 */
+  leavePlazaThenEnter?: (code: string) => void;
+  /** 秀廣場通知時放開滑鼠鎖定，才點得到按鈕 */
+  releasePointerLock?: () => void;
   enterParty: (opts: { code?: string; create?: boolean }) => void;
   leaveParty: () => void;
   /** 房主增刪阿婆 0–4 */
@@ -27,6 +34,12 @@ let hud: HTMLElement | null = null;
 let partySnap: PartySnap | null = null;
 let invitePollTimer = 0;
 let seenInviteIds = new Set<string>();
+let plazaSnoozedIds = new Set<string>();
+let pendingInvite: PartyInvite | null = null;
+let plazaInviteEl: HTMLElement | null = null;
+let plazaInviteInv: PartyInvite | null = null;
+let plazaInviteTimer = 0;
+let plazaInviteKeys = false;
 let hudPlaceObs: ResizeObserver | null = null;
 let hudPlaceKey = '';
 let hudPlaceWinBound = false;
@@ -64,6 +77,7 @@ export function clearPartyUi() {
   partySnap = null;
   clearPartyHud();
   hideModal();
+  hidePartyPlazaInvite();
   try { document.body.classList.remove('partyMode'); } catch { /* */ }
 }
 
@@ -295,7 +309,7 @@ function esc(v: unknown) {
   return String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 }
 
-/** 主選單輪詢好友邀請 */
+/** 主選單輪詢好友邀請（廣場也會問，拉扯中先不秀） */
 export function startPartyInvitePoll() {
   stopPartyInvitePoll();
   void pollInvites();
@@ -306,9 +320,23 @@ export function stopPartyInvitePoll() {
   if (invitePollTimer) { clearInterval(invitePollTimer); invitePollTimer = 0; }
 }
 
+function currentInviteGate(): InviteGate {
+  if (hooks?.inviteGate) return hooks.inviteGate();
+  const ok = !!hooks?.canEnter();
+  return { poll: ok, scene: ok ? 'menu' : 'blocked', showNow: ok };
+}
+
+function presentInvite(inv: PartyInvite, plan: 'menu-modal' | 'plaza-notice') {
+  pendingInvite = null;
+  seenInviteIds.add(inv.id);
+  if (plan === 'plaza-notice') showPlazaInvite(inv);
+  else showIncomingInvite(inv);
+}
+
 async function pollInvites() {
   if (!hooks) return;
-  if (!hooks.canEnter()) return;
+  const g = currentInviteGate();
+  if (!g.poll) return;
   const raw = await partyListInvites(hooks.id);
   const invites: PartyInvite[] = raw.map((x: any) => ({
     id: String(x?.id ?? ''),
@@ -320,12 +348,151 @@ async function pollInvites() {
   })).filter((x: PartyInvite) => x.id && x.code.length === 6);
 
   for (const inv of invites) {
-    if (seenInviteIds.has(inv.id)) continue;
-    seenInviteIds.add(inv.id);
-    showIncomingInvite(inv);
+    const plan = inviteShowPlan(g, seenInviteIds.has(inv.id), plazaSnoozedIds.has(inv.id));
+    if (plan === 'ignore') continue;
+    if (plan === 'defer') { pendingInvite = inv; return; }
+    presentInvite(inv, plan);
     break;
   }
 }
+
+/** 廣場拉扯結束後立刻把先前暫緩的邀請秀出來 */
+export function tickPartyInvites() {
+  if (!hooks) return;
+  if (!pendingInvite && !plazaInviteInv) return;
+  const g = currentInviteGate();
+  if (plazaInviteInv && g.scene === 'plaza' && !g.showNow) {
+    const inv = plazaInviteInv;
+    hidePartyPlazaInvite();
+    seenInviteIds.delete(inv.id);
+    pendingInvite = inv;
+    return;
+  }
+  if (plazaInviteInv && g.scene !== 'plaza') {
+    const inv = plazaInviteInv;
+    hidePartyPlazaInvite();
+    seenInviteIds.delete(inv.id);
+    pendingInvite = inv;
+    return;
+  }
+  if (!pendingInvite || !g.poll) return;
+  const plan = inviteShowPlan(g, seenInviteIds.has(pendingInvite.id), plazaSnoozedIds.has(pendingInvite.id));
+  if (plan === 'menu-modal' || plan === 'plaza-notice') presentInvite(pendingInvite, plan);
+}
+
+export function partyPlazaInviteIsOpen() {
+  return !!plazaInviteEl?.classList.contains('on');
+}
+
+export function hidePartyPlazaInvite(opts?: { snooze?: boolean }) {
+  if (opts?.snooze && plazaInviteInv) {
+    plazaSnoozedIds.add(plazaInviteInv.id);
+    seenInviteIds.delete(plazaInviteInv.id);
+  }
+  if (plazaInviteTimer) { clearTimeout(plazaInviteTimer); plazaInviteTimer = 0; }
+  unbindPlazaInviteKeys();
+  plazaInviteInv = null;
+  if (plazaInviteEl) plazaInviteEl.classList.remove('on');
+}
+
+function snoozePlazaInvite(inv: PartyInvite | null) {
+  if (inv && plazaInviteInv?.id === inv.id) hidePartyPlazaInvite({ snooze: true });
+  else hidePartyPlazaInvite();
+}
+
+function ensurePlazaInvite() {
+  if (plazaInviteEl) return plazaInviteEl;
+  const el = document.createElement('div');
+  el.id = 'partyPlazaInvite';
+  el.setAttribute('role', 'status');
+  document.body.appendChild(el);
+  plazaInviteEl = el;
+  return el;
+}
+
+function bindPlazaInviteKeys() {
+  if (plazaInviteKeys) return;
+  plazaInviteKeys = true;
+  window.addEventListener('keydown', onPlazaInviteKey, true);
+}
+
+function unbindPlazaInviteKeys() {
+  if (!plazaInviteKeys) return;
+  plazaInviteKeys = false;
+  window.removeEventListener('keydown', onPlazaInviteKey, true);
+}
+
+function onPlazaInviteKey(e: KeyboardEvent) {
+  if (!partyPlazaInviteIsOpen() || !plazaInviteInv) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (e.code === 'KeyY' || e.code === 'Enter') {
+    e.preventDefault();
+    e.stopPropagation();
+    void acceptPlazaInvite(plazaInviteInv);
+    return;
+  }
+  if (e.code === 'KeyN') {
+    e.preventDefault();
+    e.stopPropagation();
+    declinePlazaInvite(plazaInviteInv);
+  }
+}
+
+function showPlazaInvite(inv: PartyInvite) {
+  if (!hooks) return;
+  const el = ensurePlazaInvite();
+  const tag = inv.tag ? ` #${esc(inv.tag)}` : '';
+  el.innerHTML = `<p class="ptPzMsg"><b>${esc(inv.nick)}</b>${tag} 邀你進房</p>
+    <div class="ptPzActs">
+      <button type="button" class="ptPri" id="ptPzAcc">接受</button>
+      <button type="button" id="ptPzDec">婉拒</button>
+    </div>
+    <div class="ptPzKeys">Y 接受　N 婉拒</div>`;
+  el.classList.add('on');
+  plazaInviteInv = inv;
+  hooks.releasePointerLock?.();
+  if (plazaInviteTimer) clearTimeout(plazaInviteTimer);
+  plazaInviteTimer = window.setTimeout(() => {
+    plazaInviteTimer = 0;
+    if (plazaInviteInv?.id === inv.id) snoozePlazaInvite(inv);
+  }, PLAZA_INVITE_AUTO_HIDE_MS);
+  bindPlazaInviteKeys();
+  el.querySelector('#ptPzAcc')!.addEventListener('click', ev => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    void acceptPlazaInvite(inv);
+  });
+  el.querySelector('#ptPzDec')!.addEventListener('click', ev => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    declinePlazaInvite(inv);
+  });
+}
+
+async function acceptPlazaInvite(inv: PartyInvite) {
+  if (!hooks) return;
+  const acc = plazaInviteEl?.querySelector('#ptPzAcc') as HTMLButtonElement | null;
+  const dec = plazaInviteEl?.querySelector('#ptPzDec') as HTMLButtonElement | null;
+  if (acc) acc.disabled = true;
+  if (dec) dec.disabled = true;
+  hooks.audio();
+  hidePartyPlazaInvite();
+  const r = await partyAcceptInvite(hooks.id, inv.id);
+  if (!r.ok || !r.code) {
+    hooks.toast(partyZhErr(r.err), '#ff8a7a', 3, 'top');
+    return;
+  }
+  if (hooks.leavePlazaThenEnter) hooks.leavePlazaThenEnter(r.code);
+  else hooks.enterParty({ code: r.code });
+}
+
+function declinePlazaInvite(inv: PartyInvite) {
+  hooks?.audio();
+  void partyDeclineInvite(hooks!.id, inv.id);
+  hidePartyPlazaInvite();
+}
+
 
 function showIncomingInvite(inv: PartyInvite) {
   if (!hooks) return;

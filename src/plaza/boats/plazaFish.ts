@@ -434,6 +434,15 @@ export function exitFish(why = '') {
 /** 釣魚中要吃掉搖桿：岸上一直擋（不然走掉）；船上只有拉扯時擋（駕駛開船＝自動收線） */
 export function fishHoldsInput() { return sm.phase !== 'off' && (!!rp || C?.mode() === 'walk' || sm.phase === 'fight' || sm.phase === 'land'); }
 export const fishActive = () => sm.phase !== 'off';
+/** 拉扯、吊魚、回放或上鉤卡時，廣場邀請先不要跳出來 */
+export function fishInviteBusy() {
+  if (rp || document.body.classList.contains('fishReplayOn')) return true;
+  if (sm.phase === 'fight' || sm.phase === 'land' || sm.phase === 'hook') return true;
+  if (hoist.on) return true;
+  const card = document.getElementById('fishCatchCard');
+  if (card && card.classList.contains('on')) return true;
+  return false;
+}
 /** 第一人稱釣魚：偏好開著、正在釣（岸上或船上）、不是回放、不是在游泳 */
 export function fishFpOn() { return fpPref && sm.phase !== 'off' && !rp && !!C && C.mode() !== 'swim'; }
 /** 第一人稱前景（給 main 最後一趟畫）；沒在用＝null */

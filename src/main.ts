@@ -77,7 +77,8 @@ import {
 } from './race';
 import {
   bindParty, openPartyMenu, clearPartyUi, applyPartyState, consumePartyDeepLink,
-  startPartyInvitePoll, currentPartyCode,
+  startPartyInvitePoll, tickPartyInvites, hidePartyPlazaInvite, partyPlazaInviteIsOpen,
+  currentPartyCode, inviteGate,
 } from './party';
 import * as THREE from 'three';
 import { openDeathmatch, isDeathmatchActive, shopWeapons, WEAPON_DEFS, isWeaponId, openWeaponPreview, closeWeaponPreview, weaponPreviewCss, DM_PRESETS, type WeaponId, type DmMode } from './deathmatch';
@@ -91,7 +92,7 @@ import { makeMeshHelpers } from './dm/mesh';
 import { RACK } from './plaza/boats/rackLogic';
 import { FISH, oysterLeft, taipeiDay } from './plaza/boats/fishLogic';
 import { openPlazaFireworks, closePlazaFireworks, tickPlazaFireworks } from './plaza/fireworks/plazaFireworks';
-import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, plazaBoatsLook, plazaBoatsLookYaw, plazaBoatsChaseCam, plazaBoatsFpCam, plazaFishFp, plazaFishFpVm } from './plaza/boats/plazaBoats';
+import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, fishInviteBusy, plazaBoatsLook, plazaBoatsLookYaw, plazaBoatsChaseCam, plazaBoatsFpCam, plazaFishFp, plazaFishFpVm } from './plaza/boats/plazaBoats';
 import { FP_PITCH, FP_VM_LAYER, fpPitchFromTp, fpPitchFromBoat } from './plaza/boats/fishFp';
 import { boatLookDrag, BOAT_LOOK, tiltLook, boatYawDrag, BOAT_YAW } from './plaza/boats/boatLook';
 import { PLAZA_LOOK, clampTpPitch, plazaTpOrbit, plazaCamFloorY } from './world/plazaLook';
@@ -6094,6 +6095,61 @@ async function leavePlazaForShed(trip: { loc: string; len: number }) {
     if (!save.tutDone) tutStart(); else startDay();
   });
 }
+/** 廣場收到休閒房邀請並接受：先照離開廣場的路徑收尾，再進房 */
+async function leavePlazaThenEnterParty(code: string) {
+  hidePartyPlazaInvite();
+  if (document.pointerLockElement) document.exitPointerLock();
+  const midShift = plazaMode && plazaShiftStarted() && (state === 'play' || state === 'end');
+  if (midShift && state === 'play') {
+    endReason = 'quit';
+    endDay();
+    try { $('result').classList.remove('show'); } catch { /* */ }
+  }
+  showPlazaLoading(true);
+  try {
+    const sub = document.querySelector('#plazaLoad .pzLoadSub');
+    if (sub) sub.textContent = '正在進入休閒房…';
+  } catch { /* */ }
+  for (const id of ['result', 'backMenu']) {
+    try { $(id).classList.remove('show'); } catch { /* */ }
+  }
+  await nextPaint();
+  if (midShift) await plazaPayWait?.catch(() => 0);
+  bowlStock = 0;
+  clearPendingFlyers();
+  if (bowlMeat.length) { bowlMeat.forEach(m => scene.remove(m)); bowlMeat.length = 0; }
+  plazaShellGen++;
+  setPlazaMode(false); plazaPayWait = null; plazaPlayAt = 0;
+  plazaHideYard(false);
+  plazaHideChrome(true);
+  if (isPlazaActive()) await closePlaza().catch(() => 0);
+  applySeat(save.seat ?? 'door');
+  clearPlazaLeaveUi();
+  clearRaceUi();
+  clearPartyUi();
+  state = 'menu';
+  syncShiftUi();
+  launchPlaza({ party: { code } });
+}
+
+function partyInviteModalOpen() {
+  if (document.body.classList.contains('uiCovered')) return true;
+  if (plazaMapIsOpen() || plazaLeaveAskIsOpen() || plazaPlayersIsOpen() || plazaChatIsOpen()) return true;
+  if (cookPanelOpen()) return true;
+  if (document.getElementById('shedDoor') || document.getElementById('locBuyAsk')) return true;
+  if (document.getElementById('fishPanel')?.classList.contains('on')) return true;
+  const shown = (id: string) => !!document.getElementById(id)?.classList.contains('show');
+  for (const id of [
+    'backMenu', 'sv', 'ach', 'evLb', 'lb', 'fb', 'redeem', 'equip', 'gift', 'notice',
+    'installApp', 'adminTools', 'shop', 'settings', 'friends', 'dex', 'nameAsk',
+    'paySum', 'tagNote', 'foodStall', 'cook', 'result', 'medList', 'npcTip',
+  ]) {
+    if (shown(id)) return true;
+  }
+  if (document.querySelector('.giftMsg')) return true;
+  return false;
+}
+
 /** 工寮結算後回廣場：站在剛剛那間工寮門口 */
 function returnToPlazaFromShed() {
   shedTrip = null; pendingShed = null;
@@ -7341,6 +7397,7 @@ function frameBody(ts?: number) {
   }
   if (plazaMode) plazaSetSelfBody(walking ? lastPose : '', walking ? poseK : 0, walking ? jumpY : 0);
   tickPlaza(rdt);
+  tickPartyInvites();
   // 用和飛殼同一個 dt（含慢動作），落地與結算才不會錯開
   const pw = plazaWarnTick(dt);
   // ⚠ 方向提示
@@ -7809,6 +7866,20 @@ bindParty({
   audio: () => audio(),
   canEnter: () => state === 'menu' && !tut && !isPlazaActive() && !isDeathmatchActive() && !isRoomActive(),
   busyToast: () => toastTop('請先離開目前場景再進休閒房', TOP_SEC.info),
+  inviteGate: () => inviteGate({
+    inMenu: state === 'menu' && !tut && !isPlazaActive() && !isDeathmatchActive() && !isRoomActive(),
+    inPlaza: isPlazaActive() && !isPlazaPartyMode() && !isPlazaRaceMode(),
+    inTutorial: !!tut,
+    inDeathmatch: isDeathmatchActive(),
+    inRoom: isRoomActive(),
+    inParty: isPlazaPartyMode(),
+    inRace: isPlazaRaceMode(),
+    fishingBusy: fishInviteBusy(),
+    fishingReplay: document.body.classList.contains('fishReplayOn'),
+    modalOpen: partyInviteModalOpen(),
+  }),
+  releasePointerLock: () => { if (document.pointerLockElement) document.exitPointerLock(); },
+  leavePlazaThenEnter: (code) => { void leavePlazaThenEnterParty(code); },
   enterParty: (opts) => { launchPlaza({ party: opts }); },
   leaveParty: () => { leaveRaceToMenu(); },
   setNpcCount: (n) => plazaSetNpcCount(n),
@@ -8775,6 +8846,7 @@ function closeTopModal(): boolean {
   ] as const) {
     if (shown(id)) { ($(close) as HTMLElement).click(); return true; }
   }
+  if (partyPlazaInviteIsOpen()) { hidePartyPlazaInvite({ snooze: true }); return true; }
   return false;
 }
 installBackGuard(() => {
