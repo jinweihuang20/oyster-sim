@@ -1,15 +1,16 @@
 /**
- * 廣場兩座漁獲展示架（只改客戶端，資料來自既有 GET /s/fish/lb）：
- * - 碼頭入口南側：掛全服大物榜第一名，所有人看到同一尾。
- * - 南側觀景步道東側畸零沙地：掛自己的最大漁獲。
- * 進廣場抓一次榜單；舊伺服器或失敗當成沒有紀錄，不報錯。魚靜止掛著，不新增持續動畫。
+ * 廣場漁獲展示架：
+ * - 碼頭入口南側（固定一座）：掛全服大物榜第一名，所有人看到同一尾；資料來自既有 GET /s/fish/lb，進廣場抓一次。
+ * - 步道東側沙地（t2265u）：玩家自己決定要不要擺，每人一座，掛自己目前的最大漁獲；狀態由伺服器廣播（trophyBoards.ts），
+ *   這裡只負責把每一座板畫出來、隨擺／撤增減。
+ * 舊伺服器或失敗當成沒有紀錄，不報錯。魚靜止掛著，不新增持續動畫。
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { parseFishLb, fmtKg, type FishLb, type FishLbRow } from '../../meta/fishBoard';
 import { socialGet, socialId, socialTest } from '../../meta/social';
 import { PB } from './boatLogic';
-import { PROM, PLAT } from '../promenade';
+import { trophyList, onTrophyChange, trophyLines, trophyBoardObstacles, type TrophyBoard } from '../trophyBoards';
 import { fishLenM } from './fishHoist';
 import { makeFishMesh, FISH_FALLBACK_MODEL } from './fishModel';
 
@@ -22,21 +23,8 @@ export const FISH_TROPHY_DOCK = {
   r: 0.78,
 } as const;
 
-/**
- * 自己的那座：南側觀景步道東側畸零沙地（護岸步道 landX 以東、廣場南緣以南、沙地西半，靠近步道方便看見）。
- * 步道可走區止於 landX，這片沙地本來就不能走，不擋路、不擋觀景台與機關槍高台。
- */
-export const FISH_TROPHY_MINE = {
-  x: -17.7,
-  z: 19.8,
-  /** 牌子朝西，走在觀景步道上往東看就會看到 */
-  yaw: -Math.PI / 2,
-  r: 0.78,
-} as const;
-
 export type TrophyCatch = { nick: string; sp: string; name: string; kg: number };
 export type DockTrophyShow = { first: TrophyCatch | null; mine: { name: string; kg: number } | null };
-export type MineTrophyShow = { mine: TrophyCatch | null };
 
 const catchOf = (r: FishLbRow | null | undefined): TrophyCatch | null => {
   if (!r) return null;
@@ -64,21 +52,11 @@ export function dockTrophyFromLb(lb: FishLb | null): DockTrophyShow {
   return { first, mine: { name: mineCatch.name, kg: mineCatch.kg } };
 }
 
-/** 步道東側那座：只掛自己的最大，不用全服第一名 */
-export function mineTrophyFromLb(lb: FishLb | null): MineTrophyShow {
-  return { mine: catchOf(lb?.big.mine) };
-}
-
 export function dockPlaqueLines(show: DockTrophyShow): string[] {
   if (!show.first) return ['還沒有紀錄'];
   const lines = [show.first.nick, `${show.first.name}  ${fmtKg(show.first.kg)} kg`];
   if (show.mine) lines.push(`你的最大：${show.mine.name}  ${fmtKg(show.mine.kg)} kg`);
   return lines;
-}
-
-export function minePlaqueLines(show: MineTrophyShow): string[] {
-  if (!show.mine) return ['還沒有紀錄'];
-  return ['我的最大漁獲', `${show.mine.name}  ${fmtKg(show.mine.kg)} kg`];
 }
 
 /** 架子上的魚長（公尺）：巨物縮到背板內，小魚也看得出 */
@@ -96,22 +74,14 @@ export function trophyFitScale(len: number, size: { x: number; y: number; z: num
 }
 
 export function fishTrophyObstacles(): [number, number, number][] {
-  return [
-    [FISH_TROPHY_DOCK.x, FISH_TROPHY_DOCK.z, FISH_TROPHY_DOCK.r],
-    [FISH_TROPHY_MINE.x, FISH_TROPHY_MINE.z, FISH_TROPHY_MINE.r],
-  ];
+  return [[FISH_TROPHY_DOCK.x, FISH_TROPHY_DOCK.z, FISH_TROPHY_DOCK.r], ...trophyBoardObstacles()];
 }
 
-/** 給測試用：碼頭架在岸上、不擋棧橋；自己的架在步道東側沙地、不在可走步道上 */
+/** 給測試用：碼頭架在岸上、不擋棧橋 */
 export function fishTrophyPlacement() {
-  const curbX = PROM.landX + 0.42;
   return {
     dockOnLand: FISH_TROPHY_DOCK.x > PB.shoreX,
     dockSouthOfPier: FISH_TROPHY_DOCK.z > PB.pierHalfW + 1.2,
-    mineEastOfProm: FISH_TROPHY_MINE.x > curbX + 0.8,
-    mineSouthOfPlaza: FISH_TROPHY_MINE.z > PROM.z0 + 4,
-    mineWestOfSandEnd: FISH_TROPHY_MINE.x < -11.5,
-    mineAwayFromPlatform: FISH_TROPHY_MINE.x > PLAT.stairX1 + 2,
   };
 }
 
@@ -272,21 +242,56 @@ function makeStand(pos: { x: number; z: number; yaw: number }, name: string): St
 }
 
 let dock: Stand | null = null;
-let mine: Stand | null = null;
+const placed = new Map<string, { stand: Stand; sig: string }>();
+let sceneRef: THREE.Object3D | null = null;
+let offChange: (() => void) | null = null;
 let loadGen = 0;
+
+const catchOfBoard = (b: TrophyBoard): TrophyCatch | null =>
+  b.sp || b.name || b.kg > 0 ? { nick: b.nick, sp: b.sp, name: b.name || '魚', kg: b.kg } : null;
+const sigOf = (b: TrophyBoard) => `${b.sp}|${b.kg}|${b.nick}|${b.x}|${b.z}|${b.yaw}`;
+
+/** 把玩家擺的展示板跟狀態對齊：新的蓋、撤掉的拆、魚或暱稱變了就換 */
+function syncPlaced() {
+  const scene = sceneRef;
+  if (!scene) return;
+  const list = trophyList();
+  const keep = new Set(list.map(b => b.k));
+  for (const [k, v] of placed) if (!keep.has(k)) { v.stand.dispose(); placed.delete(k); }
+  for (const b of list) {
+    const sig = sigOf(b);
+    const cur = placed.get(b.k);
+    if (cur && cur.sig === sig) continue;
+    cur?.stand.dispose();
+    try {
+      const st = makeStand({ x: b.x, z: b.z, yaw: b.yaw }, `fishTrophy:${b.k}`);
+      st.setCatch(catchOfBoard(b), trophyLines(b));
+      scene.add(st.root);
+      placed.set(b.k, { stand: st, sig });
+    } catch { placed.delete(b.k); }
+  }
+}
+
+/** 給測試用：目前畫出幾座玩家的板 */
+export function placedTrophyCount() { return placed.size; }
 
 export function closeFishTrophy() {
   loadGen++;
+  offChange?.(); offChange = null;
   dock?.dispose(); dock = null;
-  mine?.dispose(); mine = null;
+  for (const v of placed.values()) v.stand.dispose();
+  placed.clear();
+  sceneRef = null;
 }
 
 export function openFishTrophy(scene: THREE.Object3D) {
   closeFishTrophy();
   try {
     dock = makeStand(FISH_TROPHY_DOCK, 'fishTrophyDock');
-    mine = makeStand(FISH_TROPHY_MINE, 'fishTrophyMine');
-    scene.add(dock.root, mine.root);
+    scene.add(dock.root);
+    sceneRef = scene;
+    offChange = onTrophyChange(syncPlaced);
+    syncPlaced();
   } catch {
     closeFishTrophy();
     return;
@@ -303,11 +308,8 @@ export function openFishTrophy(scene: THREE.Object3D) {
     try {
       const d = dockTrophyFromLb(lb);
       dock?.setCatch(d.first, dockPlaqueLines(d));
-      const m = mineTrophyFromLb(lb);
-      mine?.setCatch(m.mine, minePlaqueLines(m));
     } catch {
       dock?.setCatch(null, dockPlaqueLines({ first: null, mine: null }));
-      mine?.setCatch(null, minePlaqueLines({ mine: null }));
     }
   })();
 }

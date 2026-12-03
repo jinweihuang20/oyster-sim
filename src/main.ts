@@ -105,7 +105,7 @@ import {
   plazaNearShed, SHED_DOORS, shedReturnSpawn, shedName,
   openPlaza, closePlaza, isPlazaActive, isPlazaRaceMode, isPlazaPartyMode, raceBeginBasinFill, tickPlaza, tickPlazaTpOcclude, plazaSetSelfBody, plazaReportEarn, plazaSettleRaceMeat, plazaMySeat, plazaScoopWeights, plazaShiftStarted,
   plazaFoodLocked, plazaFoodCanOpen, plazaFoodLeave, plazaCookLeave, plazaCookProgress, plazaCookMyPan, plazaCookDisplay,
-  plazaWalkBound, plazaWalkRect, plazaWalkClamp, plazaPileObs, plazaWalkBodies, plazaHeadObjects, plazaResolveEnterSpawn, plazaNearSeat, plazaNearPrompt, plazaFeedTarget, plazaFeedStillNear, plazaNpcEat, plazaFeedRelay, plazaCarrying, plazaTrySit, plazaStandWalk, plazaSeated, plazaSittingBusy, plazaGroundY,
+  plazaWalkBound, plazaWalkRect, plazaWalkClamp, plazaPileObs, plazaWalkBodies, plazaHeadObjects, plazaResolveEnterSpawn, plazaNearSeat, plazaNearPrompt, plazaFeedTarget, plazaFeedStillNear, plazaNpcEat, plazaFeedRelay, plazaCarrying, plazaTrySit, plazaTrophyDo, plazaStandWalk, plazaSeated, plazaSittingBusy, plazaGroundY,
   plazaHitPile, plazaMyPileOrigin, pileIsGrill, isSmokePile, isMgPile,
   MG_MAG_PRICE, MG_MAG_AMMO, MG_AMMO_MAX, MG_SIT_MS,
   plazaConnId, plazaAimTargets, plazaRemoteHead, plazaRemoteIsNpc, plazaRttMs, plazaThrowAt, plazaShellFx, plazaShellReflect, plazaShellBlocked, plazaShellHit, plazaMoonNpc, plazaPlayThrowFx, plazaNpcHurt, plazaSendPuff, plazaPetSay, plazaPetPunch, plazaStealFrom, plazaZhErr, plazaSetNpcCount,
@@ -4364,7 +4364,10 @@ $('psOk').onclick = () => { $('paySum').classList.remove('show'); if (nameWait) 
   else if (nearSeat) sitDown(nearSeat.id);
 }); btn('sitAltBtn', () => {
   if (!plazaMode) return;
-  if (plazaNearPrompt()?.altAct === 'feed') { const t = plazaFeedTarget(); if (t) openFeed(t); return; }
+  const alt = plazaNearPrompt()?.altAct;
+  if (alt === 'trophyPlace') { void plazaTrophyDo('place'); return; }
+  if (alt === 'trophyRemove') { void plazaTrophyDo('remove'); return; }
+  if (alt === 'feed') { const t = plazaFeedTarget(); if (t) openFeed(t); return; }
   void plazaTrySit('meat');
 }); btn('throwBtn', throwShell);
 btn('mgFireBtn', () => { mgFireHeld = true; void tryMgFireOnce(); }, () => { mgFireHeld = false; });

@@ -84,6 +84,24 @@ export const PROM_WALK_S: readonly Rect[] = [
 ];
 export const PROM_WALK_N: readonly Rect[] = PROM_WALK_S.map(flipZ);
 export const PROM_WALK: readonly Rect[] = [...PROM_WALK_S, ...PROM_WALK_N];
+
+/**
+ * 步道東側畸零沙地（t2265u）：陸側石墩（landX 東 0.42）以東、一路到海堤盡頭，南北各一片，玩家可以走進去、自己決定要不要擺展示板。
+ * 東界 x1 避開南牆（x≤10.7）與北側工寮街（|x|≤10.5）；三處缺口讓人行道能走進沙地（石墩在缺口斷開）。
+ * 伺服器 PlazaWorld.SandX0/SandX1/SandGate* 同值；舊伺服器不認得沙地，所以要等進場回應帶 trophies 才開（setPromSandOpen）。
+ */
+export const SAND = { x0: -19.5, x1: -11.6, gateZ: [17, 44, 62], gateHalf: 1 } as const;
+export const SAND_WALK_S: readonly Rect[] = [
+  { x0: SAND.x0, x1: SAND.x1, z0: PROM.z0, z1: pathHi },
+  ...SAND.gateZ.map((g): Rect => ({ x0: PROM.landX - M, x1: SAND.x0 + 0.1, z0: g - SAND.gateHalf, z1: g + SAND.gateHalf })),
+];
+export const SAND_WALK_N: readonly Rect[] = SAND_WALK_S.map(flipZ);
+const WALK_S_OPEN: readonly Rect[] = [...PROM_WALK_S, ...SAND_WALK_S];
+const WALK_N_OPEN: readonly Rect[] = [...PROM_WALK_N, ...SAND_WALK_N];
+let sandOpen = false;
+/** 開／關沙地可走（進場回應有 trophies ＝ 新伺服器才開；離開廣場關掉） */
+export function setPromSandOpen(v: boolean) { sandOpen = v; }
+export function isPromSandOpen() { return sandOpen; }
 /** 船／游泳撞得到的實心範圍：全程消波塊帶、凸出海面的觀景台 */
 export const PROM_SOLID_S: readonly Rect[] = [
   { x0: PROM.tetraX, x1: PROM.seaX, z0: PROM.z0, z1: PROM.zEnd },
@@ -131,6 +149,10 @@ export function promGroundY(x: number, z: number): number {
 export function onPromenade(x: number, z: number): boolean {
   if (Math.abs(z) <= PROM.z0) return false;
   for (const r of PROM_WALK) if (inR(r, x, z)) return true;
+  if (sandOpen) {
+    const rs = z > 0 ? SAND_WALK_S : SAND_WALK_N;
+    for (const r of rs) if (inR(r, x, z)) return true;
+  }
   return false;
 }
 
@@ -144,10 +166,11 @@ const _best = { x: 0, z: 0 };
  * 回 true＝這一步歸步道管（呼叫端不要再套碼頭／工寮街夾限）。
  */
 export function promWalkClamp(p: { x: number; z: number }, prevX: number, prevZ: number): boolean {
-  // 南側：出了廣場南緣都歸這裡管（沙地不能走）。北側：只處理步道這條西岸帶，避免把工寮街的走動搶過來。
+  // 南側：出了廣場南緣都歸這裡管（沙地要開了才能走）。北側：只處理步道這條西岸帶，避免把工寮街的走動搶過來。
   const side = p.z > PROM.z0 || prevZ > PROM.z0 ? 1 : p.z < -PROM.z0 || prevZ < -PROM.z0 ? -1 : 0;
   if (!side) return false;
-  const inStrip = (x: number) => x <= PROM.landX + 1 && x >= PLAT.x0 - 1;
+  const stripHi = sandOpen ? SAND.x1 + 0.5 : PROM.landX + 1;
+  const inStrip = (x: number) => x <= stripHi && x >= PLAT.x0 - 1;
   if (side === -1 && !inStrip(p.x) && !inStrip(prevX)) return false;
   const edge = side * PROM.z0;
   const gy0 = promGroundY(prevX, prevZ);
@@ -161,7 +184,7 @@ export function promWalkClamp(p: { x: number; z: number }, prevX: number, prevZ:
     if (d >= bd || Math.abs(promGroundY(x, z) - gy0) > PROM_STEP_MAX) return;
     bd = d; _best.x = x; _best.z = z; found = true;
   };
-  const walk = side === 1 ? PROM_WALK_S : PROM_WALK_N;
+  const walk = sandOpen ? (side === 1 ? WALK_S_OPEN : WALK_N_OPEN) : side === 1 ? PROM_WALK_S : PROM_WALK_N;
   for (const r of walk) {
     const z0 = side === 1 ? Math.max(r.z0, edge + 1e-3) : r.z0;
     const z1 = side === 1 ? r.z1 : Math.min(r.z1, edge - 1e-3);

@@ -5,7 +5,7 @@
  * 座標與可走範圍見 ../promenade.ts。
  */
 import * as THREE from 'three';
-import { PROM, PLAT } from '../promenade';
+import { PROM, PLAT, SAND } from '../promenade';
 
 const _c = new THREE.Color();
 /** 非索引、只留 position／normal，填頂點色（跟 boatScene 的 tint 同格式才能合併） */
@@ -117,8 +117,8 @@ function promenadePartsSide(side: 1 | -1): THREE.BufferGeometry[] {
   // 近廣場進場台階
   out.push(blk(P.seaX, P.stepX1, -0.1, hy, Z(P.z0), Z(P.z0 + P.rampL / 2), STEP));
   out.push(blk(P.seaX, P.stepX1, -0.1, P.pathY, Z(P.z0 + P.rampL / 2), Z(zA), STEP));
-  // 陸側石墩、海側欄杆、盡頭欄杆
-  for (let z = P.z0 + 0.1, i = 0; z < P.zEnd - 0.3; z += 1.2, i++) out.push(blk(P.landX, P.landX + 0.42, -0.05, 0.32 + (i % 2) * 0.03, Z(z), Z(z + 1.05), i % 2 ? CURB : CURB_D));
+  // 陸側石墩（三處缺口讓人行道走進東側沙地，缺口處 SAND.gateZ）、海側欄杆、盡頭欄杆
+  for (let z = P.z0 + 0.1, i = 0; z < P.zEnd - 0.3; z += 1.2, i++) if (!SAND.gateZ.some(g => z < g + SAND.gateHalf && z + 1.05 > g - SAND.gateHalf)) out.push(blk(P.landX, P.landX + 0.42, -0.05, 0.32 + (i % 2) * 0.03, Z(z), Z(z + 1.05), i % 2 ? CURB : CURB_D));
   rail(out, P.seaX + 0.06, Z(P.z0 + 0.05), P.seaX + 0.06, Z(P.zEnd - 0.05), P.pathY, true);
   rail(out, P.seaX + 0.06, Z(P.zEnd - 0.05), P.landX, Z(P.zEnd - 0.05), P.pathY, true);
   // 消波塊：欄杆外兩排，間隔稍寬以控制三角形數

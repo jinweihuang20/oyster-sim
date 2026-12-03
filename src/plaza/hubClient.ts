@@ -6,6 +6,7 @@ import { normFlagDto, type PlazaFlagState } from './flags';
 import { raceHubUrl } from '../race/hubClient';
 import { partyHubUrl } from '../party/hubClient';
 import { COMBO_TOTAL } from '../cook/combo';
+import { normTrophy, type TrophyBoard } from './trophyBoards';
 
 export type PlazaHubHandlers = {
   onRoster?: (snap: PlazaSnapshot) => void;
@@ -46,6 +47,9 @@ export type PlazaHubHandlers = {
   /** 阿珀貓拳（其他人） */
   onPetPunch?: (e: { connId: string; pid: string; targetConnId: string; stole: boolean; scold: number }) => void;
   onFlagUpsert?: (f: PlazaFlagState) => void;
+  /** 漁獲展示板：進場／重連整份（me＝自己的鍵；只有新伺服器會帶）、單座擺／撤（placed=false） */
+  onTrophies?: (list: TrophyBoard[], me: string) => void;
+  onTrophyUpsert?: (b: TrophyBoard) => void;
   onSeatWish?: (w: PlazaSeatWish) => void;
   /** 食材攤排隊狀態變更 */
   /** fresh＝剛加入／重連拿到的完整狀態（伺服器重開後 seq 會變小，要直接採用） */
@@ -413,6 +417,9 @@ export class PlazaClient {
     conn.on('FlagUpsert', (e: any) => {
       try { this.handlers.onFlagUpsert?.(normFlagDto(e)); } catch (err) { console.error('FlagUpsert', err); }
     });
+    conn.on('TrophyUpsert', (e: any) => {
+      try { const b = normTrophy(e); if (b) this.handlers.onTrophyUpsert?.(b); } catch (err) { console.error('TrophyUpsert', err); }
+    });
     conn.on('State', (e: any) => {
       try {
         if (this.isParty) this.handlers.onPartyState?.(e);
@@ -463,6 +470,12 @@ export class PlazaClient {
       if (fq) queueMicrotask(() => this.handlers.onFoodQueue?.(fq, true));
       const ck = normCookState((r as any).cook ?? (r as any).Cook);
       if (ck) queueMicrotask(() => this.handlers.onCookState?.(ck, true));
+      const rawT = (r as any).trophies ?? (r as any).Trophies;
+      if (Array.isArray(rawT)) {
+        const list = rawT.map(normTrophy).filter((x: TrophyBoard | null): x is TrophyBoard => !!x);
+        const me = String((r as any).trophyMe ?? (r as any).TrophyMe ?? '');
+        queueMicrotask(() => this.handlers.onTrophies?.(list, me));
+      }
       // 新伺服器：改收 10Hz 合併走動；舊伺服器沒這個方法就維持單筆 Pose（每次 Join 後都要再宣告）
       void this.enablePoseBatch();
       for (const fn of this.afterJoin) queueMicrotask(() => { try { fn(); } catch (e) { console.error('afterJoin', e); } });
@@ -897,6 +910,27 @@ export class PlazaClient {
       return { ok: !!r?.ok, err: r?.err, flag: r?.flag ? normFlagDto(r.flag) : undefined, waitMs: finWait(r?.waitMs) };
     } catch {
       return { ok: false as const, err: 'nosup', flag: undefined as PlazaFlagState | undefined };
+    }
+  }
+
+  /** 在自己站的位置前方擺展示板（伺服器用自己的座標）；舊伺服器回 nosup */
+  async placeTrophy() {
+    if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return { ok: false as const, err: 'no_conn', trophy: undefined as TrophyBoard | undefined };
+    try {
+      const r = await this.conn.invoke<{ ok: boolean; err?: string; trophy?: any }>('PlaceTrophy');
+      return { ok: !!r?.ok, err: r?.err, trophy: normTrophy(r?.trophy) ?? undefined };
+    } catch {
+      return { ok: false as const, err: 'nosup', trophy: undefined as TrophyBoard | undefined };
+    }
+  }
+
+  async removeTrophy() {
+    if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return { ok: false as const, err: 'no_conn', trophy: undefined as TrophyBoard | undefined };
+    try {
+      const r = await this.conn.invoke<{ ok: boolean; err?: string; trophy?: any }>('RemoveTrophy');
+      return { ok: !!r?.ok, err: r?.err, trophy: normTrophy(r?.trophy) ?? undefined };
+    } catch {
+      return { ok: false as const, err: 'nosup', trophy: undefined as TrophyBoard | undefined };
     }
   }
 

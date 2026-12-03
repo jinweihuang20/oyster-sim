@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseFishLb } from '../../meta/fishBoard';
 import { PB } from './boatLogic';
-import { PROM, PLAT, PROM_WALK_S } from '../promenade';
+import { setTrophies, resetTrophies } from '../trophyBoards';
 import {
-  dockTrophyFromLb, mineTrophyFromLb, dockPlaqueLines, minePlaqueLines,
+  dockTrophyFromLb, dockPlaqueLines,
   trophyFishLen, trophyFitScale, fishTrophyObstacles, fishTrophyPlacement,
-  FISH_TROPHY_DOCK, FISH_TROPHY_MINE,
+  FISH_TROPHY_DOCK,
 } from './fishTrophy';
 
 const row = (o: Record<string, unknown>) => ({
@@ -59,56 +59,12 @@ describe('碼頭展示全服大物榜第一名', () => {
   });
 });
 
-describe('觀景步道東側展示自己的最大漁獲', () => {
-  it('只掛自己的最大，不放全服第一名', () => {
-    const show = mineTrophyFromLb(lb({
-      rows: [row({ kg: 420.5, sp: 'manta', name: '鬼蝠魟', nick: '小美' })],
-      mine: row({ rank: 2, k: 'bbbbbbbb', nick: '小華', kg: 0.25, sp: 'kisu', name: '沙鮻', me: true }),
-    }));
-    expect(show.mine).toEqual({ nick: '小華', sp: 'kisu', name: '沙鮻', kg: 0.25 });
-    const lines = minePlaqueLines(show);
-    expect(lines).toEqual(['我的最大漁獲', '沙鮻  0.25 kg']);
-    expect(lines.join('\n')).not.toContain('小美');
-    expect(lines.join('\n')).not.toContain('鬼蝠魟');
-  });
-
-  it('自己沒有紀錄時架子空著', () => {
-    const empty = mineTrophyFromLb(lb({
-      rows: [row({ kg: 420.5, sp: 'manta', name: '鬼蝠魟' })],
-      mine: null,
-    }));
-    expect(empty.mine).toBeNull();
-    expect(minePlaqueLines(empty)).toEqual(['還沒有紀錄']);
-    expect(minePlaqueLines(mineTrophyFromLb(null))).toEqual(['還沒有紀錄']);
-  });
-
-  it('自己就是第一名時，這座仍只寫自己的最大漁獲', () => {
-    const show = mineTrophyFromLb(lb({
-      rows: [row({ kg: 88, sp: 'suzuki', name: '金目鱸', me: true, k: 'me', nick: '小華' })],
-      mine: row({ rank: 1, kg: 88, sp: 'suzuki', name: '金目鱸', me: true, k: 'me', nick: '小華' }),
-    }));
-    expect(minePlaqueLines(show)).toEqual(['我的最大漁獲', '金目鱸  88.0 kg']);
-  });
-});
-
 describe('展示架位置與魚的縮放', () => {
-  it('碼頭架在岸上棧橋南側；自己的架在觀景步道東側沙地，不擋可走步道', () => {
+  it('碼頭架在岸上棧橋南側', () => {
     const p = fishTrophyPlacement();
     expect(p.dockOnLand).toBe(true);
     expect(p.dockSouthOfPier).toBe(true);
-    expect(p.mineEastOfProm).toBe(true);
-    expect(p.mineSouthOfPlaza).toBe(true);
-    expect(p.mineWestOfSandEnd).toBe(true);
-    expect(p.mineAwayFromPlatform).toBe(true);
     expect(FISH_TROPHY_DOCK.x).toBeGreaterThan(PB.shoreX);
-    expect(FISH_TROPHY_MINE.x).toBeGreaterThan(PROM.landX + 0.42);
-    expect(FISH_TROPHY_MINE.z).toBeGreaterThan(PROM.z0);
-    for (const r of PROM_WALK_S) {
-      const inWalk = FISH_TROPHY_MINE.x >= r.x0 && FISH_TROPHY_MINE.x <= r.x1
-        && FISH_TROPHY_MINE.z >= r.z0 && FISH_TROPHY_MINE.z <= r.z1;
-      expect(inWalk).toBe(false);
-    }
-    expect(FISH_TROPHY_MINE.x).toBeGreaterThan(PLAT.stairX1);
   });
 
   it('巨物縮進背板，小魚也有最小長度', () => {
@@ -118,10 +74,13 @@ describe('展示架位置與魚的縮放', () => {
     expect(trophyFitScale(0.5, { x: 1, y: 0.2, z: 0.15 })).toBeCloseTo(0.5);
   });
 
-  it('兩座都有碰撞圓', () => {
+  it('碼頭架一定有碰撞圓；固定的「我的最大」架已移除，玩家擺的板各多一圈', () => {
+    resetTrophies();
+    expect(fishTrophyObstacles()).toEqual([[FISH_TROPHY_DOCK.x, FISH_TROPHY_DOCK.z, FISH_TROPHY_DOCK.r]]);
+    setTrophies([{ k: 'aaaaaaaa', nick: '甲', x: -15, z: 20, yaw: 0, sp: '', name: '', kg: 0, placed: true }], 'aaaaaaaa');
     const obs = fishTrophyObstacles();
     expect(obs).toHaveLength(2);
-    expect(obs[0]).toEqual([FISH_TROPHY_DOCK.x, FISH_TROPHY_DOCK.z, FISH_TROPHY_DOCK.r]);
-    expect(obs[1]).toEqual([FISH_TROPHY_MINE.x, FISH_TROPHY_MINE.z, FISH_TROPHY_MINE.r]);
+    expect(obs[1].slice(0, 2)).toEqual([-15, 20]);
+    resetTrophies();
   });
 });

@@ -1,6 +1,6 @@
 export {
   openPlaza, closePlaza, isPlazaActive, isPlazaRaceMode, isPlazaPartyMode, setRaceFairSeed, raceBeginBasinFill, plazaSeated, plazaSittingBusy, plazaMySeat, plazaScoopWeights, plazaShiftStarted,
-  plazaWalkBound, plazaWalkRect, plazaWalkClamp, plazaPileObs, plazaWalkBodies, plazaHeadObjects, plazaRandomSpawn, plazaResolveEnterSpawn, plazaNearSeat, plazaNearShed, plazaNearFood, plazaFoodLocked, plazaFoodCanOpen, plazaFoodLeave, plazaFoodLeftMs, plazaCookLeave, plazaCookProgress, plazaCookMyPan, plazaCookDisplay, plazaNearPrompt, plazaFeedTarget, plazaFeedStillNear, plazaNpcEat, plazaFeedRelay, plazaCarrying, plazaTrySit, plazaStandWalk,
+  plazaWalkBound, plazaWalkRect, plazaWalkClamp, plazaPileObs, plazaWalkBodies, plazaHeadObjects, plazaRandomSpawn, plazaResolveEnterSpawn, plazaNearSeat, plazaNearShed, plazaNearFood, plazaFoodLocked, plazaFoodCanOpen, plazaFoodLeave, plazaFoodLeftMs, plazaCookLeave, plazaCookProgress, plazaCookMyPan, plazaCookDisplay, plazaNearPrompt, plazaFeedTarget, plazaFeedStillNear, plazaNpcEat, plazaFeedRelay, plazaCarrying, plazaTrySit, plazaTrophyDo, plazaStandWalk,
   plazaHitPile, plazaMyPileOrigin,
   plazaConnId, plazaAimTargets, plazaRemoteHead, plazaRemoteIsNpc, plazaRttMs, plazaThrowAt, plazaShellFx, plazaShellReflect, plazaShellBlocked, plazaShellHit, plazaMoonNpc, plazaPlayThrowFx, plazaNpcHurt, plazaSendPuff, plazaPetSay, plazaPetPunch, plazaStealFrom, plazaZhErr, plazaSetNpcCount,
   plazaMgFire, plazaMgHit, plazaMgReload, plazaAimMg, plazaMgFx, plazaMgMount, plazaMgHitTargets, plazaOnMg,

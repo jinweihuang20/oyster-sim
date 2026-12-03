@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PB } from './boats/boatLogic';
-import { PROM_MAX_Z, PROM_MIN_Z, promWalkClamp } from './promenade';
+import { PROM_MAX_Z, PROM_MIN_Z, promWalkClamp, setPromSandOpen } from './promenade';
+import { trophyActions, trophyEnabled, trophyList, trophyMyKey, setTrophies, upsertTrophy, setTrophyMe, resetTrophies, checkPlace, trophyViewText, type TrophyAction, type PlaceCheck } from './trophyBoards';
 import { ISLET, isletWalkClamp } from './islet';
 import { TOILET_MARK, toiletWalkClamp } from './toiletMark';
 import { PlazaClient } from './hubClient';
@@ -461,7 +462,7 @@ function pileDiffSeatSuffix(pileId: number): string {
 }
 
 export type PlazaNearPrompt = {
-  kind: 'sit' | 'carry' | 'place' | 'shed' | 'shop';
+  kind: 'sit' | 'carry' | 'place' | 'shed' | 'shop' | 'trophy';
   info: string;
   btn: string;
   /** 按鈕線條圖示 class（預設椅子） */
@@ -470,7 +471,9 @@ export type PlazaNearPrompt = {
   altBtn?: string;
   altIcon?: string;
   /** 第二顆按鈕的用途（預設＝機關槍用蚵肉） */
-  altAct?: 'feed';
+  altAct?: 'feed' | 'trophyPlace' | 'trophyRemove';
+  /** 主按鈕的用途（展示板：查看／擺展示板；其他提示維持原本行為） */
+  act?: 'trophyView' | 'trophyPlace';
   shedLoc?: string;
   pileId?: number;
   slot?: number;
@@ -521,7 +524,7 @@ export function plazaNearPrompt(): PlazaNearPrompt | null {
       slot: near.slot,
     };
   }
-  return null;
+  return trophyPrompt();
 }
 
 export function plazaNearSeat() { return nearPlace ?? near; }
@@ -835,7 +838,7 @@ function forceResetPlazaLocal() {
   clearPlazaHudLayout();
   myPile = null; mySlot = null; snap = null; seatWishes = []; paidWishIds.clear();
   deps = null; near = null; nearShed = null; nearFood = false; nearFoodQ = false; nearCarry = null; nearPlace = null; foodQ = null; foodPin = null; foodGlide = false; foodQOk = true; cookSt = null; cookArea = null; mySeat = null; nearCook = null; nearPlate = null; cookOk = true; cookPend = null;
-  carryNpcOk = false; flagOk = false; flagList = []; myFlagText = null;
+  carryNpcOk = false; flagOk = false; flagList = []; resetTrophyState(); myFlagText = null;
   removeFlagBtn();
   teardownPlayersChrome();
   syncPlazaPeopleHud();
@@ -852,7 +855,7 @@ export function openPlaza(D: PlazaDeps) {
   setPlazaCookPiles(!raceMode && !partyMode);
   raceBooting = !!D.race?.code;
   seated = false; shiftStarted = false; plazaIoAnnounced = false; deps = D;
-  myPile = null; mySlot = null; snap = null; seatWishes = []; paidWishIds.clear(); near = null; nearShed = null; nearFood = false; nearFoodQ = false; nearCarry = null; nearPlace = null; foodQ = null; foodPin = null; foodGlide = false; foodQOk = true; cookSt = null; cookArea = null; mySeat = null; nearCook = null; nearPlate = null; cookOk = true; cookPend = null; carryNpcOk = false; flagOk = false; flagList = []; myFlagText = null; sittingBusy = false; mgFromMeat = false;
+  myPile = null; mySlot = null; snap = null; seatWishes = []; paidWishIds.clear(); near = null; nearShed = null; nearFood = false; nearFoodQ = false; nearCarry = null; nearPlace = null; foodQ = null; foodPin = null; foodGlide = false; foodQOk = true; cookSt = null; cookArea = null; mySeat = null; nearCook = null; nearPlate = null; cookOk = true; cookPend = null; carryNpcOk = false; flagOk = false; flagList = []; resetTrophyState(); myFlagText = null; sittingBusy = false; mgFromMeat = false;
   raceFairSeed = 0; raceFillGen = 0;
   if (raceMode) {
     document.body.classList.add('raceMode');
@@ -910,7 +913,7 @@ async function abortEnter(D: PlazaDeps, err?: string) {
   view?.dispose(); view = null;
   ui?.remove(); ui = null;
   clearPlazaHudLayout();
-  myPile = null; mySlot = null; snap = null; seatWishes = []; paidWishIds.clear(); near = null; nearShed = null; nearFood = false; nearFoodQ = false; nearCarry = null; nearPlace = null; foodQ = null; foodPin = null; foodGlide = false; foodQOk = true; cookSt = null; cookArea = null; mySeat = null; nearCook = null; nearPlate = null; cookOk = true; cookPend = null; carryNpcOk = false; flagOk = false; flagList = []; deps = null;
+  myPile = null; mySlot = null; snap = null; seatWishes = []; paidWishIds.clear(); near = null; nearShed = null; nearFood = false; nearFoodQ = false; nearCarry = null; nearPlace = null; foodQ = null; foodPin = null; foodGlide = false; foodQOk = true; cookSt = null; cookArea = null; mySeat = null; nearCook = null; nearPlate = null; cookOk = true; cookPend = null; carryNpcOk = false; flagOk = false; flagList = []; resetTrophyState(); deps = null;
   removeFlagBtn();
   D.onEnterFail?.(err);
 }
@@ -1371,6 +1374,9 @@ function wireClient(D: PlazaDeps) {
       setNetBanner('連上了，正在回到廣場…');
     },
     onFlagUpsert: (f) => { upsertFlag(f); },
+    // 新伺服器進場／重連帶 trophies：開沙地、畫展示板；舊伺服器不會觸發，沙地維持關閉
+    onTrophies: (list, me) => { if (!active || raceMode || partyMode) return; setPromSandOpen(true); setTrophies(list, me); },
+    onTrophyUpsert: (b) => { if (active && !raceMode && !partyMode) upsertTrophy(b); },
     onRejoined: (s, chat, grills, flags, wishes) => { lastSync.at = 0; if (active) void restoreAfterRejoin(s, chat, grills, flags, wishes); },
     onRejoinFail: (err, attempt) => {
       if (!active) return;
@@ -1959,6 +1965,93 @@ function syncFlagBtn() {
   document.getElementById('flagPullBtn')?.classList.toggle('on', show);
 }
 
+/* ───────── 漁獲展示板（步道東側沙地） ───────── */
+
+let trophyAct: TrophyAction | null = null;
+let trophyChk: PlaceCheck = 'not_sand';
+let trophyBusy = false;
+
+function resetTrophyState() {
+  trophyAct = null; trophyChk = 'not_sand'; trophyBusy = false;
+  setPromSandOpen(false);
+  resetTrophies();
+}
+
+/** 每幀：算目前位置該出現哪些按鈕（走動中才算；坐著、單挑、休閒房不出現） */
+function updateTrophyNear(x: number, z: number) {
+  if (seated || raceMode || partyMode || !trophyEnabled()) { trophyAct = null; return; }
+  const list = trophyList(), me = trophyMyKey();
+  trophyAct = trophyActions(x, z, list, me);
+  trophyChk = trophyAct.place ? checkPlace(x, z, deps?.getYaw() ?? 0, list, me) : 'not_sand';
+}
+
+function trophyPrompt(): PlazaNearPrompt | null {
+  const a = trophyAct;
+  if (!a || (!a.view && !a.place)) return null;
+  const placeOk = a.place && trophyChk === 'ok';
+  if (a.view) {
+    const mine = !!a.remove;
+    const alt = a.remove
+      ? { altBtn: '撤除', altIcon: 'ic-exit', altAct: 'trophyRemove' as const }
+      : placeOk ? { altBtn: '擺展示板', altIcon: 'ic-pin', altAct: 'trophyPlace' as const } : {};
+    return { kind: 'trophy', info: mine ? '你的漁獲展示板' : `${a.view.nick}的漁獲展示板`, btn: '查看', icon: 'ic-pin', act: 'trophyView', ...alt };
+  }
+  const info = trophyChk === 'ok' ? '東側沙地・可以在面前擺一座漁獲展示板（每人一座）'
+    : trophyChk === 'too_close' ? '這裡離別人的展示板太近了，換個位置'
+    : trophyChk === 'bounds' ? '再往沙地內側站一點，面前才擺得下'
+    : '東側沙地';
+  return { kind: 'trophy', info, btn: '擺展示板', icon: 'ic-pin', act: 'trophyPlace' };
+}
+
+const TROPHY_ERR: Record<string, string> = {
+  not_sand: '要站在步道東側的沙地上才能擺展示板',
+  bounds: '這個位置擺不下，往沙地內側站一點再試',
+  too_close: '離別人的展示板太近了，換個位置',
+  already: '你已經擺過展示板了',
+  seated: '坐著不能擺展示板',
+  not_placed: '你還沒有擺展示板',
+  slow: '操作太頻繁，稍等一下再試',
+  nosup: '伺服器還沒支援展示板',
+  no_conn: '連線中斷，稍後再試',
+  not_joined: '還沒進到廣場，稍後再試',
+};
+
+/** 展示板按鈕：查看（任何人的板）／擺展示板／撤除（只能撤自己的） */
+export async function plazaTrophyDo(act: 'view' | 'place' | 'remove') {
+  if (!deps || !active || seated) return;
+  if (act === 'view') {
+    const b = trophyAct?.view;
+    if (b) deps.toast(trophyViewText(b, b.k === trophyMyKey()), '#ffe9a8', 4.5, 'top');
+    return;
+  }
+  if (!client?.connected) { deps.toast(TROPHY_ERR.no_conn, '#ffb08a'); return; }
+  if (trophyBusy) return;
+  trophyBusy = true;
+  try {
+    if (act === 'place') {
+      const feet = deps.getWalkXZ(), yaw = deps.getYaw();
+      const chk = checkPlace(feet.x, feet.z, yaw, trophyList(), trophyMyKey());
+      if (chk !== 'ok') { deps.toast(TROPHY_ERR[chk] ?? '現在不能擺', '#ffb08a'); return; }
+      // 先把目前位置與面向送給伺服器，板才會擺在畫面上看到的位置
+      const lockLook = deps.getTpv?.() ?? false;
+      await client.sync(feet.x, feet.z, yaw, 'walk', deps.getBowlStock(), false, deps.getUmb(),
+        lockLook ? 0 : (deps.getLookYaw?.() ?? 0), lockLook ? 0 : (deps.getPitch?.() ?? 0));
+      lastSync.at = 0;
+      const r = await client.placeTrophy();
+      if (!r.ok) { deps.toast(TROPHY_ERR[r.err ?? ''] ?? '現在不能擺', '#ffb08a'); return; }
+      if (r.trophy) { setTrophyMe(r.trophy.k); upsertTrophy(r.trophy); }
+      deps.toast('展示板擺好了', '#9be37a', 2.5, 'top');
+    } else {
+      const r = await client.removeTrophy();
+      if (!r.ok) { deps.toast(TROPHY_ERR[r.err ?? ''] ?? '現在不能撤除', '#ffb08a'); return; }
+      if (r.trophy) upsertTrophy(r.trophy);
+      deps.toast('展示板已撤除，可以重新擺', '#9be37a', 2.5, 'top');
+    }
+  } finally {
+    trophyBusy = false;
+  }
+}
+
 async function plantMyFlag() {
   if (!deps || !client) return;
   if (!flagOk) { deps.toast(flagErrText('nosup'), '#ffb08a'); return; }
@@ -2520,6 +2613,8 @@ export async function plazaTrySit(mgPay: PlazaMgPay = 'auto'): Promise<boolean> 
   if (foodQueueIdx() >= 0) { void plazaFoodLeave(); return false; }
   if (nearFood || nearFoodQ) { void foodEnter(); return false; }
   if (mySeat != null || nearCook != null || nearPlate) { void cookEnter(); return false; }
+  // 沙地展示板：按 E／主按鈕＝查看（附近有板）或擺展示板
+  if (!near && !nearCarry && trophyAct && (trophyAct.view || trophyAct.place) && !(carryNpcOk && myCarriedNpc())) { void plazaTrophyDo(trophyAct.view ? 'view' : 'place'); return false; }
   if (carryNpcOk && myCarriedNpc()) {
     const seat = nearPlace ?? (() => {
       const n = nearestFreePlaceSeat(deps!.getWalkXZ().x, deps!.getWalkXZ().z, takenSet(true), SIT_DIST);
@@ -3203,6 +3298,7 @@ export function tickPlaza(dt: number) {
   }
   if (!seated) plazaUpdateNear(p.x, p.z);
   else { nearShed = null; nearFood = false; nearFoodQ = false; }
+  updateTrophyNear(p.x, p.z);
   view?.setFoodStallActive(nearFood);
   foodQTick(p);
   cookTick();
@@ -3326,7 +3422,7 @@ export async function closePlaza(leaveSeat = true) {
   view?.dispose(); view = null;
   ui?.remove(); ui = null;
   clearPlazaHudLayout();
-  myPile = null; mySlot = null; snap = null; seatWishes = []; paidWishIds.clear(); deps = null; near = null; nearShed = null; nearFood = false; nearFoodQ = false; nearCarry = null; nearPlace = null; foodQ = null; foodPin = null; foodGlide = false; foodQOk = true; cookSt = null; cookArea = null; mySeat = null; nearCook = null; nearPlate = null; cookOk = true; cookPend = null; carryNpcOk = false; flagOk = false; flagList = []; myFlagText = null;
+  myPile = null; mySlot = null; snap = null; seatWishes = []; paidWishIds.clear(); deps = null; near = null; nearShed = null; nearFood = false; nearFoodQ = false; nearCarry = null; nearPlace = null; foodQ = null; foodPin = null; foodGlide = false; foodQOk = true; cookSt = null; cookArea = null; mySeat = null; nearCook = null; nearPlate = null; cookOk = true; cookPend = null; carryNpcOk = false; flagOk = false; flagList = []; resetTrophyState(); myFlagText = null;
   removeFlagBtn();
   try { document.body.classList.remove('raceMode', 'partyMode'); } catch { /* */ }
   if (announceLeave) void postDiscordPlazaPresence(nick, 'leave', { online: online != null ? Math.max(0, online - 1) : null, tag: myTag() });
