@@ -16,6 +16,7 @@ import {
 import { plazaShedPosts } from './props';
 import { shedName } from './shedRow';
 import { plazaStallObstacles } from './ambiance';
+import { fishTrophyObstacles } from './boats/fishTrophy';
 import { buildPlazaMapMarkers, drawPlazaMap } from './map';
 import { createPlazaWorldView, tickPlazaTags, type PlazaWorldView } from './worldView';
 import type { PlazaAimTarget, PlazaChat, PlazaPlayer, PlazaShellEvent, PlazaShellHitEvent, PlazaSnapshot, PlazaStealEvent, PlazaGrillOyster, PlazaGrillTakenEvent, PlazaSeatWish, PlazaSeatWishEnd, PlazaFoodQueue, PlazaCookState } from './types';
@@ -369,6 +370,7 @@ export function plazaPileObs(): [number, number, number][] {
   for (const o of plazaSmokeObstacles()) out.push(o);
   for (const o of plazaCafeObstacles()) out.push(o);
   for (const o of cookObstacles()) out.push(o);
+  for (const o of fishTrophyObstacles()) out.push(o);
   return out;
 }
 /** 走動時遠端玩家碰撞圓 `[x,z,r,isLie]`（擋路不推擠；坐下略過） */
@@ -382,7 +384,7 @@ export function plazaHeadObjects(): THREE.Object3D[] {
 /** 入場障礙：棚柱＋攤位 */
 function plazaSpawnExtraObs(): [number, number, number][] {
   const posts: [number, number, number][] = plazaShedPosts().map(p => [p.x, p.z, 0.22]);
-  return [...posts, ...plazaStallObstacles(), ...plazaSmokeObstacles(), ...plazaCafeObstacles(), ...cookObstacles()];
+  return [...posts, ...plazaStallObstacles(), ...plazaSmokeObstacles(), ...plazaCafeObstacles(), ...cookObstacles(), ...fishTrophyObstacles()];
 }
 
 /** 入場隨機站位（避開蚵堆／棚柱／攤位，面向中心） */

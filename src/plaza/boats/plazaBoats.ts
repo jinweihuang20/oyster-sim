@@ -33,6 +33,7 @@ import { newFishPose, stepFishPose, applyFishPose, fishPoseDecodeInto, rodTipWor
 import { FISH_SYNC, newFishSync, copyFishSync, fishSyncDue, fishSyncLost, fishBadgeOf, fishLineOut, fishLineEnd, remoteFightSide, remoteReelSide, type FishSyncMsg } from './fishSync';
 import { keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP } from './fishLogic';
 import { makeFishMesh } from './fishModel';
+import { openFishTrophy, closeFishTrophy } from './fishTrophy';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
 import { clampBoatLook, tiltLook, newBoatYaw, stepBoatYaw, wrapYaw } from './boatLook';
@@ -270,6 +271,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     gear: id => D?.fishGear?.(id) ?? 0, addGear: (id, d) => D?.addFishGear?.(id, d), oyster: () => D?.fishOyster?.() ?? 0, useOyster: () => D?.useFishOyster?.(),
     replayStage: setReplayStage, replayBoat, lo: () => !!D?.coarse,
   }, ui!.root);
+  try { openFishTrophy(deps.scene); } catch { /* 展示架失敗不影響海面玩法 */ }
   syncUi();
 }
 /** 精彩回放：藏起現場的船（instanced 船、自己開的那艘、船頭燈）與其他玩家；false＝照原樣還原 */
@@ -304,6 +306,7 @@ export function closePlazaBoats() {
   fakeRigs.clear();
   closeRacks();
   closeFish();
+  closeFishTrophy();
   setReplayStage(false);
   for (const c of [...fishers.keys()]) dropFisher(c);
   stand.on = false;

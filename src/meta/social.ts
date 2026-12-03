@@ -16,6 +16,7 @@ const get = (p: string) => fetch(API + p, { mode: 'cors', cache: 'no-store' }).t
 export const socialPost = (p: string, data: object) => (D ? post(p, data) : Promise.resolve(null));
 export const socialGet = (p: string) => (D ? get(p) : Promise.resolve(null));
 export const socialTest = () => !!D?.test;
+export const socialId = () => D?.id ?? '';
 /** 彈幕開著（設定）且不在教學中 */
 export const socialShow = () => !!D && D.on() && !D.inTut();
 export const socialInTut = () => !!D && D.inTut();
