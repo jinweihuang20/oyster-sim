@@ -5,7 +5,7 @@ import { hitCircle, stepAutoNav, navHeadingTo, wrapAng, loopNormDist, blockedAt 
 import {
   boatStaticNavObs, boatRackNavObs, boatPeerNavObs, stepBoatAutopilot,
   newBoatApRuntime, defaultBoatAp, boatLoopGoal, loopTangentHeading, loopRailHeading,
-  buildLoopRing, pickLoopWpIndex, LOOP_WP_N,
+  buildLoopRing, pickLoopWpIndex, pickLoopEntryWpIndex, LOOP_WP_N, RACK_NAV_R,
 } from './boatAutopilot';
 import { PB, stepPlazaBoat, dockSlot } from './boatLogic';
 
@@ -26,7 +26,8 @@ describe('boatAutopilot 避障範圍', () => {
 
   it('蚵棚與其他船會進障礙清單；行駛中的船帶速度', () => {
     expect(boatRackNavObs([{ x: -80, z: 10 }, { x: -90, z: -20 }])).toHaveLength(2);
-    expect(boatRackNavObs([{ x: -80, z: 10 }])[0].r).toBeGreaterThanOrEqual(5.5);
+    expect(boatRackNavObs([{ x: -80, z: 10 }])[0].r).toBe(RACK_NAV_R);
+    expect(RACK_NAV_R).toBeLessThan(4);
     const peers = boatPeerNavObs(0, [{ id: 0, x: 0, z: 0 }, { id: 1, x: -50, z: 5 }, { id: 2, x: -60, z: -5 }]);
     expect(peers).toHaveLength(2);
     const moving = boatPeerNavObs(0, [{ id: 1, x: -50, z: 0, h: 0, v: 3 }]);
@@ -38,7 +39,7 @@ describe('boatAutopilot 避障範圍', () => {
     const g = boatLoopGoal();
     expect(g.kind).toBe('loop');
     if (g.kind !== 'loop') return;
-    expect(g.rx ?? 0).toBeGreaterThan(35);
+    expect(g.rx ?? 0).toBeGreaterThan(30);
     expect(g.rz ?? 0).toBeGreaterThan(55);
     expect(g.clockwise).toBe(false);
     // 北緣貼近海域邊（留 margin）
@@ -181,6 +182,36 @@ describe('boatAutopilot 避障範圍', () => {
     expect(Math.hypot(me.x - dock.x, me.z - dock.z)).toBeGreaterThan(6);
   });
 
+  it('碼頭前密棚：進場點偏外海且幾秒內能離開碼頭喉嚨', () => {
+    const g = boatLoopGoal();
+    expect(g.kind).toBe('loop');
+    if (g.kind !== 'loop') return;
+    // placeApart≈9.5 的密棚帶堵在碼頭外
+    const dense: { x: number; z: number }[] = [];
+    for (let x = -48; x >= -100; x -= 9.5) {
+      for (let z = -40; z <= 40; z += 9.5) dense.push({ x, z });
+    }
+    const racks = boatRackNavObs(dense);
+    const dock = dockSlot(0);
+    const staticObs = [...boatStaticNavObs(), ...racks];
+    const ring = buildLoopRing(g, staticObs);
+    const entry = pickLoopEntryWpIndex(dock, g, ring, staticObs);
+    expect(entry).toBeGreaterThanOrEqual(0);
+    // 進場點應比碼頭更靠外海，不要鎖在喉嚨東緣
+    expect(ring[entry].x).toBeLessThan(dock.x - 12);
+
+    const rt = newBoatApRuntime(dock.x, dock.z);
+    const me = { x: dock.x, z: dock.z, h: Math.PI / 2, v: 0 }; // 朝外海
+    const settings = { on: true, route: 'loop' as const, speed: 'mid' as const };
+    const obs = staticObs;
+    for (let i = 0; i < 240; i++) {
+      const o = stepBoatAutopilot(me, settings, rt, obs, 1 / 30);
+      stepPlazaBoat(me, o.thr, o.steer, 1 / 30);
+    }
+    expect(me.x).toBeLessThan(dock.x - 8);
+    expect(Math.hypot(me.x - dock.x, me.z - dock.z)).toBeGreaterThan(10);
+  });
+
   it('loop 切線：+x 點逆時針朝 +z 側', () => {
     const g = boatLoopGoal();
     expect(g.kind).toBe('loop');
@@ -204,7 +235,7 @@ describe('boatAutopilot 避障範圍', () => {
     for (const p of ring) {
       // 不應還卡在公共棚核心
       for (const r of PUB_RACKS) {
-        expect(Math.hypot(p.x - r.x, p.z - r.z)).toBeGreaterThan(5.5);
+        expect(Math.hypot(p.x - r.x, p.z - r.z)).toBeGreaterThan(RACK_NAV_R + 0.2);
       }
       expect(blockedAt(p.x, p.z, racks, 0.4)).toBe(false);
     }
@@ -300,5 +331,53 @@ describe('boatAutopilot 避障範圍', () => {
     }
     expect(frames).toBeGreaterThan(10);
     expect(aligned / frames).toBeGreaterThan(0.55);
+  });
+
+  it('進場後能平順繞圈：前進為主、航點走完大半圈，且少鑽進棚心', () => {
+    const g = boatLoopGoal();
+    expect(g.kind).toBe('loop');
+    if (g.kind !== 'loop') return;
+    const rx = g.rx ?? g.radius, rz = g.rz ?? g.radius;
+    const racks = [...PUB_RACKS];
+    for (let a = 0; a < 12; a++) {
+      const ang = (a / 12) * Math.PI * 2;
+      racks.push({ x: g.cx + Math.cos(ang) * rx * 0.92, z: g.cz + Math.sin(ang) * rz * 0.92 });
+    }
+    const obs = [...boatStaticNavObs(), ...boatRackNavObs(racks)];
+    const me = {
+      x: g.cx + rx * 0.98,
+      z: g.cz,
+      h: loopTangentHeading(g.cx + rx * 0.98, g.cz, g),
+      v: 3,
+    };
+    const rt = newBoatApRuntime(me.x, me.z);
+    const settings = { on: true, route: 'loop' as const, speed: 'mid' as const };
+    const frames = 30 * 90;
+    let angProg = 0;
+    let prevA = Math.atan2((me.z - g.cz) / rz, (me.x - g.cx) / rx);
+    let thrPos = 0, thrNeg = 0, steerAbs = 0, rackHits = 0;
+    const wpSeen = new Set<number>();
+    for (let i = 0; i < frames; i++) {
+      const o = stepBoatAutopilot(me, settings, rt, obs, 1 / 30);
+      if (o.thr > 0.1) thrPos++;
+      if (o.thr < -0.1) thrNeg++;
+      steerAbs += Math.abs(o.steer);
+      if (rt.loopWpI >= 0) wpSeen.add(rt.loopWpI);
+      stepPlazaBoat(me, o.thr, o.steer, 1 / 30);
+      const a = Math.atan2((me.z - g.cz) / rz, (me.x - g.cx) / rx);
+      const da = wrapAng(a - prevA);
+      if (da > 0) angProg += da;
+      prevA = a;
+      for (const r of racks) {
+        if (Math.hypot(me.x - r.x, me.z - r.z) < RACK_NAV_R * 0.7) rackHits++;
+      }
+    }
+    expect(angProg).toBeGreaterThan(Math.PI * 1.5); // ≥ 3/4 圈
+    expect(thrPos / frames).toBeGreaterThan(0.9);
+    expect(thrNeg / frames).toBeLessThan(0.05);
+    expect(steerAbs / frames).toBeLessThan(0.55);
+    expect(wpSeen.size).toBeGreaterThan(LOOP_WP_N * 0.6);
+    // 允許短暫擦邊；不應長時間埋在棚導航圓裡
+    expect(rackHits / frames).toBeLessThan(0.03);
   });
 });
