@@ -107,9 +107,9 @@ export function boatPeerNavObs(
   return out;
 }
 
-/** 蚵棚：比物理碰撞再大一圈，提早繞開 */
+/** 蚵棚：比物理半長再大一圈，提早繞開密棚帶 */
 export function boatRackNavObs(racks: readonly { x: number; z: number }[]): NavCircle[] {
-  return racks.map(r => ({ x: r.x, z: r.z, r: 4.2 }));
+  return racks.map(r => ({ x: r.x, z: r.z, r: 5.8 }));
 }
 
 export function boatSeaBounds() {
@@ -120,9 +120,9 @@ export function boatLoopGoal(): NavGoal {
   const S = PB.sea;
   const cx = (S.x0 + S.x1) * 0.5;
   const cz = (S.z0 + S.z1) * 0.5;
-  // 略收一點，避開岸邊／碼頭雜訊
-  const radius = Math.min((S.x1 - S.x0) * 0.5, (S.z1 - S.z0) * 0.5) - 28;
-  return { kind: 'loop', cx, cz, radius: Math.max(24, radius), clockwise: false };
+  // 貼外海大圈，避開中央公共棚帶
+  const radius = Math.min((S.x1 - S.x0) * 0.5, (S.z1 - S.z0) * 0.5) - 12;
+  return { kind: 'loop', cx, cz, radius: Math.max(32, radius), clockwise: false };
 }
 
 export function boatWanderGoal(): NavGoal {
@@ -190,11 +190,11 @@ export function stepBoatAutopilot(
     obstacles,
     bounds: boatSeaBounds(),
     boundsPad: 3.5,
-    look: 14,
+    look: 16,
     avoidPad: 1.35,
     wander: rt.wander,
     avoid: rt.avoid,
-    horizon: 3.0,
+    horizon: 4.0,
     predDt: 0.22,
     dt: dtCl,
   });
@@ -212,7 +212,7 @@ export function stepBoatAutopilot(
       } else rt.escapeSteer = Math.random() < 0.5 ? 1 : -1;
     }
     if (settings.route === 'wander') {
-      const p = pickNavPoint(boatSeaBounds(), obstacles, 18, 4.5);
+      const p = pickNavPoint(boatSeaBounds(), obstacles, 18, 5.2, Math.random, me);
       rt.wander.wx = p.x; rt.wander.wz = p.z;
     }
     rt.stillT = 0;
@@ -244,7 +244,8 @@ export function stepBoatAutopilot(
     steerTarget *= spdGate;
     if (Math.abs(err) > 1.1 && thrTarget > 0) {
       steerTarget *= 0.55;
-      thrTarget = Math.max(thrTarget, cruise * 0.55);
+      // 正前淨空差時不要硬抬油門往障礙推
+      if (out.clearFwd >= 0.35) thrTarget = Math.max(thrTarget, cruise * 0.55);
     }
   }
 
@@ -252,7 +253,8 @@ export function stepBoatAutopilot(
   rt.smSteer = navSmooth(rt.smSteer, steerTarget, dtCl, 5);
 
   let thr = rt.smThr;
-  if (rt.escapeT <= 0 && out.go >= 0 && thrTarget > 0) {
+  // 低淨空／導航已壓油門時取消強制 floor，避免硬推入棚
+  if (rt.escapeT <= 0 && out.go >= 0 && thrTarget > 0 && out.clearFwd >= 0.35 && out.go >= 0.4) {
     const floor = (opts?.troll ? Math.min(0.95, TROLL_V[settings.speed] / PB.maxSpd) : THR[settings.speed]) * 0.42;
     thr = Math.max(thr, floor);
   }

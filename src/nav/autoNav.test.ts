@@ -133,6 +133,41 @@ describe('autoNav', () => {
     expect(o.go).toBeGreaterThan(0.2);
   });
 
+  it('密棚走廊：選側向繞行而非穿心', () => {
+    // 正前一排密棚，左側開闊；目標在棚後
+    const racks = [
+      { x: -2, z: -10, r: 4 }, { x: 0, z: -10, r: 4 }, { x: 2, z: -10, r: 4 },
+      { x: -1, z: -14, r: 3.5 }, { x: 1, z: -14, r: 3.5 },
+    ];
+    const o = stepAutoNav({
+      agent: { x: 0, z: 0, h: 0, v: 3 },
+      goal: { kind: 'point', x: 0, z: -40 },
+      obstacles: racks,
+      avoidPad: 1.2,
+      horizon: 4,
+    });
+    expect(o.go).toBeGreaterThan(0);
+    expect(Math.abs(wrapAng(o.heading))).toBeGreaterThan(0.25);
+  });
+
+  it('loop 圈外進場：避開正前方棚群選淨空進場點', () => {
+    // 圓心 0；船在 x=40；棚擋在最近進場角附近（+x 側）
+    const racks = [
+      { x: 12, z: 0, r: 5 }, { x: 14, z: 3, r: 4.5 }, { x: 14, z: -3, r: 4.5 },
+    ];
+    const o = stepAutoNav({
+      agent: { x: 40, z: 0, h: Math.PI / 2, v: 3 }, // 朝 -x（向圓）
+      goal: { kind: 'loop', cx: 0, cz: 0, radius: 10, clockwise: false },
+      obstacles: racks,
+      horizon: 4,
+      avoidPad: 1.2,
+    });
+    expect(o.go).toBeGreaterThan(0);
+    // 不應直衝棚心（heading 接近朝 -x ＝ π/2）
+    const towardRack = Math.abs(wrapAng(o.heading - Math.PI / 2));
+    expect(towardRack).toBeGreaterThan(0.2);
+  });
+
   it('navSteer／pickNavPoint／blockedAt', () => {
     expect(navSteer(0, 0.5)).toBeGreaterThan(0);
     expect(navSteer(0, -0.5)).toBeLessThan(0);

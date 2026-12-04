@@ -4,9 +4,16 @@ import { TOILET_MARK } from '../toiletMark';
 import { hitCircle } from '../../nav/autoNav';
 import {
   boatStaticNavObs, boatRackNavObs, boatPeerNavObs, stepBoatAutopilot,
-  newBoatApRuntime, defaultBoatAp, predictBoatApPath,
+  newBoatApRuntime, defaultBoatAp, predictBoatApPath, boatLoopGoal,
 } from './boatAutopilot';
 import { PB, stepPlazaBoat, dockSlot } from './boatLogic';
+import { stepAutoNav, navHeadingTo, wrapAng } from '../../nav/autoNav';
+
+/** 與伺服器 RackPublicSpots 對齊的公共棚大致座標 */
+const PUB_RACKS = [
+  { x: -52, z: -24 }, { x: -56, z: 22 }, { x: -76, z: -52 }, { x: -72, z: 58 },
+  { x: -100, z: 12 }, { x: -112, z: 48 }, { x: -124, z: -40 },
+];
 
 describe('boatAutopilot 避障範圍', () => {
   it('靜態障礙蓋到沙洲、馬桶、碼頭附近', () => {
@@ -19,12 +26,46 @@ describe('boatAutopilot 避障範圍', () => {
 
   it('蚵棚與其他船會進障礙清單；行駛中的船帶速度', () => {
     expect(boatRackNavObs([{ x: -80, z: 10 }, { x: -90, z: -20 }])).toHaveLength(2);
-    expect(boatRackNavObs([{ x: -80, z: 10 }])[0].r).toBeGreaterThan(3);
+    expect(boatRackNavObs([{ x: -80, z: 10 }])[0].r).toBeGreaterThanOrEqual(5.5);
     const peers = boatPeerNavObs(0, [{ id: 0, x: 0, z: 0 }, { id: 1, x: -50, z: 5 }, { id: 2, x: -60, z: -5 }]);
     expect(peers).toHaveLength(2);
     const moving = boatPeerNavObs(0, [{ id: 1, x: -50, z: 0, h: 0, v: 3 }]);
     expect(moving[0].vz).toBeDefined();
     expect(Math.abs(moving[0].vz!)).toBeGreaterThan(1);
+  });
+
+  it('loop 外圈半徑夠大，避開中央棚帶', () => {
+    const g = boatLoopGoal();
+    expect(g.kind).toBe('loop');
+    if (g.kind !== 'loop') return;
+    expect(g.radius).toBeGreaterThan(40);
+  });
+
+  it('離碼頭外海＋公共棚：loop 進場不直指最近棚', () => {
+    // 已離開泊位、朝外海；公共棚在航道上
+    const me = { x: -48, z: 8, h: Math.PI / 2, v: 2.5 }; // 朝 -x
+    const racks = boatRackNavObs(PUB_RACKS);
+    const obs = [...boatStaticNavObs(), ...racks];
+    const goal = boatLoopGoal();
+    const o = stepAutoNav({
+      agent: me,
+      goal,
+      obstacles: obs,
+      bounds: { ...PB.sea },
+      boundsPad: 3.5,
+      horizon: 4,
+      look: 16,
+      avoidPad: 1.35,
+    });
+    expect(o.go).toBeGreaterThan(0);
+    let nearest = PUB_RACKS[0];
+    let nd = Infinity;
+    for (const r of PUB_RACKS) {
+      const d = Math.hypot(r.x - me.x, r.z - me.z);
+      if (d < nd) { nd = d; nearest = r; }
+    }
+    const toRack = navHeadingTo(me.x, me.z, nearest.x, nearest.z);
+    expect(Math.abs(wrapAng(o.heading - toRack))).toBeGreaterThan(0.25);
   });
 
   it('開啟時會輸出油門／轉向；關閉為 0', () => {

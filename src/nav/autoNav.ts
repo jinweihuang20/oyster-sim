@@ -102,21 +102,54 @@ export function rayClear(
   return 1;
 }
 
+/** 直線走廊上的最小淨空（距離 − r − pad）；無障礙時回大值 */
+export function corridorMinClear(
+  x0: number, z0: number, x1: number, z1: number,
+  obs: readonly NavCircle[], pad = 0, steps = 10,
+): number {
+  let minC = 80;
+  for (let i = 1; i <= steps; i++) {
+    const s = i / steps;
+    const x = x0 + (x1 - x0) * s, z = z0 + (z1 - z0) * s;
+    const n = nearestObs(x, z, obs, pad);
+    if (n && n.d < minC) minC = n.d;
+  }
+  return minC;
+}
+
+/**
+ * 範圍內選點。若給 from，在 32 次候選裡偏好「落點淨空＋去程走廊淨空」最好的。
+ */
 export function pickNavPoint(
   bounds: NavBounds,
   obs: readonly NavCircle[],
   margin = 6,
   pad = 2,
   rnd: () => number = Math.random,
+  from?: { x: number; z: number },
 ): { x: number; z: number } {
   const x0 = bounds.x0 + margin, x1 = bounds.x1 - margin;
   const z0 = bounds.z0 + margin, z1 = bounds.z1 - margin;
+  const fallback = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+  let best: { x: number; z: number } | null = null;
+  let bestScore = -Infinity;
   for (let i = 0; i < 32; i++) {
     const x = x0 + rnd() * Math.max(0.1, x1 - x0);
     const z = z0 + rnd() * Math.max(0.1, z1 - z0);
-    if (!blockedAt(x, z, obs, pad)) return { x, z };
+    if (blockedAt(x, z, obs, pad)) continue;
+    const at = nearestObs(x, z, obs, 0);
+    let score = at ? at.d : 40;
+    if (from) {
+      score += corridorMinClear(from.x, from.z, x, z, obs, pad * 0.65, 10) * 0.85;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x, z };
+      // 無 from 時維持舊行為：第一個合格點即回
+      if (!from) return best;
+    }
   }
-  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+  return best ?? fallback;
 }
 
 /** 最近障礙（含 pad）；沒有回 null */
@@ -129,6 +162,37 @@ export function nearestObs(x: number, z: number, obs: readonly NavCircle[], pad 
   return best;
 }
 
+/** 圈外進場：圓周多角度取樣，選障礙淨空最大（略偏近目前方位） */
+function pickLoopEntry(
+  agent: NavAgent,
+  cx: number, cz: number, radius: number,
+  preferAng: number,
+  clockwise: boolean,
+  obs: readonly NavCircle[],
+): { x: number; z: number } {
+  const bias = clockwise ? -0.35 : 0.35;
+  let bestX = cx + Math.cos(preferAng + bias) * radius;
+  let bestZ = cz + Math.sin(preferAng + bias) * radius;
+  let bestScore = -Infinity;
+  const n = 20;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const x = cx + Math.cos(a) * radius;
+    const z = cz + Math.sin(a) * radius;
+    if (blockedAt(x, z, obs, 2.5)) continue;
+    const at = nearestObs(x, z, obs, 0);
+    const clearAt = at ? at.d : 50;
+    const corr = corridorMinClear(agent.x, agent.z, x, z, obs, 1.0, 12);
+    const angDist = Math.abs(wrapAng(a - (preferAng + bias)));
+    const score = clearAt * 1.1 + corr * 1.35 - angDist * 4.5;
+    if (score > bestScore) {
+      bestScore = score;
+      bestX = x; bestZ = z;
+    }
+  }
+  return { x: bestX, z: bestZ };
+}
+
 function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefined, obs: readonly NavCircle[]): { x: number; z: number; arriveR: number } {
   if (goal.kind === 'point') return { x: goal.x, z: goal.z, arriveR: goal.arriveR ?? 2.5 };
   if (goal.kind === 'loop') {
@@ -136,12 +200,8 @@ function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefine
     const dist = Math.hypot(dx, dz);
     const ang = Math.atan2(dz, dx);
     if (dist > goal.radius * 1.12) {
-      const entry = ang + (goal.clockwise ? -0.35 : 0.35);
-      return {
-        x: goal.cx + Math.cos(entry) * goal.radius,
-        z: goal.cz + Math.sin(entry) * goal.radius,
-        arriveR: 6,
-      };
+      const p = pickLoopEntry(agent, goal.cx, goal.cz, goal.radius, ang, !!goal.clockwise, obs);
+      return { x: p.x, z: p.z, arriveR: 6 };
     }
     const step = goal.clockwise ? -0.65 : 0.65;
     const a = ang + step;
@@ -153,11 +213,13 @@ function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefine
   }
   const arriveR = goal.arriveR ?? 5;
   const st = wander ?? { wx: agent.x, wz: agent.z };
+  const margin = goal.margin ?? 8;
+  const pad = 4.5;
   if (!wander) {
-    const p = pickNavPoint(goal.bounds, obs, goal.margin ?? 8, 3.5);
+    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent);
     st.wx = p.x; st.wz = p.z;
   } else if (Math.hypot(agent.x - st.wx, agent.z - st.wz) <= arriveR) {
-    const p = pickNavPoint(goal.bounds, obs, goal.margin ?? 8, 3.5);
+    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent);
     st.wx = p.x; st.wz = p.z;
   }
   if (wander) { wander.wx = st.wx; wander.wz = st.wz; }
@@ -198,7 +260,7 @@ export function voPenalty(
 }
 
 /**
- * 沿 candH 短時程預測：回清空時間比、目標進度、是否早撞。
+ * 沿 candH 短時程預測：回清空時間、目標進度、路徑最小淨空、是否早撞。
  */
 function predictCandidate(
   x0: number, z0: number, h0: number, candH: number, spd: number,
@@ -206,25 +268,27 @@ function predictCandidate(
   obs: readonly NavCircle[], pad: number,
   bounds: NavBounds | undefined, bPad: number,
   horizon: number, predDt: number,
-): { clearT: number; progress: number; hitEarly: boolean; vo: number } {
+): { clearT: number; progress: number; hitEarly: boolean; vo: number; minClear: number } {
   let x = x0, z = z0, h = h0;
   const dist0 = Math.hypot(tgt.x - x0, tgt.z - z0);
   let clearT = horizon;
   let hitEarly = false;
   let vo = 0;
+  let minClear = 80;
   const steps = Math.max(1, Math.round(horizon / predDt));
   for (let i = 1; i <= steps; i++) {
-    const t = i * predDt;
     // 航向朝 candH 漸近（模擬有限轉向）
     const dh = wrapAng(candH - h);
     h = wrapAng(h + clamp(dh, -0.9 * predDt, 0.9 * predDt));
     const [fx, fz] = navFwd(h);
     x += fx * spd * predDt;
     z += fz * spd * predDt;
+    const n = nearestObs(x, z, obs, pad * 0.85);
+    if (n && n.d < minClear) minClear = n.d;
     // 預測用略小 pad，避免「旁邊一點空間都被當成撞」
     if (navBlocked(x, z, obs, pad * 0.85, bounds, bPad)) {
       clearT = (i - 1) * predDt;
-      hitEarly = clearT < horizon * 0.35;
+      hitEarly = clearT < horizon * 0.4;
       break;
     }
   }
@@ -235,7 +299,7 @@ function predictCandidate(
   }
   const dist1 = Math.hypot(tgt.x - x, tgt.z - z);
   const progress = dist0 - dist1;
-  return { clearT, progress, hitEarly, vo };
+  return { clearT, progress, hitEarly, vo, minClear };
 }
 
 /**
@@ -245,7 +309,7 @@ export function stepAutoNav(inp: NavStepIn): NavStepOut {
   const pad = inp.avoidPad ?? 1.35;
   const bPad = inp.boundsPad ?? 3.5;
   const look = inp.look ?? 14;
-  const horizon = inp.horizon ?? 3.0;
+  const horizon = inp.horizon ?? 4.0;
   const predDt = inp.predDt ?? 0.22;
   const dt = Math.min(0.1, Math.max(0, inp.dt ?? 1 / 30));
   const obs = inp.obstacles ?? [];
@@ -265,29 +329,30 @@ export function stepAutoNav(inp: NavStepIn): NavStepOut {
   if (avoid && avoid.t > 0) avoid.t = Math.max(0, avoid.t - dt);
   if (avoid && avoid.t <= 0) avoid.side = 0;
 
-  type Cand = { ang: number; off: number; score: number; clearT: number; hitEarly: boolean };
+  type Cand = { ang: number; off: number; score: number; clearT: number; hitEarly: boolean; minClear: number };
   const cands: Cand[] = [];
   for (const off of CAND_OFFS) {
-    // 滯後側：反向大偏角降權（仍可小幅試）
-    if (avoid && avoid.side !== 0 && avoid.t > 0 && Math.sign(off) === -avoid.side && Math.abs(off) > 0.4) {
-      // 仍評估，後面分數再扣
-    }
     const ang = wrapAng(pref + off);
     const pred = predictCandidate(x, z, h, ang, spd, tgt, obs, pad, inp.bounds, bPad, horizon, predDt);
     const turn = Math.abs(wrapAng(ang - h));
     const bias = Math.abs(off);
+    const clearRatio = pred.clearT / horizon;
+    // 淨空差時壓低進度分，避免密棚場硬穿
+    const progW = clearRatio < 0.55 ? 0.06 : clearRatio < 0.8 ? 0.12 : 0.2;
+    const clearBonus = clamp(pred.minClear, -2, 14) * 0.22;
     let score =
-      (pred.clearT / horizon) * 3.2
-      + pred.progress * 0.22
-      - bias * 0.35
-      - turn * 0.28
+      clearRatio * 3.6
+      + pred.progress * progW
+      + clearBonus
+      - bias * 0.32
+      - turn * 0.26
       - pred.vo * 2.4
-      - (pred.hitEarly ? 2.8 : 0);
+      - (pred.hitEarly ? 3.6 : 0);
     if (avoid && avoid.side !== 0 && avoid.t > 0) {
       if (Math.sign(off) === avoid.side) score += 0.55;
       else if (Math.sign(off) === -avoid.side && Math.abs(off) > 0.35) score -= 0.85;
     }
-    cands.push({ ang, off, score, clearT: pred.clearT, hitEarly: pred.hitEarly });
+    cands.push({ ang, off, score, clearT: pred.clearT, hitEarly: pred.hitEarly, minClear: pred.minClear });
   }
   cands.sort((a, b) => b.score - a.score || Math.abs(a.off) - Math.abs(b.off));
   const best = cands[0];
@@ -333,13 +398,17 @@ export function stepAutoNav(inp: NavStepIn): NavStepOut {
     }
   }
 
-  let go = clamp(best.clearT / horizon, 0.4, 1);
+  let go = clamp(best.clearT / horizon, 0.22, 1);
+  if (best.minClear < 2.5) go *= 0.72;
+  else if (best.minClear < 5) go *= 0.88;
   if (inp.goal.kind !== 'loop' && dist < 10) go *= clamp(dist / 10, 0.5, 1);
   const turnNeed = Math.abs(wrapAng(best.ang - h));
   if (turnNeed > 1.0) go *= 0.75;
   else if (turnNeed > 0.55) go *= 0.9;
-  if (clearFwd < 0.28) go *= 0.78;
-  go = clamp(go, 0.32, 1);
+  if (clearFwd < 0.28) go *= 0.7;
+  // 正前很差時允許更低油門（仍偏航前進）
+  const goFloor = clearFwd < 0.35 || best.minClear < 2 ? 0.12 : 0.28;
+  go = clamp(go, goFloor, 1);
 
   return { heading: best.ang, go, arrived: false, clearFwd, escapeSteer: 0 };
 }
