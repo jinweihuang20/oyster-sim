@@ -25,7 +25,7 @@ import { poseRider, swimPetSpot } from './boatPose';
 import { makePlazaSea, type PlazaSea } from './boatScene';
 import { openRacks, closeRacks, onRackSnap, onRackUpd, onRackGone, onRackStolen, onCargo, onLoad, rackSpill, rackSlow, rackPush, rackBeforeLeave, rackKey, tickRacks, rackDbg, rackNavPoints } from './plazaRacks';
 import {
-  loadBoatAp, saveBoatAp, stepBoatAutopilot, boatApManualInterrupt, predictBoatApPath,
+  loadBoatAp, saveBoatAp, stepBoatAutopilot, boatApManualInterrupt,
   boatStaticNavObs, boatPeerNavObs, boatRackNavObs, newBoatApRuntime,
   BOAT_AP_ROUTE_LABEL, BOAT_AP_SPEED_LABEL,
   type BoatApSettings, type BoatApRuntime, type BoatApRoute, type BoatApSpeed,
@@ -206,6 +206,7 @@ function buildUi() {
         if (b) { apRt.wander.wx = b.x; apRt.wander.wz = b.z; }
         apRt.via.until = 0;
         apRt.path = []; apRt.pathI = 0; apRt.pathAge = 99;
+        apRt.loopEntry = null;
         toast('自動駕駛開啟', '#9fe0ff', 1.6);
       } else toast('自動駕駛關閉', '#9fe0ff', 1.4);
       saveBoatAp(ap); syncApUi(); return;
@@ -348,16 +349,6 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     grantMoney: (n, via) => D?.grantMoney?.(n, via), getMoney: () => D?.getMoney?.() ?? 0, spendMoney: (n, via) => D?.spendMoney?.(n, via) ?? false,
     fineMoney: (n, via) => D?.fineMoney?.(n, via) ?? 0, kits: () => D?.rackKits?.() ?? 0, addKits: d => D?.addRackKits?.(d),
     players: () => D?.view()?.remoteList() ?? EMPTY_RADAR_PLAYERS,
-    apPath: () => {
-      if (!ap.on || mode !== 'boat' || mySeat !== 0) return null;
-      const b = boats[myBoat];
-      if (!b) return null;
-      return predictBoatApPath(b, ap, apRt, [
-        ...staticNavObs,
-        ...boatPeerNavObs(b.id, boats),
-        ...boatRackNavObs(rackNavPoints()),
-      ]);
-    },
   }, ui!.root);
   openFish({
     net: () => net, scene: deps.scene, mode: () => mode,

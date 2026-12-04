@@ -112,13 +112,10 @@ describe('海面小雷達：船頭朝上座標', () => {
     expect(css).toContain('pointer-events:none');
     expect(css).not.toMatch(/#boatRadar[^}]*backdrop-filter/);
     expect(racks).toContain('C?.players?.()');
-    expect(racks).toContain('apPath');
-    expect(racks).toContain('worldPathToRadar');
     expect(boats).toContain('remoteList()');
-    expect(boats).toContain('predictBoatApPath');
+    expect(boats).not.toContain('predictBoatApPath');
     expect(src).toContain("kind: 'player'");
     expect(src).toContain('#e11d2e');
-    expect(src).toContain('worldPathToRadar');
     expect(src).not.toMatch(/player[\s\S]{0,400}requestAnimationFrame/);
   });
 
