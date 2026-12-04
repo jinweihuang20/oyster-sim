@@ -159,6 +159,10 @@ export function rackPush(b: { x: number; z: number; h: number; v: number }) {
   }
   return hit;
 }
+/** 自動導航用：目前畫面上的蚵棚位置（圓心近似） */
+export function rackNavPoints() {
+  return racks.map(r => ({ x: r.x, z: r.z }));
+}
 /** 下船前：在碼頭邊、身上有船貨就先賣掉 */
 export async function rackBeforeLeave() {
   const b = C?.myBoat();

@@ -23,7 +23,13 @@ import { fogCullHidden, beyondFogFar, fogDrawRange } from '../fogCull';
 import { plazaSfxAudible } from '../sfxHear';
 import { poseRider, swimPetSpot } from './boatPose';
 import { makePlazaSea, type PlazaSea } from './boatScene';
-import { openRacks, closeRacks, onRackSnap, onRackUpd, onRackGone, onRackStolen, onCargo, onLoad, rackSpill, rackSlow, rackPush, rackBeforeLeave, rackKey, tickRacks, rackDbg } from './plazaRacks';
+import { openRacks, closeRacks, onRackSnap, onRackUpd, onRackGone, onRackStolen, onCargo, onLoad, rackSpill, rackSlow, rackPush, rackBeforeLeave, rackKey, tickRacks, rackDbg, rackNavPoints } from './plazaRacks';
+import {
+  loadBoatAp, saveBoatAp, stepBoatAutopilot, boatApManualInterrupt,
+  boatStaticNavObs, boatPeerNavObs, boatRackNavObs, newBoatApRuntime,
+  BOAT_AP_ROUTE_LABEL, BOAT_AP_SPEED_LABEL,
+  type BoatApSettings, type BoatApRuntime, type BoatApRoute, type BoatApSpeed,
+} from './boatAutopilot';
 import type { RadarPlayer } from './rackRadar';
 import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow } from './plazaFish';
 import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT } from './fishLogic';
@@ -81,6 +87,8 @@ export type PlazaBoatDeps = {
   addFishGear?: (id: string, d: number) => void;
   fishOyster?: () => number;
   useFishOyster?: () => void;
+  /** 是否擁有並啟用自動舵機（雜貨店廣場外觀／gearOn） */
+  hasAutoHelm?: () => boolean;
 };
 
 type Mode = 'walk' | 'boat' | 'swim';
@@ -115,7 +123,15 @@ let ownAnchors: THREE.Object3D[] = [];
 let localOnly = false, localNoticed = false;
 let driveAcc = 0, swimAcc = 0, ramCd = 0, throwCd = 0, throwAnim = 0, mySway = 0, busy = false, splashT = 0, t = 0;
 let prompt: Prompt | null = null;
-let ui: { root: HTMLDivElement; act: HTMLButtonElement; shell: HTMLButtonElement; dive: HTMLButtonElement; note: HTMLDivElement; dock: HTMLDivElement; dockArrow: HTMLElement; dockLbl: HTMLSpanElement; spd: HTMLDivElement; spdV: HTMLElement; spdZ: HTMLElement; spdTip: HTMLElement } | null = null;
+let ui: {
+  root: HTMLDivElement; act: HTMLButtonElement; shell: HTMLButtonElement; dive: HTMLButtonElement; note: HTMLDivElement;
+  dock: HTMLDivElement; dockArrow: HTMLElement; dockLbl: HTMLSpanElement;
+  spd: HTMLDivElement; spdV: HTMLElement; spdZ: HTMLElement; spdTip: HTMLElement;
+  ap: HTMLDivElement;
+} | null = null;
+let ap: BoatApSettings = loadBoatAp();
+let apRt: BoatApRuntime = newBoatApRuntime();
+const staticNavObs = boatStaticNavObs();
 let resyncT = 0;
 // 漂流箱（伺服器給位置；撈到由伺服器判定）
 let drifts: DriftBox[] = [];
@@ -167,6 +183,42 @@ function buildUi() {
   spdRow.append(spdV, spdU, spdZ);
   const spdTip = document.createElement('div'); spdTip.className = 'bspTip';
   spd.append(spdRow, spdTip); root.appendChild(spd);
+  const apEl = document.createElement('div'); apEl.id = 'boatAp'; apEl.setAttribute('role', 'group'); apEl.setAttribute('aria-label', '自動駕駛');
+  apEl.innerHTML = `<button type="button" class="bapToggle" data-ap="tog">自動駕駛：關</button>`
+    + `<div class="bapRow"><span class="bapLbl">路線</span>`
+    + `<button type="button" class="bapChip" data-ap="route" data-v="wander">${BOAT_AP_ROUTE_LABEL.wander}</button>`
+    + `<button type="button" class="bapChip" data-ap="route" data-v="loop">${BOAT_AP_ROUTE_LABEL.loop}</button></div>`
+    + `<div class="bapRow"><span class="bapLbl">船速</span>`
+    + `<button type="button" class="bapChip" data-ap="spd" data-v="slow">${BOAT_AP_SPEED_LABEL.slow}</button>`
+    + `<button type="button" class="bapChip" data-ap="spd" data-v="mid">${BOAT_AP_SPEED_LABEL.mid}</button>`
+    + `<button type="button" class="bapChip" data-ap="spd" data-v="fast">${BOAT_AP_SPEED_LABEL.fast}</button></div>`
+    + `<div class="bapHint">手動油門／轉向會關掉自動駕駛</div>`;
+  apEl.addEventListener('pointerdown', e => e.stopPropagation());
+  apEl.addEventListener('click', e => {
+    e.stopPropagation();
+    const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+    if (!t) return;
+    const kind = t.dataset.ap;
+    if (kind === 'tog') {
+      ap.on = !ap.on;
+      if (ap.on) {
+        const b = boats[myBoat];
+        if (b) { apRt.wander.wx = b.x; apRt.wander.wz = b.z; }
+        toast('自動駕駛開啟', '#9fe0ff', 1.6);
+      } else toast('自動駕駛關閉', '#9fe0ff', 1.4);
+      saveBoatAp(ap); syncApUi(); return;
+    }
+    if (kind === 'route') {
+      const v = t.dataset.v as BoatApRoute;
+      if (v === 'wander' || v === 'loop') { ap.route = v; saveBoatAp(ap); syncApUi(); }
+      return;
+    }
+    if (kind === 'spd') {
+      const v = t.dataset.v as BoatApSpeed;
+      if (v === 'slow' || v === 'mid' || v === 'fast') { ap.speed = v; saveBoatAp(ap); syncApUi(); }
+    }
+  });
+  root.appendChild(apEl);
   // 碼頭方向指示：碼頭不在畫面內（或很遠）時，貼在畫面邊緣指向碼頭
   const dock = document.createElement('div'); dock.id = 'boatDockInd'; dock.setAttribute('aria-hidden', 'true');
   dock.innerHTML = `<i class="dockArrow"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M13 8.5l3.5 3.5-3.5 3.5"/></svg></i><span class="dockLbl"></span>`;
@@ -175,7 +227,26 @@ function buildUi() {
   tap(act, () => doPrompt()); tap(shell, () => throwFromBoat()); tap(dive, () => { if (mode === 'walk') void diveFromIslet(); else void jumpIn(); });
   for (const b of [act, shell, dive]) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
   document.body.appendChild(root);
-  ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip };
+  ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip, ap: apEl };
+  syncApUi();
+}
+function stopAutopilot(msg?: string) {
+  if (!ap.on) return;
+  ap.on = false;
+  syncApUi();
+  if (msg) toast(msg, '#9fe0ff', 1.6);
+}
+function syncApUi() {
+  if (!ui) return;
+  const own = !!D?.hasAutoHelm?.();
+  const drive = mode === 'boat' && mySeat === 0;
+  ui.ap.classList.toggle('on', own && drive);
+  document.body.classList.toggle('plazaApOn', ap.on && drive);
+  const tog = ui.ap.querySelector('.bapToggle') as HTMLButtonElement | null;
+  if (tog) tog.textContent = ap.on ? '自動駕駛：開' : '自動駕駛：關';
+  tog?.classList.toggle('sel', ap.on);
+  ui.ap.querySelectorAll<HTMLButtonElement>('.bapChip[data-ap="route"]').forEach(b => b.classList.toggle('sel', b.dataset.v === ap.route));
+  ui.ap.querySelectorAll<HTMLButtonElement>('.bapChip[data-ap="spd"]').forEach(b => b.classList.toggle('sel', b.dataset.v === ap.speed));
 }
 function syncUi() {
   if (!ui) return;
@@ -225,6 +296,7 @@ function note(s: string) { if (ui) { ui.note.textContent = s; ui.note.classList.
 /** 駕駛開船時的提醒（拖釣／撞船／本機預覽）併進船速框第二行，不再另開一塊提示 */
 function boatDriveTip(): string {
   if (mode !== 'boat' || mySeat !== 0 || myBoat < 0) return '';
+  if (ap.on) return `自動駕駛・${BOAT_AP_ROUTE_LABEL[ap.route]}・${BOAT_AP_SPEED_LABEL[ap.speed]}`;
   if (localOnly) return '只有你看得到（伺服器未更新）';
   if (boatTrollingNow()) return TROLL_DRIVE_TIP;
   return Math.abs(boats[myBoat].v) >= PB.ramSpeed ? '全速：撞到有人的船會把人撞下水' : '';
@@ -245,6 +317,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
   boats = Array.from({ length: PB.count }, (_, i) => newBoat(i));
   drifts = []; driftBusy = false; driftCd = 0; isletFogHid = false; toiletFogHid = false; toiletHinted = false;
   swimmers.clear(); mode = 'walk'; myBoat = mySeat = -1; localOnly = false; localNoticed = false; prompt = null; busy = false; camSnap = true;
+  ap = loadBoatAp(); apRt = newBoatApRuntime();
   buildUi();
   const c = deps.client();
   if (c) {
@@ -609,7 +682,9 @@ async function board(id: number, seat: number) {
   }
   if (r.boat) onSeats(r.boat, true);
   mountMe(id, r.seat ?? seat);
+  ap.on = false; syncApUi();
   toast(mySeat === 0 ? '上船了！W／S 油門、A／D 轉向' : '上船了！坐穩了', '#9fe0ff', 1.6);
+  if (mySeat === 0 && D?.hasAutoHelm?.()) toast('有自動舵機：左上可開自動駕駛', '#9fe0ff', 2.2);
 }
 const ERR: Record<string, string> = {
   timeout: '連線卡住了，正在重新連線，等一下再試', not_joined: '重新連線中，等一下再試', offline: '還沒連上線，等一下再試',
@@ -620,6 +695,7 @@ async function leaveBoat() {
   const b = boats[myBoat]; if (!b || !D || busy) return;
   const spot = landSpot(b.x, b.z); if (!spot) { toast('靠近碼頭、岸邊或沙洲再下船', '#ffb08a'); return; }
   const yaw = Math.atan2(-(spot.x - b.x), -(spot.z - b.z));
+  stopAutopilot();
   if (mySeat === 0) { b.v = 0; b.tv = 0; }
   // 身上有蚵串：下船前先在碼頭賣掉
   if (!localOnly && !b.fake) await rackBeforeLeave();
@@ -636,6 +712,7 @@ async function leaveBoat() {
 async function jumpIn() {
   if (mode !== 'boat' || !D || busy) return;
   const b = boats[myBoat]; if (!b) return;
+  stopAutopilot();
   const [fx, fz] = fwd(b.h), sx = -fz, sz = fx;
   const side = mySeat % 2 ? 1 : -1;
   const x = b.x + sx * 2.2 * side, z = b.z + sz * 2.2 * side;
@@ -811,7 +888,23 @@ function input() {
     shift: walkKeys.has('ShiftLeft') || walkKeys.has('ShiftRight'),
     maxSpd: PB.maxSpd,
   });
-  return { thr, steer: Math.max(-1, Math.min(1, steer)) };
+  steer = Math.max(-1, Math.min(1, steer));
+  // 自動駕駛：手動介入就關掉；否則用導航模組輸出
+  if (ap.on && mode === 'boat' && mySeat === 0) {
+    if (boatApManualInterrupt(thr, steer)) {
+      stopAutopilot('已改手動駕駛');
+      return { thr, steer };
+    }
+    const b = boats[myBoat];
+    if (!b) return { thr: 0, steer: 0 };
+    const obs = [
+      ...staticNavObs,
+      ...boatPeerNavObs(b.id, boats),
+      ...boatRackNavObs(rackNavPoints()),
+    ];
+    return stepBoatAutopilot(b, ap, apRt, obs);
+  }
+  return { thr, steer };
 }
 
 let lastCam: THREE.Camera | null = null;
@@ -1031,6 +1124,7 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
   // 5) 提示按鈕
   prompt = D.canAct() || mode !== 'walk' ? findPrompt() : null;
   syncUi();
+  syncApUi();
   // 開船提示改放船速框第二行；#boatNote 只留給游泳
   if (mode === 'swim') note('游回碼頭或岸邊，或游到慢下來的船旁邊');
   else note('');

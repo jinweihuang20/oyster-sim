@@ -6196,6 +6196,7 @@ function startPlazaBoats() {
       addFishGear: (id, d) => { save.meds[id] = Math.max(0, (save.meds[id] ?? 0) + d); persist(); },
       fishOyster: () => oysterLeft(taipeiDay(Date.now()), save.meds.fishOyDay ?? 0, save.meds.fishOyUsed ?? 0),
       useFishOyster: () => { const d = taipeiDay(Date.now()); if (save.meds.fishOyDay !== d) { save.meds.fishOyDay = d; save.meds.fishOyUsed = 0; } save.meds.fishOyUsed = (save.meds.fishOyUsed ?? 0) + 1; persist(); },
+      hasAutoHelm: () => gearOn('autoHelm'),
       smoke: () => (boatSmoke ? { puffK: puffVisualK(), inhale: puffInhaleK(), away: puffAwayT, flick: puffFlickT } : null),
       throwShell: (from, target, to) => {
         const sh = new THREE.Mesh(halfGeo, shellBotMat);

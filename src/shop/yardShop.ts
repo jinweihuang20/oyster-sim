@@ -93,11 +93,17 @@ export const COSMETICS = [
   { id: 'goldPipe', n: '金煙菸斗', price: 150000, good: '廣場吐出的煙和菸頭的煙會帶一層溫潤金霧', ic: 'pipe' },
   { id: 'seatCush', n: '專屬坐墊', price: 150000, good: '坐下時椅面鋪上赤金刺繡坐墊，別人看得到', ic: 'cushion' },
   { id: 'nameFrame', n: '金箔名牌框', price: 300000, good: '廣場頭頂名牌和全球排行榜的名字加上金箔外框', ic: 'frame' },
+  {
+    id: 'autoHelm', n: '自動舵機', price: 800000,
+    good: '開船時可開自動駕駛：自訂船速、隨機巡航或外圍繞圈，並閃避其他船（含空船）與海面障礙',
+    ic: 'helm',
+  },
 ];
 const COS_IC: Record<string, string> = {
   pipe: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 15h9l3-3 5 1"/><path d="M13 15c0 2.6-2.1 4.5-5 4.5"/></svg>',
   cushion: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M8 10l4 4 4-4"/></svg>',
   frame: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="6" y="8" width="12" height="8" rx="1"/></svg>',
+  helm: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 4v3M12 17v3M4 12h3M17 12h3"/></svg>',
 };
 export const KNIVES: Knife[] = [
   { id: 'basic', luck: 1, n: '舊蚵刀', price: 0, green: 1, speed: 1, steps: 0, stab: 1, seam: 1, blade: 0xd0d0d8, desc: '媽媽留下來的，普普通通' },
