@@ -205,6 +205,7 @@ function buildUi() {
         const b = boats[myBoat];
         if (b) { apRt.wander.wx = b.x; apRt.wander.wz = b.z; }
         apRt.via.until = 0;
+        apRt.path = []; apRt.pathI = 0; apRt.pathAge = 99;
         toast('自動駕駛開啟', '#9fe0ff', 1.6);
       } else toast('自動駕駛關閉', '#9fe0ff', 1.4);
       saveBoatAp(ap); syncApUi(); return;

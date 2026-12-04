@@ -12,8 +12,12 @@ import {
 import { FISH } from './fishLogic';
 import {
   stepAutoNav, navSteer, navSmooth, pickNavPoint, nearestObs, wrapAng, newNavAvoidSt, newNavViaSt, clearNavVia, navFwd,
+  navGoalPoint, corridorMinClear,
   type NavCircle, type NavGoal, type NavWanderSt, type NavAvoidSt, type NavViaSt,
 } from '../../nav/autoNav';
+import {
+  planStaticPath, filterStaticNavObs, staticObsHash, defaultInflatePad,
+} from '../../nav/gridPath';
 
 export const AUTO_HELM_ID = 'autoHelm';
 export const AUTO_HELM_PRICE = 800_000;
@@ -134,6 +138,13 @@ export type BoatApRuntime = {
   wander: NavWanderSt;
   avoid: NavAvoidSt;
   via: NavViaSt;
+  /** A* 折線航點 */
+  path: { x: number; z: number }[];
+  pathI: number;
+  pathGx: number;
+  pathGz: number;
+  pathHash: number;
+  pathAge: number;
   lx: number;
   lz: number;
   stillT: number;
@@ -150,9 +161,80 @@ export function newBoatApRuntime(x = 0, z = 0): BoatApRuntime {
     wander: { wx: x, wz: z },
     avoid: newNavAvoidSt(),
     via: newNavViaSt(),
+    path: [], pathI: 0, pathGx: x, pathGz: z, pathHash: 0, pathAge: 99,
     lx: x, lz: z, stillT: 0, escapeT: 0, escapeSteer: 0,
     smThr: 0, smSteer: 0, smH: 0, smHInit: false,
   };
+}
+
+const PATH_ARRIVE = 7;
+const PATH_REFRESH = 2.5;
+const PATH_INFLATE = () => defaultInflatePad(PB.hullR);
+
+function clearApPath(rt: BoatApRuntime) {
+  rt.path = []; rt.pathI = 0; rt.pathAge = 99;
+}
+
+/** loop 已在圈上：只追切線，不做每幀 A* */
+function loopOnRail(me: Hull, goal: NavGoal): boolean {
+  if (goal.kind !== 'loop') return false;
+  return Math.hypot(me.x - goal.cx, me.z - goal.cz) <= goal.radius * 1.12;
+}
+
+function ensureApPath(
+  me: Hull,
+  final: { x: number; z: number },
+  rt: BoatApRuntime,
+  obstacles: readonly NavCircle[],
+  dt: number,
+  force = false,
+) {
+  rt.pathAge += dt;
+  const staticObs = filterStaticNavObs(obstacles);
+  const hash = staticObsHash(staticObs);
+  const goalMoved = Math.hypot(final.x - rt.pathGx, final.z - rt.pathGz) > 4;
+  const need =
+    force
+    || rt.path.length < 2
+    || goalMoved
+    || (rt.pathAge >= PATH_REFRESH && hash !== rt.pathHash);
+
+  // 目前路段被靜態堵住 → 重規劃
+  let blockedSeg = false;
+  if (!need && rt.pathI < rt.path.length) {
+    const wp = rt.path[rt.pathI];
+    if (corridorMinClear(me.x, me.z, wp.x, wp.z, staticObs, PATH_INFLATE() * 0.35, 10) < 0.4) {
+      blockedSeg = true;
+    }
+  }
+
+  if (!need && !blockedSeg) return;
+
+  const raw = planStaticPath(
+    me, final, boatSeaBounds(), staticObs, PATH_INFLATE(),
+  );
+  rt.pathHash = hash;
+  rt.pathGx = final.x; rt.pathGz = final.z;
+  rt.pathAge = 0;
+  if (raw.length >= 2) {
+    rt.path = raw;
+    rt.pathI = Math.min(1, raw.length - 1); // 0 是自己，從下一點開始追
+    clearNavVia(rt.via);
+  } else {
+    clearApPath(rt); // 失敗 → 交給 via／直追
+  }
+}
+
+function chaseFromPath(me: Hull, final: { x: number; z: number }, rt: BoatApRuntime): { x: number; z: number } {
+  while (rt.pathI < rt.path.length) {
+    const wp = rt.path[rt.pathI];
+    if (Math.hypot(wp.x - me.x, wp.z - me.z) <= PATH_ARRIVE) {
+      rt.pathI++;
+      continue;
+    }
+    return wp;
+  }
+  return final;
 }
 
 /** 拖釣時各速度檔對應的目標船速（m/s），落在 trollMin～trollMax */
@@ -178,19 +260,35 @@ export function stepBoatAutopilot(
     rt.smThr = 0; rt.smSteer = 0; rt.stillT = 0; rt.escapeT = 0; rt.smHInit = false;
     rt.avoid.side = 0; rt.avoid.t = 0;
     clearNavVia(rt.via);
+    clearApPath(rt);
     return { thr: 0, steer: 0 };
   }
   const dtCl = Math.min(0.1, Math.max(0.001, dt));
-  const goal = settings.route === 'loop' ? boatLoopGoal() : boatWanderGoal();
+  const routeGoal = settings.route === 'loop' ? boatLoopGoal() : boatWanderGoal();
 
   // 卡困：要真的幾乎沒動才算（轉圈不重置，但門檻拉高）
   const moved = Math.hypot(me.x - rt.lx, me.z - rt.lz);
   if (moved > 0.7) { rt.lx = me.x; rt.lz = me.z; rt.stillT = 0; }
   else if (rt.escapeT <= 0) rt.stillT += dtCl;
 
+  const agent = { x: me.x, z: me.z, h: me.h, v: me.v };
+  const final = navGoalPoint(agent, routeGoal, rt.wander, obstacles);
+
+  // 全域 A*：圈上只追切線；其餘追折線航點，失敗則 via 備援
+  let navGoal: NavGoal = routeGoal;
+  if (loopOnRail(me, routeGoal)) {
+    clearApPath(rt);
+  } else {
+    ensureApPath(me, final, rt, obstacles, dtCl);
+    if (rt.path.length >= 2) {
+      const chase = chaseFromPath(me, final, rt);
+      navGoal = { kind: 'point', x: chase.x, z: chase.z, arriveR: PATH_ARRIVE };
+    }
+  }
+
   const out = stepAutoNav({
-    agent: { x: me.x, z: me.z, h: me.h, v: me.v },
-    goal,
+    agent,
+    goal: navGoal,
     obstacles,
     bounds: boatSeaBounds(),
     boundsPad: 3.5,
@@ -198,7 +296,7 @@ export function stepBoatAutopilot(
     avoidPad: 1.35,
     wander: rt.wander,
     avoid: rt.avoid,
-    via: rt.via,
+    via: rt.path.length >= 2 ? undefined : rt.via, // 有 A* 就不跑單點 via
     horizon: 4.0,
     predDt: 0.22,
     dt: dtCl,
@@ -221,6 +319,7 @@ export function stepBoatAutopilot(
       rt.wander.wx = p.x; rt.wander.wz = p.z;
     }
     clearNavVia(rt.via);
+    clearApPath(rt);
     rt.stillT = 0;
   }
 
@@ -291,6 +390,8 @@ function cloneApRt(rt: BoatApRuntime): BoatApRuntime {
     wander: { wx: rt.wander.wx, wz: rt.wander.wz },
     avoid: { side: rt.avoid.side, t: rt.avoid.t },
     via: { x: rt.via.x, z: rt.via.z, until: rt.via.until },
+    path: rt.path.map(p => ({ ...p })),
+    pathI: rt.pathI, pathGx: rt.pathGx, pathGz: rt.pathGz, pathHash: rt.pathHash, pathAge: rt.pathAge,
     lx: rt.lx, lz: rt.lz, stillT: rt.stillT, escapeT: rt.escapeT, escapeSteer: rt.escapeSteer,
     smThr: rt.smThr, smSteer: rt.smSteer, smH: rt.smH, smHInit: rt.smHInit,
   };

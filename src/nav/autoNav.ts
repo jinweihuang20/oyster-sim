@@ -218,6 +218,13 @@ function pickLoopEntry(
   return { x: bestX, z: bestZ };
 }
 
+/** 解析最終導航目標（wander／loop／point），供全域 A* 使用 */
+export function navGoalPoint(
+  agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefined, obs: readonly NavCircle[],
+): { x: number; z: number; arriveR: number } {
+  return targetOf(agent, goal, wander, obs);
+}
+
 function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefined, obs: readonly NavCircle[]): { x: number; z: number; arriveR: number } {
   if (goal.kind === 'point') return { x: goal.x, z: goal.z, arriveR: goal.arriveR ?? 2.5 };
   if (goal.kind === 'loop') {

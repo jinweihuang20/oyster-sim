@@ -68,24 +68,26 @@ describe('boatAutopilot 避障範圍', () => {
     expect(Math.abs(wrapAng(o.heading - toRack))).toBeGreaterThan(0.25);
   });
 
-  it('公共棚帶：自勘首段不朝最近棚中心硬切', () => {
+  it('公共棚帶：A* 折線＋首段不朝最近棚中心硬切', () => {
     const me = { x: -48, z: 0, h: Math.PI / 2, v: 2.8 };
     const rt = newBoatApRuntime(me.x, me.z);
     const obs = [...boatStaticNavObs(), ...boatRackNavObs(PUB_RACKS)];
     const settings = { on: true, route: 'wander' as const, speed: 'mid' as const };
     rt.wander = { wx: -120, wz: 0 }; // 對岸，直線易穿棚
-    let steerSum = 0;
     let thrSum = 0;
     for (let i = 0; i < 20; i++) {
       const o = stepBoatAutopilot(me, settings, rt, obs, 1 / 30);
       thrSum += o.thr;
-      steerSum += o.steer;
     }
     expect(thrSum / 20).toBeGreaterThan(0.1);
-    // via／避障應讓平均舵角明顯偏離 0（不會一直直推）
-    expect(Math.abs(steerSum / 20) + (rt.via.until > 0 ? 0.2 : 0)).toBeGreaterThan(0.05);
+    // 應排出 A* 路徑（失敗才走 via）
+    expect(rt.path.length >= 2 || rt.via.until > 0).toBe(true);
+    if (rt.path.length >= 2) {
+      const wp = rt.path[Math.min(rt.pathI, rt.path.length - 1)];
+      // 第一個追蹤點不應落在最近公共棚圓心附近
+      expect(Math.hypot(wp.x - (-52), wp.z - (-24))).toBeGreaterThan(8);
+    }
     const toNearest = navHeadingTo(me.x, me.z, -52, -24);
-    // 平滑航向不應貼齊最近棚
     if (rt.smHInit) {
       expect(Math.abs(wrapAng(rt.smH - toNearest))).toBeGreaterThan(0.15);
     }
