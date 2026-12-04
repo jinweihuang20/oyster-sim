@@ -271,4 +271,34 @@ describe('boatAutopilot 避障範圍', () => {
       }
     }
   });
+
+  it('有 A* 折線時舵向跟航點，不被旁邊靜態棚拉開', () => {
+    const g = boatLoopGoal();
+    expect(g.kind).toBe('loop');
+    if (g.kind !== 'loop') return;
+    const me = {
+      x: g.cx + (g.rx ?? g.radius) * 0.95,
+      z: g.cz + 8,
+      h: loopTangentHeading(g.cx + (g.rx ?? g.radius) * 0.95, g.cz + 8, g),
+      v: 3.2,
+    };
+    const rt = newBoatApRuntime(me.x, me.z);
+    const obs = [...boatStaticNavObs(), ...boatRackNavObs(PUB_RACKS)];
+    const settings = { on: true, route: 'loop' as const, speed: 'mid' as const };
+    let aligned = 0;
+    let frames = 0;
+    for (let i = 0; i < 60; i++) {
+      const o = stepBoatAutopilot(me, settings, rt, obs, 1 / 30);
+      if (rt.path.length >= 2) {
+        frames++;
+        const wp = rt.path[Math.min(rt.pathI, rt.path.length - 1)];
+        const toWp = navHeadingTo(me.x, me.z, wp.x, wp.z);
+        if (Math.abs(wrapAng(rt.smH - toWp)) < 0.85) aligned++;
+        expect(o.thr).toBeGreaterThan(0.15);
+      }
+      stepPlazaBoat(me, o.thr, o.steer, 1 / 30);
+    }
+    expect(frames).toBeGreaterThan(10);
+    expect(aligned / frames).toBeGreaterThan(0.55);
+  });
 });

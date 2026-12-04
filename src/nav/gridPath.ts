@@ -220,3 +220,11 @@ export function filterStaticNavObs(obs: readonly NavCircle[]): NavCircle[] {
     return vx * vx + vz * vz < 0.2;
   });
 }
+
+/** 有明顯速度的 peer（局部 VO 用；靜態交給 A*） */
+export function filterDynamicNavObs(obs: readonly NavCircle[]): NavCircle[] {
+  return obs.filter(c => {
+    const vx = c.vx ?? 0, vz = c.vz ?? 0;
+    return vx * vx + vz * vz >= 0.2;
+  });
+}

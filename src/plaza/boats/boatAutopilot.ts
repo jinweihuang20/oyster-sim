@@ -13,7 +13,7 @@ import {
 import { FISH } from './fishLogic';
 import {
   stepAutoNav, navSteer, navSmooth, pickNavPoint, nearestObs, wrapAng, newNavAvoidSt, newNavViaSt, clearNavVia, navFwd,
-  navGoalPoint, corridorMinClear, loopNormDist, navHeadingTo, blockedAt,
+  navGoalPoint, corridorMinClear, loopNormDist, navHeadingTo, blockedAt, segClearToCircle,
   type NavCircle, type NavGoal, type NavWanderSt, type NavAvoidSt, type NavViaSt,
 } from '../../nav/autoNav';
 import {
@@ -363,6 +363,7 @@ function ensureApPath(
   }
 }
 
+/** 沿 A* 折線取目前航點；略超前一格當胡蘿蔔，減少貼格抖舵 */
 function chaseFromPath(me: Hull, final: { x: number; z: number }, rt: BoatApRuntime): { x: number; z: number } {
   while (rt.pathI < rt.path.length) {
     const wp = rt.path[rt.pathI];
@@ -370,9 +371,42 @@ function chaseFromPath(me: Hull, final: { x: number; z: number }, rt: BoatApRunt
       rt.pathI++;
       continue;
     }
+    // 下一格若幾乎同向且更遠，追更遠的（胡蘿蔔）
+    if (rt.pathI + 1 < rt.path.length) {
+      const n = rt.path[rt.pathI + 1];
+      const d0 = Math.hypot(wp.x - me.x, wp.z - me.z);
+      const d1 = Math.hypot(n.x - me.x, n.z - me.z);
+      if (d0 < 12 && d1 > d0 + 2) return n;
+    }
     return wp;
   }
   return final;
+}
+
+/**
+ * 跟 A* 時的局部障礙：動態 peer 全留；靜態只留「擋在目前追點線段」或貼很近的，
+ * 否則遠方棚會把預測取樣從航線拉開。
+ */
+function localObsWhileFollowingPath(
+  me: Hull,
+  chase: { x: number; z: number },
+  obstacles: readonly NavCircle[],
+): NavCircle[] {
+  const out: NavCircle[] = [];
+  for (const c of obstacles) {
+    const vx = c.vx ?? 0, vz = c.vz ?? 0;
+    if (vx * vx + vz * vz >= 0.2) {
+      out.push(c);
+      continue;
+    }
+    const near = Math.hypot(c.x - me.x, c.z - me.z) - c.r;
+    if (near < 5.5) {
+      out.push(c);
+      continue;
+    }
+    if (segClearToCircle(me.x, me.z, chase.x, chase.z, c) < 1.2) out.push(c);
+  }
+  return out;
 }
 
 /** 拖釣時各速度檔對應的目標船速（m/s） */
@@ -448,17 +482,25 @@ export function stepBoatAutopilot(
     }
   }
 
+  // 已有 A*：遠方靜態交給折線；局部只留動態 peer＋擋在目前追點航段上的近場靜態（免跟棚互搶）
+  const followingAst = rt.path.length >= 2;
+  const chasePt = navGoal.kind === 'point' ? { x: navGoal.x, z: navGoal.z } : null;
+  const localObs = followingAst && chasePt
+    ? localObsWhileFollowingPath(me, chasePt, obstacles)
+    : obstacles;
+  if (followingAst) clearNavVia(rt.via);
+
   const out = stepAutoNav({
     agent,
     goal: navGoal,
-    obstacles,
+    obstacles: localObs,
     bounds: boatSeaBounds(),
     boundsPad: 3.5,
     look: 16,
     avoidPad: 1.35,
     wander: rt.wander,
     avoid: rt.avoid,
-    via: rt.path.length >= 2 ? undefined : rt.via,
+    via: followingAst ? undefined : rt.via,
     horizon: 4.0,
     predDt: 0.22,
     dt: dtCl,
