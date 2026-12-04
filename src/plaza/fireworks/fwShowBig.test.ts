@@ -154,7 +154,7 @@ describe('煙火大秀：選單', () => {
     expect(FW_SHOW_SECS.map(fwSecLabel)).toEqual(['30 秒', '1 分', '2 分', '3 分', '5 分']);
     expect([...FW_SHOW_MODES]).toEqual(['random', 'choreo']);
     expect(FW_TYPES.length).toBe(13);
-    expect(fwErrText('show_running')).toContain('大秀');
+    expect(fwErrText('show_running')).toContain('天空秀');
     expect(fwErrText('no_show')).toContain('沒有');
     expect(fwErrText('bad_mode')).toContain('不認得');
   });

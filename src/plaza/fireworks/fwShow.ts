@@ -81,8 +81,8 @@ export const FW_COLOR_LABEL: Record<FwColor, string> = { random: '隨機', red: 
 export const FW_ICON_IDS = {
   btn: 'fw', peony: 'fwPeony', willow: 'fwWillow', ring: 'fwRing', heart: 'fwHeart', salvo: 'fwSalvo', random: 'fwRandom', close: 'fwClose',
   chrysanthemum: 'fwChrys', palm: 'fwPalm', crossette: 'fwCross', kamuro: 'fwKamuro', strobe: 'fwStrobe', pistil: 'fwPistil', saturn: 'fwSaturn', smiley: 'fwSmiley',
-  show: 'fwShow', choreo: 'fwChoreo', stop: 'fwStop', time: 'fwTime',
-} as const satisfies Record<FwType | 'btn' | 'random' | 'close' | 'show' | 'choreo' | 'stop' | 'time', string>;
+  show: 'fwShow', choreo: 'fwChoreo', stop: 'fwStop', time: 'fwTime', drone: 'fwDrone',
+} as const satisfies Record<FwType | 'btn' | 'random' | 'close' | 'show' | 'choreo' | 'stop' | 'time' | 'drone', string>;
 export const fwIcon = (k: keyof typeof FW_ICON_IDS) => `<i class="ic ic-${FW_ICON_IDS[k]}" aria-hidden="true"></i>`;
 
 export const isFwType = (t: unknown): t is FwType => typeof t === 'string' && (FW_TYPES as readonly string[]).includes(t);
@@ -514,8 +514,8 @@ export function fwErrText(err: string | undefined, waitMs?: number) {
   switch (err) {
     case 'forbidden': return '這個號碼不能放煙火';
     case 'cooldown': return `煙火還在準備，${Math.max(1, Math.ceil((waitMs ?? 0) / 1000))} 秒後再放`;
-    case 'show_running': return '煙火大秀正在放，等這場放完';
-    case 'no_show': return '現在沒有在放的煙火';
+    case 'show_running': return '天空秀正在放，等這場放完';
+    case 'no_show': return '現在沒有在放的表演';
     case 'slow': return '按太快了，稍等一下';
     case 'not_joined': case 'offline': case 'timeout': return '連線不穩，等重新連上再放';
     case 'old_server': return '伺服器還沒開放這個功能';
