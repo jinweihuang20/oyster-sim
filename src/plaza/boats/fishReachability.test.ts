@@ -1,7 +1,7 @@
 /**
  * t2213u／t2214u：中魚條件可達性。
  * 鎖住客戶端／伺服器重複的海面邊界、地點半徑、拖釣船速；確認深水、蚵棚、馬桶、沙洲都在玩家到得了的範圍內；
- * 空船可以穩定開到拖釣快檔（≥3.0 且 ≤3.5）；商店買得到指定餌；舊魚的深水／夜釣加成不是只在到不了的地方才有。
+ * 空船可以穩定開到拖釣快檔（≥ trollFastV 且 ≤ trollMaxV）；商店買得到指定餌；舊魚的深水／夜釣加成不是只在到不了的地方才有。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -29,7 +29,7 @@ function distToShore(x: number, z: number) {
 }
 
 /** 伺服器 FishDeepR／FishRackR／FishDockR／FishToiletSpotR／FishIsletSpotR／FishFastTrollV（客戶端提示沒單獨存，這裡鎖定） */
-const DEEP_R = 35, RACK_R = 9, DOCK_R = 10, TOILET_SPOT_R = 12, ISLET_SPOT_R = 16, FAST_TROLL_V = 3.0;
+const DEEP_R = 35, RACK_R = 9, DOCK_R = 10, TOILET_SPOT_R = 12, ISLET_SPOT_R = 16, FAST_TROLL_V = 3.5;
 const SEA_BOX = { x0: -140, x1: -25, z0: -75, z1: 75 } as const;
 const JOY_DEAD = 0.15;
 const PUBLIC_RACKS: readonly [number, number][] = [
@@ -53,9 +53,9 @@ describe('中魚條件可達性：邊界常數', () => {
 
   it('拖釣船速、拋距、駕駛上限', () => {
     expect(FISH.trollMinV).toBe(0.8);
-    expect(FISH.trollMaxV).toBe(3.5);
+    expect(FISH.trollMaxV).toBe(5.5);
     expect(FISH.trollFastV).toBe(FAST_TROLL_V);
-    expect(FISH.tooFastV).toBe(4.5);
+    expect(FISH.tooFastV).toBe(6.5);
     expect(FAST_TROLL_V).toBeLessThanOrEqual(FISH.trollMaxV);
     expect(FAST_TROLL_V).toBeGreaterThanOrEqual(FISH.trollMinV);
     expect(FISH.driverMaxV).toBe(0.55); // 伺服器 0.6，客戶端比較嚴
@@ -140,8 +140,8 @@ describe('中魚條件可達性：地點與船速', () => {
     expect(ISLET_SPOT_R).toBeGreaterThan(ISLET.r);
   });
 
-  it('空船類比搖桿可以穩定停在拖釣快檔 3.2（≥3.0 且 ≤3.5）', () => {
-    const target = 3.2;
+  it('空船類比搖桿可以穩定停在拖釣快檔巡航（≥ trollFastV 且 ≤ trollMaxV）', () => {
+    const target = FISH.trollCruiseV;
     const thr = target / PB.maxSpd;
     expect(thr).toBeGreaterThan(JOY_DEAD);
     expect(thr).toBeLessThan(1);
@@ -150,19 +150,19 @@ describe('中魚條件可達性：地點與船速', () => {
     expect(Math.abs(b.v)).toBeCloseTo(target, 2);
     expect(Math.abs(b.v)).toBeGreaterThanOrEqual(FAST_TROLL_V);
     expect(Math.abs(b.v)).toBeLessThanOrEqual(FISH.trollMaxV);
-    // 沒在拖釣時，鍵盤滿油門仍是 7.5（超過拖釣上限和「太快沒魚」4.5）
+    // 沒在拖釣時，鍵盤滿油門仍是 7.5（超過拖釣上限和「太快沒魚」）
     const full = { x: -90, z: 20, h: 0, v: 0 };
     for (let i = 0; i < 180; i++) stepPlazaBoat(full, 1, 0, 1 / 60);
     expect(Math.abs(full.v)).toBeCloseTo(PB.maxSpd, 2);
     expect(PB.maxSpd).toBeGreaterThan(FISH.trollMaxV);
-    // 桌機 pointer:fine 會把虛擬搖桿藏起來；拖釣中按住 W 改鎖在 3.2
+    // 桌機 pointer:fine 會把虛擬搖桿藏起來；拖釣中按住 W 改鎖在快拖巡航
     const kThr = keyboardTrollThr(1, { joyActive: false, trolling: true, shift: false, maxSpd: PB.maxSpd });
     const keyed = { x: -90, z: 20, h: 0, v: 0 };
     for (let i = 0; i < 180; i++) stepPlazaBoat(keyed, kThr, 0, 1 / 60);
     expect(Math.abs(keyed.v)).toBeCloseTo(FISH.trollCruiseV, 2);
-    expect(Math.abs(keyed.v)).toBeGreaterThanOrEqual(3.0);
+    expect(Math.abs(keyed.v)).toBeGreaterThanOrEqual(FISH.trollFastV);
     expect(Math.abs(keyed.v)).toBeLessThanOrEqual(FISH.trollMaxV);
-    expect(FISH.trollCruiseV).toBeLessThan(4.5);
+    expect(FISH.trollCruiseV).toBeLessThan(FISH.tooFastV);
   });
 });
 

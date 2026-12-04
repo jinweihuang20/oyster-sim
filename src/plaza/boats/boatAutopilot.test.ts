@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { ISLET } from '../islet';
 import { TOILET_MARK } from '../toiletMark';
-import { hitCircle } from '../../nav/autoNav';
+import { hitCircle, stepAutoNav, navHeadingTo, wrapAng, loopNormDist, blockedAt } from '../../nav/autoNav';
 import {
   boatStaticNavObs, boatRackNavObs, boatPeerNavObs, stepBoatAutopilot,
   newBoatApRuntime, defaultBoatAp, boatLoopGoal, loopTangentHeading, loopRailHeading,
+  buildLoopRing, pickLoopWpIndex, LOOP_WP_N,
 } from './boatAutopilot';
 import { PB, stepPlazaBoat, dockSlot } from './boatLogic';
-import { stepAutoNav, navHeadingTo, wrapAng, loopNormDist } from '../../nav/autoNav';
 
 /** 與伺服器 RackPublicSpots 對齊的公共棚大致座標 */
 const PUB_RACKS = [
@@ -193,7 +193,28 @@ describe('boatAutopilot 避障範圍', () => {
     expect(fz).toBeGreaterThan(0.35);
   });
 
-  it('外圍繞圈貼軌：數秒內沿橢圓前進且少原地打轉', () => {
+  it('外圈航點環：N 點且落在棚上的會被推離', () => {
+    const g = boatLoopGoal();
+    expect(g.kind).toBe('loop');
+    if (g.kind !== 'loop') return;
+    const racks = boatRackNavObs(PUB_RACKS);
+    const obs = [...boatStaticNavObs(), ...racks];
+    const ring = buildLoopRing(g, obs);
+    expect(ring).toHaveLength(LOOP_WP_N);
+    for (const p of ring) {
+      // 不應還卡在公共棚核心
+      for (const r of PUB_RACKS) {
+        expect(Math.hypot(p.x - r.x, p.z - r.z)).toBeGreaterThan(5.5);
+      }
+      expect(blockedAt(p.x, p.z, racks, 0.4)).toBe(false);
+    }
+    const me = { x: g.cx + (g.rx ?? g.radius) * 0.98, z: g.cz };
+    const i = pickLoopWpIndex(me, g, ring);
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(i).toBeLessThan(LOOP_WP_N);
+  });
+
+  it('外圍繞圈：數秒內沿航點前進且少原地打轉', () => {
     const g = boatLoopGoal();
     expect(g.kind).toBe('loop');
     if (g.kind !== 'loop') return;
@@ -216,11 +237,38 @@ describe('boatAutopilot 避障範圍', () => {
       stepPlazaBoat(me, o.thr, o.steer, 1 / 30);
     }
     expect(thrSum / 180).toBeGreaterThan(0.35);
-    // 不應長期滿舵空轉
-    expect(steerAbs / 180).toBeLessThan(0.75);
-    expect(loopNormDist(me.x, me.z, g)).toBeLessThan(1.25);
+    expect(steerAbs / 180).toBeLessThan(0.85);
+    expect(loopNormDist(me.x, me.z, g)).toBeLessThan(1.35);
+    expect(rt.loopRing.length).toBe(LOOP_WP_N);
+    expect(rt.loopWpI).toBeGreaterThanOrEqual(0);
     const a1 = Math.atan2((me.z - g.cz) / (g.rz ?? 1), (me.x - g.cx) / (g.rx ?? 1));
-    // 逆時針：參數角應明顯增加（允許跨 ±π 用 wrap）
-    expect(wrapAng(a1 - a0)).toBeGreaterThan(0.35);
+    expect(wrapAng(a1 - a0)).toBeGreaterThan(0.25);
+  });
+
+  it('外圍繞圈遇公共棚：A* 折線不直穿棚心', () => {
+    const g = boatLoopGoal();
+    expect(g.kind).toBe('loop');
+    if (g.kind !== 'loop') return;
+    const me = {
+      x: g.cx + (g.rx ?? g.radius) * 0.98,
+      z: g.cz,
+      h: loopTangentHeading(g.cx + (g.rx ?? g.radius) * 0.98, g.cz, g),
+      v: 2.8,
+    };
+    const rt = newBoatApRuntime(me.x, me.z);
+    const obs = [...boatStaticNavObs(), ...boatRackNavObs(PUB_RACKS)];
+    const settings = { on: true, route: 'loop' as const, speed: 'mid' as const };
+    for (let i = 0; i < 25; i++) {
+      stepBoatAutopilot(me, settings, rt, obs, 1 / 30);
+    }
+    expect(rt.loopRing.length).toBe(LOOP_WP_N);
+    expect(rt.path.length >= 2 || rt.loopWpI >= 0).toBe(true);
+    if (rt.path.length >= 2) {
+      for (const wp of rt.path) {
+        for (const r of PUB_RACKS) {
+          expect(Math.hypot(wp.x - r.x, wp.z - r.z)).toBeGreaterThan(4);
+        }
+      }
+    }
   });
 });

@@ -21,22 +21,22 @@ const NO_IDS = ['hamo', 'gusoku', 'nanyouhata', 'amadai', 'ishidai', 'akafude', 
 describe('船速區間與共用常數', () => {
   it('門檻跟拖釣範圍一致', () => {
     expect(FISH.trollMinV).toBe(0.8);
-    expect(FISH.trollFastV).toBe(3.0);
-    expect(FISH.trollMaxV).toBe(3.5);
-    expect(FISH.tooFastV).toBe(4.5);
+    expect(FISH.trollFastV).toBe(3.5);
+    expect(FISH.trollMaxV).toBe(5.5);
+    expect(FISH.tooFastV).toBe(6.5);
   });
 
-  it('區間邊界：含下限與拖釣上限，太快不咬是嚴格大於 4.5', () => {
+  it('區間邊界：含下限與拖釣上限，太快不咬是嚴格大於 tooFastV', () => {
     expect(boatSpdZone(0)).toBe('slow');
     expect(boatSpdZone(0.79)).toBe('slow');
     expect(boatSpdZone(0.8)).toBe('troll');
-    expect(boatSpdZone(2.9)).toBe('troll');
-    expect(boatSpdZone(3.0)).toBe('fast');
+    expect(boatSpdZone(3.49)).toBe('troll');
     expect(boatSpdZone(3.5)).toBe('fast');
-    expect(boatSpdZone(3.51)).toBe('toofast');
-    expect(boatSpdZone(4.5)).toBe('toofast');
-    expect(boatSpdZone(4.51)).toBe('nobite');
-    expect(boatSpdZone(-3.2)).toBe('fast');
+    expect(boatSpdZone(5.5)).toBe('fast');
+    expect(boatSpdZone(5.51)).toBe('toofast');
+    expect(boatSpdZone(6.5)).toBe('toofast');
+    expect(boatSpdZone(6.51)).toBe('nobite');
+    expect(boatSpdZone(-4.8)).toBe('fast');
     expect(BOAT_SPD_ZONE_LABEL.slow).toBe('太慢');
     expect(BOAT_SPD_ZONE_LABEL.troll).toBe('拖釣');
     expect(BOAT_SPD_ZONE_LABEL.fast).toBe('快拖');
@@ -69,13 +69,13 @@ describe('HUD 只在數值或區間變了才改文字', () => {
       set(n: string) { this._t = n; zWrites.push(n); },
     });
 
-    applyBoatSpdHud(el, 3.21);
-    applyBoatSpdHud(el, 3.24);
-    applyBoatSpdHud(el, 3.2);
-    expect(vWrites).toEqual(['3.2']);
+    applyBoatSpdHud(el, 4.81);
+    applyBoatSpdHud(el, 4.84);
+    applyBoatSpdHud(el, 4.8);
+    expect(vWrites).toEqual(['4.8']);
     expect(zWrites).toEqual(['快拖']);
-    applyBoatSpdHud(el, 3.6);
-    expect(vWrites).toEqual(['3.2', '3.6']);
+    applyBoatSpdHud(el, 5.6);
+    expect(vWrites).toEqual(['4.8', '5.6']);
     expect(zWrites).toEqual(['快拖', '太快']);
     expect(root.zone).toBe('toofast');
   });

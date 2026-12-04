@@ -1,7 +1,7 @@
 /**
  * 開船自動駕駛：薄適配層，核心避障／路線在 src/nav/autoNav.ts。
  * 含卡困偵測、倒車脫困、油門／轉向平滑、A* 靜態折線。
- * 外圍繞圈：貼橢圓軌道切線巡航；進場鎖定目標避免每幀重規劃。
+ * 外圍繞圈：橢圓離散成 N 航點，逐點 A* 導航（避開棚／岸等靜態物）。
  * 控制原則：前進優先，禁止無油門原地滿舵空轉。
  */
 import { ISLET } from '../islet';
@@ -13,7 +13,7 @@ import {
 import { FISH } from './fishLogic';
 import {
   stepAutoNav, navSteer, navSmooth, pickNavPoint, nearestObs, wrapAng, newNavAvoidSt, newNavViaSt, clearNavVia, navFwd,
-  navGoalPoint, corridorMinClear, loopNormDist, navHeadingTo,
+  navGoalPoint, corridorMinClear, loopNormDist, navHeadingTo, blockedAt,
   type NavCircle, type NavGoal, type NavWanderSt, type NavAvoidSt, type NavViaSt,
 } from '../../nav/autoNav';
 import {
@@ -150,8 +150,11 @@ export type BoatApRuntime = {
   pathGz: number;
   pathHash: number;
   pathAge: number;
-  /** 外圍繞圈進場鎖定點（避免切線目標每幀變導致狂重規劃） */
-  loopEntry: { x: number; z: number } | null;
+  /** 外圈離散航點（避開障礙後的世界座標） */
+  loopRing: { x: number; z: number }[];
+  loopRingHash: number;
+  /** 目前要追的外圈航點索引；<0＝尚未鎖定 */
+  loopWpI: number;
   lx: number;
   lz: number;
   stillT: number;
@@ -169,7 +172,7 @@ export function newBoatApRuntime(x = 0, z = 0): BoatApRuntime {
     avoid: newNavAvoidSt(),
     via: newNavViaSt(),
     path: [], pathI: 0, pathGx: x, pathGz: z, pathHash: 0, pathAge: 99,
-    loopEntry: null,
+    loopRing: [], loopRingHash: 0, loopWpI: -1,
     lx: x, lz: z, stillT: 0, escapeT: 0, escapeSteer: 0,
     smThr: 0, smSteer: 0, smH: 0, smHInit: false,
   };
@@ -178,15 +181,18 @@ export function newBoatApRuntime(x = 0, z = 0): BoatApRuntime {
 const PATH_ARRIVE = 7;
 const PATH_REFRESH = 2.5;
 const PATH_INFLATE = () => defaultInflatePad(PB.hullR);
+/** 外圈切成幾點；愈密愈貼橢圓，A* 段愈短 */
+export const LOOP_WP_N = 28;
+const LOOP_WP_ARRIVE = 11;
 
 function clearApPath(rt: BoatApRuntime) {
   rt.path = []; rt.pathI = 0; rt.pathAge = 99;
 }
 
-/** loop 已在橢圓軌道附近：只追切線，不做每幀 A* */
-function loopOnRail(me: Hull, goal: NavGoal): boolean {
-  if (goal.kind !== 'loop') return false;
-  return loopNormDist(me.x, me.z, goal) <= 1.12;
+function clearLoopRoute(rt: BoatApRuntime) {
+  rt.loopRing = [];
+  rt.loopRingHash = 0;
+  rt.loopWpI = -1;
 }
 
 /** 橢圓參數角上的切線航向（逆時針／順時針） */
@@ -200,7 +206,7 @@ export function loopTangentHeading(x: number, z: number, goal: Extract<NavGoal, 
   return Math.atan2(-tx, -tz);
 }
 
-/** 切線＋徑向修正：偏內推外、偏外拉回，減少甩出／切進 */
+/** 切線＋徑向修正（測試／輔助；主迴圈改走航點 A*） */
 export function loopRailHeading(me: Hull, goal: Extract<NavGoal, { kind: 'loop' }>): number {
   let h = loopTangentHeading(me.x, me.z, goal);
   const n = loopNormDist(me.x, me.z, goal);
@@ -212,6 +218,106 @@ export function loopRailHeading(me: Hull, goal: Extract<NavGoal, { kind: 'loop' 
     h = wrapAng(h + wrapAng(outward - h) * clamp((0.92 - n) / 0.25, 0, 0.45));
   }
   return h;
+}
+
+function loopAxesOf(goal: Extract<NavGoal, { kind: 'loop' }>) {
+  return {
+    rx: Math.max(8, goal.rx ?? goal.radius),
+    rz: Math.max(8, goal.rz ?? goal.radius),
+  };
+}
+
+/** 幾何點若撞靜態圓，先徑向再切向推到淨空處（給 A* 當可達終點） */
+function nudgeLoopPoint(
+  x: number, z: number,
+  cx: number, cz: number,
+  obs: readonly NavCircle[],
+  pad: number,
+): { x: number; z: number } {
+  if (!blockedAt(x, z, obs, pad)) return { x, z };
+  const dx = x - cx, dz = z - cz;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const tx = -uz, tz = ux;
+  for (let s = 1.04; s <= 1.45; s += 0.04) {
+    const qx = cx + ux * len * s, qz = cz + uz * len * s;
+    if (!blockedAt(qx, qz, obs, pad)) return { x: qx, z: qz };
+  }
+  for (let s = 0.96; s >= 0.62; s -= 0.04) {
+    const qx = cx + ux * len * s, qz = cz + uz * len * s;
+    if (!blockedAt(qx, qz, obs, pad)) return { x: qx, z: qz };
+  }
+  for (const side of [-1, 1] as const) {
+    for (let t = 3; t <= 22; t += 2.5) {
+      const qx = x + tx * side * t, qz = z + tz * side * t;
+      if (!blockedAt(qx, qz, obs, pad)) return { x: qx, z: qz };
+      // 切向＋略徑向
+      const qx2 = qx + ux * 4, qz2 = qz + uz * 4;
+      if (!blockedAt(qx2, qz2, obs, pad)) return { x: qx2, z: qz2 };
+    }
+  }
+  return { x, z };
+}
+
+/**
+ * 把外圈橢圓切成 N 點；落在障礙上的點徑向推開。
+ * 角度 0＝+x，逆時針遞增（與 loop 預設一致）。
+ */
+export function buildLoopRing(
+  goal: Extract<NavGoal, { kind: 'loop' }>,
+  staticObs: readonly NavCircle[],
+  n = LOOP_WP_N,
+  pad = PATH_INFLATE(),
+): { x: number; z: number }[] {
+  const { rx, rz } = loopAxesOf(goal);
+  const out: { x: number; z: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const x = goal.cx + Math.cos(a) * rx;
+    const z = goal.cz + Math.sin(a) * rz;
+    out.push(nudgeLoopPoint(x, z, goal.cx, goal.cz, staticObs, pad));
+  }
+  return out;
+}
+
+/** 選「順繞方向往前」最近的外圈航點（避免往回走） */
+export function pickLoopWpIndex(
+  me: { x: number; z: number },
+  goal: Extract<NavGoal, { kind: 'loop' }>,
+  ring: readonly { x: number; z: number }[],
+): number {
+  if (ring.length === 0) return -1;
+  const { rx, rz } = loopAxesOf(goal);
+  const ang = Math.atan2((me.z - goal.cz) / rz, (me.x - goal.cx) / rx);
+  const dir = goal.clockwise ? -1 : 1;
+  let best = 0;
+  let bestAhead = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i];
+    const a = Math.atan2((p.z - goal.cz) / rz, (p.x - goal.cx) / rx);
+    let da = wrapAng(a - ang) * dir;
+    if (da < 0.2) da += Math.PI * 2;
+    if (da < bestAhead) { bestAhead = da; best = i; }
+  }
+  return best;
+}
+
+function nextLoopWpIndex(i: number, n: number, clockwise: boolean) {
+  if (n <= 0) return -1;
+  return clockwise ? (i - 1 + n) % n : (i + 1) % n;
+}
+
+function ensureLoopRing(
+  rt: BoatApRuntime,
+  goal: Extract<NavGoal, { kind: 'loop' }>,
+  staticObs: readonly NavCircle[],
+) {
+  const hash = staticObsHash(staticObs);
+  if (rt.loopRing.length === LOOP_WP_N && rt.loopRingHash === hash) return;
+  rt.loopRing = buildLoopRing(goal, staticObs);
+  rt.loopRingHash = hash;
+  rt.loopWpI = -1;
+  clearApPath(rt);
 }
 
 function ensureApPath(
@@ -291,7 +397,7 @@ export function stepBoatAutopilot(
   if (!settings.on) {
     rt.smThr = 0; rt.smSteer = 0; rt.stillT = 0; rt.escapeT = 0; rt.smHInit = false;
     rt.avoid.side = 0; rt.avoid.t = 0;
-    rt.loopEntry = null;
+    clearLoopRoute(rt);
     clearNavVia(rt.via);
     clearApPath(rt);
     return { thr: 0, steer: 0 };
@@ -306,70 +412,34 @@ export function stepBoatAutopilot(
   if (moved > 0.55) { rt.lx = me.x; rt.lz = me.z; rt.stillT = 0; }
   else if (rt.escapeT <= 0) rt.stillT += dtCl;
 
-  const onRail = settings.route === 'loop' && routeGoal.kind === 'loop' && loopOnRail(me, routeGoal);
-
-  // —— 外圍繞圈貼軌：切線巡航，不跑預測取樣（避免跟軌道互搶打轉）——
-  if (onRail && routeGoal.kind === 'loop') {
-    rt.loopEntry = null;
-    clearApPath(rt);
-    clearNavVia(rt.via);
-    // 貼軌時大幅提高脫困門檻，避免輕微擦棚就倒車空轉
-    if (rt.escapeT > 0) {
-      rt.escapeT -= dtCl;
-    } else if (rt.stillT > 3.2 && Math.abs(me.v) < 0.45) {
-      rt.escapeT = 0.7;
-      rt.escapeSteer = Math.random() < 0.5 ? 1 : -1;
-      rt.stillT = 0;
-    }
-
-    let thrTarget: number;
-    let steerTarget: number;
-    if (rt.escapeT > 0) {
-      thrTarget = -0.55;
-      steerTarget = rt.escapeSteer * 0.7;
-    } else {
-      const want = loopRailHeading(me, routeGoal);
-      if (!rt.smHInit) { rt.smH = want; rt.smHInit = true; }
-      const dh = wrapAng(want - rt.smH);
-      rt.smH = wrapAng(rt.smH + dh * (1 - Math.exp(-5.5 * dtCl)));
-      const err = wrapAng(me.h - rt.smH);
-      steerTarget = clamp(err * 1.05, -0.85, 0.85);
-      // 貼軌維持前進；低速仍給足夠油門與適度舵
-      thrTarget = Math.max(cruise * 0.72, cruise * (0.55 + 0.45 * clamp(Math.abs(me.v) / 2.5, 0, 1)));
-      if (Math.abs(err) > 1.2) {
-        steerTarget *= 0.65;
-        thrTarget = Math.max(thrTarget, cruise * 0.65);
-      }
-    }
-    rt.smThr = navSmooth(rt.smThr, thrTarget, dtCl, thrTarget < 0 ? 8 : 4.5);
-    rt.smSteer = navSmooth(rt.smSteer, steerTarget, dtCl, 4.2);
-    let thr = rt.smThr;
-    if (rt.escapeT <= 0 && thrTarget > 0) thr = Math.max(thr, cruise * 0.5);
-    if (opts?.troll && thr > 0) thr = Math.min(thr, TROLL_V[settings.speed] / PB.maxSpd);
-    return {
-      thr: Math.max(-0.85, Math.min(1, thr)),
-      steer: Math.max(-1, Math.min(1, rt.smSteer)),
-    };
-  }
-
-  // —— 進場／隨機巡航：A*＋局部預測 ——
+  // —— A*＋局部預測（外圈＝航點環逐段；隨機＝wander 終點）——
   const agent = { x: me.x, z: me.z, h: me.h, v: me.v };
   let navGoal: NavGoal = routeGoal;
+  const staticObs = filterStaticNavObs(obstacles);
 
   if (settings.route === 'loop' && routeGoal.kind === 'loop') {
-    if (!rt.loopEntry) {
-      const entry = navGoalPoint(agent, routeGoal, rt.wander, obstacles);
-      rt.loopEntry = { x: entry.x, z: entry.z };
+    ensureLoopRing(rt, routeGoal, staticObs);
+    if (rt.loopWpI < 0 || rt.loopWpI >= rt.loopRing.length) {
+      rt.loopWpI = pickLoopWpIndex(me, routeGoal, rt.loopRing);
     }
-    ensureApPath(me, rt.loopEntry, rt, obstacles, dtCl);
-    if (rt.path.length >= 2) {
-      const chase = chaseFromPath(me, rt.loopEntry, rt);
-      navGoal = { kind: 'point', x: chase.x, z: chase.z, arriveR: PATH_ARRIVE };
-    } else {
-      navGoal = { kind: 'point', x: rt.loopEntry.x, z: rt.loopEntry.z, arriveR: 8 };
+    if (rt.loopWpI >= 0 && rt.loopRing.length > 0) {
+      let tgt = rt.loopRing[rt.loopWpI];
+      // 到達則鎖下一個外圈點，強制重規劃
+      if (Math.hypot(tgt.x - me.x, tgt.z - me.z) <= LOOP_WP_ARRIVE) {
+        rt.loopWpI = nextLoopWpIndex(rt.loopWpI, rt.loopRing.length, !!routeGoal.clockwise);
+        tgt = rt.loopRing[rt.loopWpI];
+        clearApPath(rt);
+      }
+      ensureApPath(me, tgt, rt, obstacles, dtCl);
+      if (rt.path.length >= 2) {
+        const chase = chaseFromPath(me, tgt, rt);
+        navGoal = { kind: 'point', x: chase.x, z: chase.z, arriveR: PATH_ARRIVE };
+      } else {
+        navGoal = { kind: 'point', x: tgt.x, z: tgt.z, arriveR: LOOP_WP_ARRIVE };
+      }
     }
   } else {
-    rt.loopEntry = null;
+    clearLoopRoute(rt);
     const final = navGoalPoint(agent, routeGoal, rt.wander, obstacles);
     ensureApPath(me, final, rt, obstacles, dtCl);
     if (rt.path.length >= 2) {
@@ -409,8 +479,11 @@ export function stepBoatAutopilot(
       const p = pickNavPoint(boatSeaBounds(), obstacles, 18, 5.2, Math.random, me, { minDist: 48 });
       rt.wander.wx = p.x; rt.wander.wz = p.z;
     }
-    // 進場卡住：換一個進場點再規劃
-    if (settings.route === 'loop') rt.loopEntry = null;
+    // 外圈卡住：跳下一個航點再規劃
+    if (settings.route === 'loop' && routeGoal.kind === 'loop' && rt.loopRing.length > 0) {
+      const cur = rt.loopWpI >= 0 ? rt.loopWpI : 0;
+      rt.loopWpI = nextLoopWpIndex(cur, rt.loopRing.length, !!routeGoal.clockwise);
+    }
     clearNavVia(rt.via);
     clearApPath(rt);
     rt.stillT = 0;

@@ -64,15 +64,15 @@ export const FISH = {
   /** 伺服器：每 2 秒擲一次咬餌、收竿時間窗 0.8 秒 */
   rollS: 2, windowS: 0.8,
   /** 駕駛非拖釣時超過就自動收線；拖釣船速範圍（駕駛／乘客＋可拖假魚） */
-  driverMaxV: 0.55, trollMinV: 0.8, trollMaxV: 3.5,
+  driverMaxV: 0.55, trollMinV: 0.8, trollMaxV: 5.5,
   /** 與伺服器 FishFastTrollV／FishTooFastV 同一組：快拖下限、超過就沒有魚咬 */
-  trollFastV: 3.0, tooFastV: 4.5,
+  trollFastV: 3.5, tooFastV: 6.5,
   /**
    * 鍵盤拖釣巡航速度（m/s）：桌機沒有虛擬搖桿（pointer:fine 會把 #joy 藏起來），W 原本是滿油門 7.5，會超過拖釣上限。
-   * 船上有人正在路亞等魚時，按住 W 鎖在快拖（3.2，落在 3.0～3.5）；再按住 Shift 改慢拖 1.5。
-   * 伺服器超過 FishTooFastV 4.5 沒有魚咬；這兩檔都低於 4.5 和 trollMaxV。
+   * 船上有人正在路亞等魚時，按住 W 鎖在快拖（4.8，落在 3.5～5.5）；再按住 Shift 改慢拖 1.5。
+   * 伺服器超過 FishTooFastV 6.5 沒有魚咬；這兩檔都低於 tooFastV 和 trollMaxV。
    */
-  trollCruiseV: 3.2, trollSlowV: 1.5,
+  trollCruiseV: 4.8, trollSlowV: 1.5,
   /** 浮標離人太遠（船漂走）就自動收線 */
   dragR: 32,
   /** 路亞：收線速度（剛按 → 按久）、抽竿往回跳幾公尺、假魚下沉／上浮速度（0 水面～1 貼底）、收回來多近算收完 */

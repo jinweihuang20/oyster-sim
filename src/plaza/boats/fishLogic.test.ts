@@ -14,12 +14,13 @@ describe('釣魚：拋竿', () => {
     expect(p.x).toBeCloseTo(-44); expect(p.z).toBeCloseTo(0);
     expect(yawOf(-1, 0)).toBeCloseTo(Math.PI / 2);
   });
-  it('拖釣：乘客、米諾／鐵板、船速 0.8～3.5', () => {
+  it('拖釣：乘客、米諾／鐵板、船速 0.8～5.5', () => {
     expect(trollOk(1, 'minnow', 2)).toBe(true);
     expect(trollOk(0, 'minnow', 2)).toBe(true); // 駕駛也可拖釣
     expect(trollOk(-1, 'minnow', 2)).toBe(false);
     expect(trollOk(1, 'soft', 2)).toBe(false);
-    expect(trollOk(1, 'jig', 5)).toBe(false);
+    expect(trollOk(1, 'jig', 5)).toBe(true); // 快拖上限已拉到 5.5
+    expect(trollOk(1, 'jig', 6)).toBe(false);
   });
   it('蚵仔肉每天 20 塊，隔天重算', () => {
     const d = taipeiDay(Date.UTC(2026, 10, 25, 20, 0)); // 台北 11/26 04:00
@@ -181,9 +182,9 @@ describe('鍵盤拖釣速度（桌機沒有虛擬搖桿）', () => {
   };
 
   it('快拖／慢拖落在拖釣範圍，且低於「太快沒魚」', () => {
-    expect(FISH.trollCruiseV).toBe(3.2);
+    expect(FISH.trollCruiseV).toBe(4.8);
     expect(FISH.trollSlowV).toBe(1.5);
-    expect(FISH.trollCruiseV).toBeGreaterThanOrEqual(3.0);
+    expect(FISH.trollCruiseV).toBeGreaterThanOrEqual(FISH.trollFastV);
     expect(FISH.trollCruiseV).toBeLessThanOrEqual(FISH.trollMaxV);
     expect(FISH.trollSlowV).toBeGreaterThanOrEqual(FISH.trollMinV);
     expect(FISH.trollSlowV).toBeLessThanOrEqual(FISH.trollMaxV);
@@ -192,14 +193,14 @@ describe('鍵盤拖釣速度（桌機沒有虛擬搖桿）', () => {
     expect(PB.maxSpd).toBeGreaterThan(tooFastV);
   });
 
-  it('鍵盤前進且拖釣中：油門鎖在快拖 3.2；按住 Shift 改慢拖 1.5', () => {
+  it('鍵盤前進且拖釣中：油門鎖在快拖巡航；按住 Shift 改慢拖 1.5', () => {
     const fast = keyboardTrollThr(1, { joyActive: false, trolling: true, shift: false, maxSpd: PB.maxSpd });
     const slow = keyboardTrollThr(1, { joyActive: false, trolling: true, shift: true, maxSpd: PB.maxSpd });
     expect(fast).toBeCloseTo(FISH.trollCruiseV / PB.maxSpd, 5);
     expect(slow).toBeCloseTo(FISH.trollSlowV / PB.maxSpd, 5);
     expect(hold(fast)).toBeCloseTo(FISH.trollCruiseV, 2);
     expect(hold(slow)).toBeCloseTo(FISH.trollSlowV, 2);
-    expect(hold(fast)).toBeGreaterThanOrEqual(3.0);
+    expect(hold(fast)).toBeGreaterThanOrEqual(FISH.trollFastV);
     expect(hold(fast)).toBeLessThanOrEqual(FISH.trollMaxV);
     expect(trollOk(1, 'trollskirt', hold(fast))).toBe(true);
     expect(trollOk(1, 'flyfish', hold(slow))).toBe(true);
