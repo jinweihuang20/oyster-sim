@@ -1,13 +1,16 @@
 /**
  * 通用自動導航（純邏輯，不碰 three／DOM）。
- * 輸出希望朝向與油門建議（可為負＝倒車）；開船／廣場走路各自再換成控制量。
+ * 船隻用「目標航向 + 短時程預測取樣 + 簡易 Velocity Obstacle」避障；
+ * 不採 ORCA／全向瞬間改速假設。
  *
  * 座標與遊戲一致：前進向量 = (-sin h, -cos h)。
- *
- * 原則：能前進就前進；只有四面堵死才倒車。避免「原地轉圈」。
  */
 
-export type NavCircle = { x: number; z: number; r: number };
+export type NavCircle = {
+  x: number; z: number; r: number;
+  /** 動態障礙速度（世界 xz）；缺省＝靜態 */
+  vx?: number; vz?: number;
+};
 export type NavBounds = { x0: number; x1: number; z0: number; z1: number };
 
 /** point＝走到點；wander＝範圍內隨機換點；loop＝繞圓 */
@@ -16,9 +19,12 @@ export type NavGoal =
   | { kind: 'wander'; bounds: NavBounds; margin?: number; arriveR?: number }
   | { kind: 'loop'; cx: number; cz: number; radius: number; clockwise?: boolean };
 
-export type NavAgent = { x: number; z: number; /** yaw */ h: number };
+export type NavAgent = { x: number; z: number; /** yaw */ h: number; /** 目前船速（可選，影響預測） */ v?: number };
 
 export type NavWanderSt = { wx: number; wz: number };
+
+/** 通過側滯後：鎖定左／右繞一段時間，避免左右抖 */
+export type NavAvoidSt = { side: -1 | 0 | 1; t: number };
 
 export type NavStepIn = {
   agent: NavAgent;
@@ -30,6 +36,13 @@ export type NavStepIn = {
   probeAng?: number;
   avoidPad?: number;
   wander?: NavWanderSt;
+  avoid?: NavAvoidSt;
+  /** 預測時程（秒） */
+  horizon?: number;
+  /** 預測步長（秒） */
+  predDt?: number;
+  /** 本幀 dt（滯後計時用） */
+  dt?: number;
 };
 
 export type NavStepOut = {
@@ -122,7 +135,6 @@ function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefine
     const dx = agent.x - goal.cx, dz = agent.z - goal.cz;
     const dist = Math.hypot(dx, dz);
     const ang = Math.atan2(dz, dx);
-    // 在圈外：先切向切入點，別一直追圈上瞬時目標導致原地甩頭
     if (dist > goal.radius * 1.12) {
       const entry = ang + (goal.clockwise ? -0.35 : 0.35);
       return {
@@ -152,64 +164,155 @@ function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefine
   return { x: st.wx, z: st.wz, arriveR };
 }
 
+/** 候選航向偏移（弧度）：約 0±15±30±50±75±105° */
+const CAND_OFFS = [0, 0.26, -0.26, 0.52, -0.52, 0.87, -0.87, 1.31, -1.31, 1.83, -1.83];
+
 /**
- * 一步導航：多角度探測＋輕排斥；能往目標方向走就給正油門。
- * 倒車條件極嚴：正前幾乎堵死且最佳探測也很差。
+ * 簡易 VO：若以 candH、spd 前進，對動態圓在 τ 內最近距離是否會小於 r。
+ * 回 0＝安全，越大越危險（約 0～1+）。
+ * 用「我相對障礙中心」的運動：p = me−obs，v = vMe−vObs。
+ */
+export function voPenalty(
+  x: number, z: number, candH: number, spd: number,
+  c: NavCircle, tau: number,
+): number {
+  const ovx = c.vx ?? 0, ovz = c.vz ?? 0;
+  if (ovx * ovx + ovz * ovz < 1e-6) return 0; // 靜態交給幾何預測
+  const [fx, fz] = navFwd(candH);
+  const rvx = fx * spd - ovx, rvz = fz * spd - ovz;
+  const px = x - c.x, pz = z - c.z;
+  const rr = c.r;
+  const vv = rvx * rvx + rvz * rvz;
+  if (vv < 1e-8) {
+    const d0 = Math.hypot(px, pz);
+    return d0 < rr ? 1.5 : 0;
+  }
+  let tStar = -(px * rvx + pz * rvz) / vv;
+  tStar = clamp(tStar, 0, tau);
+  const cx = px + rvx * tStar, cz = pz + rvz * tStar;
+  const dMin = Math.hypot(cx, cz);
+  if (dMin >= rr) return 0;
+  const depth = (rr - dMin) / Math.max(0.4, rr);
+  const soon = 1 - tStar / Math.max(0.2, tau);
+  return depth * (0.55 + 0.45 * soon);
+}
+
+/**
+ * 沿 candH 短時程預測：回清空時間比、目標進度、是否早撞。
+ */
+function predictCandidate(
+  x0: number, z0: number, h0: number, candH: number, spd: number,
+  tgt: { x: number; z: number },
+  obs: readonly NavCircle[], pad: number,
+  bounds: NavBounds | undefined, bPad: number,
+  horizon: number, predDt: number,
+): { clearT: number; progress: number; hitEarly: boolean; vo: number } {
+  let x = x0, z = z0, h = h0;
+  const dist0 = Math.hypot(tgt.x - x0, tgt.z - z0);
+  let clearT = horizon;
+  let hitEarly = false;
+  let vo = 0;
+  const steps = Math.max(1, Math.round(horizon / predDt));
+  for (let i = 1; i <= steps; i++) {
+    const t = i * predDt;
+    // 航向朝 candH 漸近（模擬有限轉向）
+    const dh = wrapAng(candH - h);
+    h = wrapAng(h + clamp(dh, -0.9 * predDt, 0.9 * predDt));
+    const [fx, fz] = navFwd(h);
+    x += fx * spd * predDt;
+    z += fz * spd * predDt;
+    // 預測用略小 pad，避免「旁邊一點空間都被當成撞」
+    if (navBlocked(x, z, obs, pad * 0.85, bounds, bPad)) {
+      clearT = (i - 1) * predDt;
+      hitEarly = clearT < horizon * 0.35;
+      break;
+    }
+  }
+  // VO：用候選航向與假設速度對動態障礙
+  for (const c of obs) {
+    if ((c.vx ?? 0) * (c.vx ?? 0) + (c.vz ?? 0) * (c.vz ?? 0) < 1e-6) continue;
+    vo = Math.max(vo, voPenalty(x0, z0, candH, spd, { ...c, r: c.r + pad }, horizon));
+  }
+  const dist1 = Math.hypot(tgt.x - x, tgt.z - z);
+  const progress = dist0 - dist1;
+  return { clearT, progress, hitEarly, vo };
+}
+
+/**
+ * 一步導航：預測取樣選航向；前進優先；僅全面堵死才倒車。
  */
 export function stepAutoNav(inp: NavStepIn): NavStepOut {
-  const look = inp.look ?? 12;
-  const probeAng = inp.probeAng ?? 0.55;
-  const pad = inp.avoidPad ?? 1.4;
-  const bPad = inp.boundsPad ?? 3;
+  const pad = inp.avoidPad ?? 1.35;
+  const bPad = inp.boundsPad ?? 3.5;
+  const look = inp.look ?? 14;
+  const horizon = inp.horizon ?? 3.0;
+  const predDt = inp.predDt ?? 0.22;
+  const dt = Math.min(0.1, Math.max(0, inp.dt ?? 1 / 30));
   const obs = inp.obstacles ?? [];
   const { x, z, h } = inp.agent;
+  const spd = Math.max(2.2, Math.min(6.5, Math.abs(inp.agent.v ?? 3.2) || 3.2));
+
   const tgt = targetOf(inp.agent, inp.goal, inp.wander, obs);
   const dist = Math.hypot(tgt.x - x, tgt.z - z);
   const arrived = inp.goal.kind === 'point' && dist <= tgt.arriveR;
   if (arrived) return { heading: h, go: 0, arrived: true, clearFwd: 1, escapeSteer: 0 };
 
-  let desire = navHeadingTo(x, z, tgt.x, tgt.z);
-
-  // 探測：偏目標方向的淨空；同分優先小偏角（減少無謂大轉）
-  const offs = [0, -probeAng * 0.7, probeAng * 0.7, -probeAng * 1.4, probeAng * 1.4, -1.0, 1.0, -1.4, 1.4];
-  const probes: { ang: number; clear: number; bias: number; score: number }[] = [];
-  for (const off of offs) {
-    const ah = desire + off;
-    const clear = rayClear(x, z, ah, look, obs, pad, inp.bounds, bPad, 6);
-    const bias = Math.abs(off);
-    // 淨空為主，但明顯偏離目標要扣分，避免為了空曠原地掉頭
-    const score = clear * 1.15 - bias * 0.18;
-    probes.push({ ang: ah, clear, bias, score });
-  }
-  probes.sort((a, b) => b.score - a.score || a.bias - b.bias);
-  const best = probes[0];
-  desire = best.ang;
+  const pref = navHeadingTo(x, z, tgt.x, tgt.z);
   const clearFwd = rayClear(x, z, h, look, obs, pad, inp.bounds, bPad, 6);
-  const clearBest = best.clear;
 
-  // 近距排斥：只在很近時微調，避免遠距障礙把航向甩來甩去
-  let rx = 0, rz = 0;
-  for (const c of obs) {
-    const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
-    const soft = c.r + pad + 3.5;
-    if (d < 1e-4 || d >= soft) continue;
-    const w = ((soft - d) / soft) ** 1.6;
-    rx += (dx / d) * w; rz += (dz / d) * w;
+  // 滯後：倒數
+  const avoid = inp.avoid;
+  if (avoid && avoid.t > 0) avoid.t = Math.max(0, avoid.t - dt);
+  if (avoid && avoid.t <= 0) avoid.side = 0;
+
+  type Cand = { ang: number; off: number; score: number; clearT: number; hitEarly: boolean };
+  const cands: Cand[] = [];
+  for (const off of CAND_OFFS) {
+    // 滯後側：反向大偏角降權（仍可小幅試）
+    if (avoid && avoid.side !== 0 && avoid.t > 0 && Math.sign(off) === -avoid.side && Math.abs(off) > 0.4) {
+      // 仍評估，後面分數再扣
+    }
+    const ang = wrapAng(pref + off);
+    const pred = predictCandidate(x, z, h, ang, spd, tgt, obs, pad, inp.bounds, bPad, horizon, predDt);
+    const turn = Math.abs(wrapAng(ang - h));
+    const bias = Math.abs(off);
+    let score =
+      (pred.clearT / horizon) * 3.2
+      + pred.progress * 0.22
+      - bias * 0.35
+      - turn * 0.28
+      - pred.vo * 2.4
+      - (pred.hitEarly ? 2.8 : 0);
+    if (avoid && avoid.side !== 0 && avoid.t > 0) {
+      if (Math.sign(off) === avoid.side) score += 0.55;
+      else if (Math.sign(off) === -avoid.side && Math.abs(off) > 0.35) score -= 0.85;
+    }
+    cands.push({ ang, off, score, clearT: pred.clearT, hitEarly: pred.hitEarly });
   }
-  if (rx * rx + rz * rz > 1e-6) {
-    const pushH = navHeadingTo(0, 0, rx, rz);
-    const near = nearestObs(x, z, obs, pad);
-    const blend = near && near.d < 1.2 ? 0.4 : 0.18;
-    desire = wrapAng(desire + wrapAng(pushH - desire) * blend);
+  cands.sort((a, b) => b.score - a.score || Math.abs(a.off) - Math.abs(b.off));
+  const best = cands[0];
+
+  // 已卡在障礙裡：先朝「離開最近障礙」的方向前進（不要一開始就倒車空轉）
+  const overlapping = blockedAt(x, z, obs, pad * 0.5);
+  if (overlapping) {
+    const near = nearestObs(x, z, obs, 0);
+    if (near) {
+      const away = navHeadingTo(near.c.x, near.c.z, x, z);
+      if (avoid) {
+        const s = (wrapAng(away - pref) >= 0 ? 1 : -1) as -1 | 1;
+        avoid.side = s; avoid.t = Math.max(avoid.t, 1.2);
+      }
+      return { heading: away, go: 0.55, arrived: false, clearFwd, escapeSteer: 0 };
+    }
   }
 
-  // ── 油門：前進優先 ──
-  // 只有「正前幾乎沒路」且「最好的探測也很差」才倒車
-  const boxedIn = clearFwd < 0.1 && clearBest < 0.22;
-  if (boxedIn) {
+  // 四面堵死：最佳候選也幾乎立刻撞，且正前淨空極差 → 才倒車
+  const bestClear = best.clearT / horizon;
+  if (bestClear < 0.12 && clearFwd < 0.12 && best.hitEarly) {
     const backL = rayClear(x, z, h + Math.PI + 0.55, look * 0.65, obs, pad, inp.bounds, bPad, 4);
     const backR = rayClear(x, z, h + Math.PI - 0.55, look * 0.65, obs, pad, inp.bounds, bPad, 4);
-    const esc = backL >= backR ? 1 : -1;
+    const esc = (backL >= backR ? 1 : -1) as -1 | 1;
+    if (avoid) { avoid.side = esc; avoid.t = 1.5; }
     return {
       heading: wrapAng(h + Math.PI + esc * 0.55),
       go: -0.62,
@@ -219,21 +322,26 @@ export function stepAutoNav(inp: NavStepIn): NavStepOut {
     };
   }
 
-  // 以最佳探測方向為準給油門；正前較堵也不倒車，改轉彎前進
-  let go = Math.max(clearBest, clearFwd * 0.85);
-  // 最低前進油門：只要沒被 boxedIn，至少給一點力，避免「只轉不走」
-  go = clamp(go, 0.42, 1);
+  // 更新通過側滯後
+  if (avoid && Math.abs(best.off) > 0.35) {
+    const s = (best.off > 0 ? 1 : -1) as -1 | 1;
+    if (avoid.side !== s || avoid.t <= 0) {
+      avoid.side = s;
+      avoid.t = 1.5;
+    } else {
+      avoid.t = Math.max(avoid.t, 0.9);
+    }
+  }
+
+  let go = clamp(best.clearT / horizon, 0.4, 1);
   if (inp.goal.kind !== 'loop' && dist < 10) go *= clamp(dist / 10, 0.5, 1);
+  const turnNeed = Math.abs(wrapAng(best.ang - h));
+  if (turnNeed > 1.0) go *= 0.75;
+  else if (turnNeed > 0.55) go *= 0.9;
+  if (clearFwd < 0.28) go *= 0.78;
+  go = clamp(go, 0.32, 1);
 
-  // 大轉彎時略降速，但維持可觀前進（不要降到像停車）
-  const turnNeed = Math.abs(wrapAng(desire - h));
-  if (turnNeed > 1.0) go *= 0.72;
-  else if (turnNeed > 0.55) go *= 0.88;
-
-  // 正前稍堵：再降一點，但仍前進
-  if (clearFwd < 0.28) go *= 0.7;
-
-  return { heading: desire, go: clamp(go, 0.28, 1), arrived: false, clearFwd, escapeSteer: 0 };
+  return { heading: best.ang, go, arrived: false, clearFwd, escapeSteer: 0 };
 }
 
 export function navSteer(fromH: number, toH: number, turnScale = 1.8) {
@@ -244,4 +352,8 @@ export function navSteer(fromH: number, toH: number, turnScale = 1.8) {
 export function navSmooth(cur: number, target: number, dt: number, rate: number) {
   const k = 1 - Math.exp(-rate * Math.max(0, dt));
   return cur + (target - cur) * k;
+}
+
+export function newNavAvoidSt(): NavAvoidSt {
+  return { side: 0, t: 0 };
 }

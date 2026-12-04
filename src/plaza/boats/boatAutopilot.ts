@@ -5,14 +5,14 @@
  */
 import { ISLET } from '../islet';
 import { TOILET_MARK } from '../toiletMark';
-import { PROM, PLAT } from '../promenade';
+import { PROM_SOLID } from '../promenade';
 import {
   PB, stepPlazaBoat, type Hull,
 } from './boatLogic';
 import { FISH } from './fishLogic';
 import {
-  stepAutoNav, navSteer, navSmooth, pickNavPoint, nearestObs, wrapAng,
-  type NavCircle, type NavGoal, type NavWanderSt,
+  stepAutoNav, navSteer, navSmooth, pickNavPoint, nearestObs, wrapAng, newNavAvoidSt, navFwd,
+  type NavCircle, type NavGoal, type NavWanderSt, type NavAvoidSt,
 } from '../../nav/autoNav';
 
 export const AUTO_HELM_ID = 'autoHelm';
@@ -65,13 +65,19 @@ function rectCircles(x0: number, x1: number, z0: number, z1: number, step = 4, p
 
 export function boatStaticNavObs(): NavCircle[] {
   const out: NavCircle[] = [];
-  // 碼頭本體：別用過密圓堆把出航航道堵死
-  out.push(...rectCircles(PB.pierX1 - 0.5, PB.pierX0 + 0.5, -PB.pierHalfW - 1.2, PB.pierHalfW + 1.2, 4.5, 1.8));
-  out.push(...rectCircles(PROM.tetraX - 1.5, PB.shoreX + 0.5, PROM.z0 - 1, PROM.zEnd + 1, 5, 3));
-  out.push(...rectCircles(PROM.tetraX - 1.5, PB.shoreX + 0.5, -(PROM.zEnd + 1), -(PROM.z0 - 1), 5, 3));
-  out.push(...rectCircles(PLAT.x0 - 1.5, PROM.seaX + 0.5, PLAT.z0 - 1, PLAT.z1 + 1, 3.5, 2.5));
-  out.push(...rectCircles(PLAT.x0 - 1.5, PROM.seaX + 0.5, -(PLAT.z1 + 1), -(PLAT.z0 - 1), 3.5, 2.5));
-  for (const z of [-8, 0, 8]) out.push({ x: PB.shoreX - 0.6, z, r: 2.8 });
+  // 碼頭木板：沿中線一串小圓，不要蓋到兩側泊位水面
+  for (let x = PB.pierX1 + 1; x <= PB.pierX0 - 0.5; x += 2.8) {
+    out.push({ x, z: 0, r: PB.pierHalfW + 0.85 });
+  }
+  // 海堤／觀景台實體（PROM_SOLID），pad 適中、不往泊位縫滲
+  for (const r of PROM_SOLID) {
+    out.push(...rectCircles(r.x0, r.x1, r.z0, r.z1, 4.5, 1.6));
+  }
+  // 岸線消波：只貼 shoreX，避開碼頭泊位 z
+  for (const z of [-16, -12, 12, 16, -6, 6]) {
+    if (Math.abs(z) < PB.pierHalfW + 3) continue;
+    out.push({ x: PB.shoreX - 0.4, z, r: 2.2 });
+  }
   out.push({ x: ISLET.cx, z: ISLET.cz, r: ISLET.r + 3.2 });
   out.push(...rectCircles(ISLET.jetX0 - 1, ISLET.jetX1 + 1.5, ISLET.jetZ0 - 1.2, ISLET.jetZ1 + 1.2, 2.2, 2));
   const toiletR = Math.hypot(TOILET_MARK.cw, TOILET_MARK.cd) + 1.6;
@@ -81,15 +87,22 @@ export function boatStaticNavObs(): NavCircle[] {
 
 export function boatPeerNavObs(
   meId: number,
-  boats: readonly { id: number; x: number; z: number }[],
-  pad = 1.5,
+  boats: readonly { id: number; x: number; z: number; h?: number; v?: number }[],
+  pad = 1.15,
 ): NavCircle[] {
-  // 半徑別太大：碼頭並排空船若用 5m 會把航道封死，導致只會原地找路
-  const r = PB.hullR * 2 + pad;
+  // 靜止空船用較小圓，留給碼頭出航縫；行駛中才當動態 VO
   const out: NavCircle[] = [];
   for (const b of boats) {
     if (b.id === meId) continue;
-    out.push({ x: b.x, z: b.z, r });
+    const v = b.v ?? 0;
+    const h = b.h ?? 0;
+    if (Math.abs(v) > 0.35) {
+      const [fx, fz] = navFwd(h);
+      const r = PB.hullR * 2 + pad + 0.35;
+      out.push({ x: b.x, z: b.z, r, vx: fx * v, vz: fz * v });
+    } else {
+      out.push({ x: b.x, z: b.z, r: PB.hullR * 2 + Math.min(pad, 0.9) });
+    }
   }
   return out;
 }
@@ -118,6 +131,7 @@ export function boatWanderGoal(): NavGoal {
 
 export type BoatApRuntime = {
   wander: NavWanderSt;
+  avoid: NavAvoidSt;
   lx: number;
   lz: number;
   stillT: number;
@@ -132,6 +146,7 @@ export type BoatApRuntime = {
 export function newBoatApRuntime(x = 0, z = 0): BoatApRuntime {
   return {
     wander: { wx: x, wz: z },
+    avoid: newNavAvoidSt(),
     lx: x, lz: z, stillT: 0, escapeT: 0, escapeSteer: 0,
     smThr: 0, smSteer: 0, smH: 0, smHInit: false,
   };
@@ -158,6 +173,7 @@ export function stepBoatAutopilot(
 ): { thr: number; steer: number } {
   if (!settings.on) {
     rt.smThr = 0; rt.smSteer = 0; rt.stillT = 0; rt.escapeT = 0; rt.smHInit = false;
+    rt.avoid.side = 0; rt.avoid.t = 0;
     return { thr: 0, steer: 0 };
   }
   const dtCl = Math.min(0.1, Math.max(0.001, dt));
@@ -169,15 +185,18 @@ export function stepBoatAutopilot(
   else if (rt.escapeT <= 0) rt.stillT += dtCl;
 
   const out = stepAutoNav({
-    agent: { x: me.x, z: me.z, h: me.h },
+    agent: { x: me.x, z: me.z, h: me.h, v: me.v },
     goal,
     obstacles,
     bounds: boatSeaBounds(),
     boundsPad: 3.5,
     look: 14,
-    probeAng: 0.48,
     avoidPad: 1.35,
     wander: rt.wander,
+    avoid: rt.avoid,
+    horizon: 3.0,
+    predDt: 0.22,
+    dt: dtCl,
   });
 
   // 強制脫困：只在真卡住（久未位移）或導航已判定倒車
@@ -260,6 +279,7 @@ export const AP_PATH = { horizon: 5, dt: 0.14, sampleEvery: 0.28 } as const;
 function cloneApRt(rt: BoatApRuntime): BoatApRuntime {
   return {
     wander: { wx: rt.wander.wx, wz: rt.wander.wz },
+    avoid: { side: rt.avoid.side, t: rt.avoid.t },
     lx: rt.lx, lz: rt.lz, stillT: rt.stillT, escapeT: rt.escapeT, escapeSteer: rt.escapeSteer,
     smThr: rt.smThr, smSteer: rt.smSteer, smH: rt.smH, smHInit: rt.smHInit,
   };

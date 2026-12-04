@@ -1,45 +1,62 @@
 import { describe, it, expect } from 'vitest';
 import {
-  stepAutoNav, navSteer, wrapAng, pickNavPoint, blockedAt, navHeadingTo, type NavWanderSt,
+  stepAutoNav, navSteer, wrapAng, pickNavPoint, blockedAt, navHeadingTo, voPenalty,
+  newNavAvoidSt, type NavWanderSt,
 } from './autoNav';
 
 describe('autoNav', () => {
   it('point：朝目標、到達後 go＝0', () => {
-    const a = stepAutoNav({ agent: { x: 0, z: 0, h: 0 }, goal: { kind: 'point', x: 0, z: -20 } });
+    const a = stepAutoNav({ agent: { x: 0, z: 0, h: 0, v: 3 }, goal: { kind: 'point', x: 0, z: -20 } });
     expect(a.arrived).toBe(false);
-    expect(a.go).toBeGreaterThan(0.5);
-    expect(Math.abs(wrapAng(a.heading - 0))).toBeLessThan(0.2); // 朝 -Z
+    expect(a.go).toBeGreaterThan(0.3);
+    expect(Math.abs(wrapAng(a.heading - 0))).toBeLessThan(0.35);
 
     const b = stepAutoNav({ agent: { x: 0, z: -20, h: 0 }, goal: { kind: 'point', x: 0, z: -20, arriveR: 3 } });
     expect(b.arrived).toBe(true);
     expect(b.go).toBe(0);
   });
 
-  it('前方障礙：航向偏離正前、或 go 下降', () => {
+  it('前方靜態障礙：偏航且仍給正油門', () => {
     const clear = stepAutoNav({
-      agent: { x: 0, z: 0, h: 0 },
-      goal: { kind: 'point', x: 0, z: -30 },
-      look: 12,
+      agent: { x: 0, z: 0, h: 0, v: 3 },
+      goal: { kind: 'point', x: 0, z: -40 },
+      look: 14,
     });
     const blocked = stepAutoNav({
-      agent: { x: 0, z: 0, h: 0 },
-      goal: { kind: 'point', x: 0, z: -30 },
-      obstacles: [
-        { x: 0, z: -8, r: 4 },
-        { x: -3, z: -8, r: 3 },
-        { x: 3, z: -8, r: 3 },
-      ],
-      look: 12,
+      agent: { x: 0, z: 0, h: 0, v: 3 },
+      goal: { kind: 'point', x: 0, z: -40 },
+      obstacles: [{ x: 0, z: -8, r: 4 }],
+      look: 14,
       avoidPad: 1.2,
+      horizon: 3,
     });
-    const turned = Math.abs(wrapAng(blocked.heading - clear.heading)) > 0.2;
-    const slower = blocked.go < clear.go - 0.05;
-    expect(turned || slower).toBe(true);
+    expect(blocked.go).toBeGreaterThan(0);
+    const turned = Math.abs(wrapAng(blocked.heading - clear.heading)) > 0.15;
+    expect(turned).toBe(true);
   });
 
-  it('四面堵死才建議倒車；只是正前有障礙仍給正油門轉彎', () => {
+  it('對向來船：VO 會讓航向偏離正對撞', () => {
+    const headOn = stepAutoNav({
+      agent: { x: 0, z: 0, h: 0, v: 3 },
+      goal: { kind: 'point', x: 0, z: -50 },
+      obstacles: [{ x: 0, z: -20, r: 3.5, vx: 0, vz: 3 }], // 朝 +z＝向我們衝（我們朝 -z）
+      horizon: 3.2,
+      avoidPad: 1.2,
+    });
+    expect(Math.abs(wrapAng(headOn.heading))).toBeGreaterThan(0.2);
+    expect(headOn.go).toBeGreaterThan(0);
+  });
+
+  it('voPenalty：對向會扣分、錯開不扣', () => {
+    const bad = voPenalty(0, 0, 0, 3, { x: 0, z: -15, r: 3, vx: 0, vz: 3 }, 4);
+    const ok = voPenalty(0, 0, 0, 3, { x: 20, z: -15, r: 3, vx: 0, vz: 0.5 }, 4);
+    expect(bad).toBeGreaterThan(0.2);
+    expect(ok).toBeLessThan(bad);
+  });
+
+  it('正前有障礙仍給正油門偏航；身後無路且前方全堵才倒車', () => {
     const ahead = stepAutoNav({
-      agent: { x: 0, z: 0, h: 0 },
+      agent: { x: 0, z: 0, h: 0, v: 3 },
       goal: { kind: 'point', x: 0, z: -40 },
       obstacles: [{ x: 0, z: -6, r: 3 }],
       look: 14,
@@ -47,21 +64,40 @@ describe('autoNav', () => {
     });
     expect(ahead.go).toBeGreaterThan(0);
 
-    const boxed = [
-      { x: 0, z: -3, r: 3.2 }, { x: 0, z: 3, r: 3.2 },
-      { x: -3, z: 0, r: 3.2 }, { x: 3, z: 0, r: 3.2 },
-      { x: -2.2, z: -2.2, r: 2.4 }, { x: 2.2, z: -2.2, r: 2.4 },
-      { x: -2.2, z: 2.2, r: 2.4 }, { x: 2.2, z: 2.2, r: 2.4 },
+    // 站在空地，前方／側前方築牆（不包圍當下位置）
+    const wall = [
+      { x: 0, z: -4, r: 2.8 },
+      { x: -3.5, z: -4, r: 2.6 }, { x: 3.5, z: -4, r: 2.6 },
+      { x: -5, z: -2, r: 2.4 }, { x: 5, z: -2, r: 2.4 },
+      { x: -5, z: 0, r: 2.2 }, { x: 5, z: 0, r: 2.2 },
+      { x: -3, z: 2, r: 2.2 }, { x: 3, z: 2, r: 2.2 },
+      { x: 0, z: 3.5, r: 2.5 },
     ];
     const o = stepAutoNav({
-      agent: { x: 0, z: 0, h: 0 },
+      agent: { x: 0, z: 0, h: 0, v: 1 },
       goal: { kind: 'point', x: 0, z: -40 },
-      obstacles: boxed,
+      obstacles: wall,
       look: 12,
-      avoidPad: 1.2,
+      avoidPad: 1.0,
+      horizon: 2.2,
+      predDt: 0.2,
     });
     expect(o.go).toBeLessThan(0);
     expect(Math.abs(o.escapeSteer)).toBe(1);
+  });
+
+  it('通過側滯後會偏向同一側', () => {
+    const avoid = newNavAvoidSt();
+    avoid.side = 1; avoid.t = 1.4;
+    const o = stepAutoNav({
+      agent: { x: 0, z: 0, h: 0, v: 3 },
+      goal: { kind: 'point', x: 0, z: -40 },
+      obstacles: [{ x: 0, z: -9, r: 4 }],
+      avoid,
+      dt: 0.05,
+      horizon: 3,
+    });
+    expect(wrapAng(o.heading)).toBeGreaterThan(0.05);
   });
 
   it('wander：靠近路徑點會換下一點', () => {
@@ -75,7 +111,6 @@ describe('autoNav', () => {
     });
     const first = { ...wander };
     expect(Math.hypot(first.wx, first.wz) + 1).toBeGreaterThan(1);
-    // 站在路徑點上 → 應換點（允許偶爾同點，多試幾次）
     let changed = false;
     for (let i = 0; i < 8; i++) {
       wander.wx = first.wx; wander.wz = first.wz;
@@ -91,7 +126,7 @@ describe('autoNav', () => {
 
   it('loop：目標在圓上，航向大致切線／朝圓', () => {
     const o = stepAutoNav({
-      agent: { x: 10, z: 0, h: 0 },
+      agent: { x: 10, z: 0, h: 0, v: 3 },
       goal: { kind: 'loop', cx: 0, cz: 0, radius: 10, clockwise: false },
     });
     expect(o.arrived).toBe(false);

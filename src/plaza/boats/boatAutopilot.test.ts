@@ -6,7 +6,7 @@ import {
   boatStaticNavObs, boatRackNavObs, boatPeerNavObs, stepBoatAutopilot,
   newBoatApRuntime, defaultBoatAp, predictBoatApPath,
 } from './boatAutopilot';
-import { PB, stepPlazaBoat } from './boatLogic';
+import { PB, stepPlazaBoat, dockSlot } from './boatLogic';
 
 describe('boatAutopilot 避障範圍', () => {
   it('靜態障礙蓋到沙洲、馬桶、碼頭附近', () => {
@@ -17,11 +17,14 @@ describe('boatAutopilot 避障範圍', () => {
     expect(obs.some(c => hitCircle((PB.pierX0 + PB.pierX1) / 2, 0, c))).toBe(true);
   });
 
-  it('蚵棚與其他船會進障礙清單', () => {
+  it('蚵棚與其他船會進障礙清單；行駛中的船帶速度', () => {
     expect(boatRackNavObs([{ x: -80, z: 10 }, { x: -90, z: -20 }])).toHaveLength(2);
     expect(boatRackNavObs([{ x: -80, z: 10 }])[0].r).toBeGreaterThan(3);
     const peers = boatPeerNavObs(0, [{ id: 0, x: 0, z: 0 }, { id: 1, x: -50, z: 5 }, { id: 2, x: -60, z: -5 }]);
     expect(peers).toHaveLength(2);
+    const moving = boatPeerNavObs(0, [{ id: 1, x: -50, z: 0, h: 0, v: 3 }]);
+    expect(moving[0].vz).toBeDefined();
+    expect(Math.abs(moving[0].vz!)).toBeGreaterThan(1);
   });
 
   it('開啟時會輸出油門／轉向；關閉為 0', () => {
@@ -68,6 +71,24 @@ describe('boatAutopilot 避障範圍', () => {
     expect(thrSum / 120).toBeGreaterThan(0.25);
     expect(Math.hypot(me.x + 100, me.z - 28)).toBeGreaterThan(10);
     expect(Math.abs(me.v)).toBeGreaterThan(1.5);
+  });
+
+  it('碼頭多空船時幾秒內能離開泊位區', () => {
+    const dock = dockSlot(0);
+    const fleet = Array.from({ length: PB.count }, (_, i) => {
+      const d = dockSlot(i);
+      return { id: i, x: d.x, z: d.z, h: d.h, v: 0 };
+    });
+    const rt = newBoatApRuntime(dock.x, dock.z);
+    const me = { x: dock.x, z: dock.z, h: dock.h, v: 0 };
+    const settings = { on: true, route: 'loop' as const, speed: 'mid' as const };
+    const obs = [...boatStaticNavObs(), ...boatPeerNavObs(0, fleet)];
+    for (let i = 0; i < 150; i++) {
+      const o = stepBoatAutopilot(me, settings, rt, obs, 1 / 30);
+      stepPlazaBoat(me, o.thr, o.steer, 1 / 30);
+    }
+    // 離開碼頭附近（往外海／繞圈方向）
+    expect(Math.hypot(me.x - dock.x, me.z - dock.z)).toBeGreaterThan(6);
   });
 
   it('predictBoatApPath：開啟時有多點航跡，關閉為空；不改動 runtime', () => {
