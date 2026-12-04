@@ -4711,6 +4711,7 @@ const RACK_SVG = `<svg viewBox="0 0 64 40" width="72" height="45" fill="none" st
 const FISH_ROD_SVG = `<svg viewBox="0 0 64 40" width="72" height="45" fill="none" stroke="#2a5a86" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M6 36L50 4"/><path d="M50 4v20"/><path d="M47 24h6l-1 6h-4z"/><circle cx="14" cy="30" r="4"/><path d="M2 38h60"/></svg>`;
 const FISH_BAIT_SVG = `<svg viewBox="0 0 64 40" width="72" height="45" fill="none" stroke="#2a5a86" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M10 26c6-12 22-16 36-10 6 3 8 8 6 12"/><path d="M52 28c-4 3-10 2-12-2"/><path d="M18 22l-6-8M24 18l-3-9M31 16l0-9"/><path d="M10 26c-4 2-6 6-4 9 3-1 6-3 8-6"/><circle cx="44" cy="20" r="1.4"/></svg>`;
 const FISH_LURE_SVG = `<svg viewBox="0 0 64 40" width="72" height="45" fill="none" stroke="#2a5a86" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M8 20c8-9 26-11 40-4l8-6v20l-8-6c-14 7-32 5-40-4z"/><circle cx="16" cy="18" r="1.6"/><path d="M24 26v6a3 3 0 0 0 5 1M38 25v6a3 3 0 0 0 5 1"/><path d="M8 20H2"/></svg>`;
+const FISH_BOAT_SVG = `<svg viewBox="0 0 64 40" width="72" height="45" fill="none" stroke="#2a5a86" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><circle cx="32" cy="20" r="6"/><circle cx="32" cy="20" r="14"/><path d="M32 4v6M32 30v6M16 20h6M42 20h6"/><path d="M8 34h48l-6 4H14z"/></svg>`;
 const MOON_SVG = `<svg viewBox="0 0 64 40" width="72" height="45" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M2 14h8M0 20h12M2 26h8"/><path d="M14 13l6 3v8l-6 3z"/><path d="M20 14h18v12H20z"/><path d="M24 14l-3-6h6l3 6M24 26l-3 6h6l3-6"/><path d="M38 12h12a6 6 0 0 1 6 6v4a6 6 0 0 1-6 6H38z"/><path d="M44 12v6M50 12v6M44 22h10"/><path d="M40 28v-4h4"/><path d="M58 8l4-4M60 20h4M58 32l4 4"/></svg>`;
 const ALL_NPCS = npcs.slice();
 const NPC_HOME = ALL_NPCS.map(n => ({ p: n.g.position.clone(), r: n.g.rotation.clone() }));
@@ -5445,7 +5446,7 @@ function renderFishShop() {
   const rows = fishShopRows();
   const fmt = { qtyHtml, px, pxHtml, pxCd };
   const tw = tackleThumbPx();
-  L.insertAdjacentHTML('beforeend', fishShopHtml(save, { rod: FISH_ROD_SVG, bait: FISH_BAIT_SVG, lure: FISH_LURE_SVG }, fmt, k => tackleThumbCached(k, tw.w, tw.h)));
+  L.insertAdjacentHTML('beforeend', fishShopHtml(save, { rod: FISH_ROD_SVG, bait: FISH_BAIT_SVG, lure: FISH_LURE_SVG, boat: FISH_BOAT_SVG }, fmt, k => tackleThumbCached(k, tw.w, tw.h)));
   // 餌和假魚的 3D 縮圖：共用圖鑑那一個離屏 WebGL，每幀畫 2 張；不能 3D 就留線條圖示
   fillTackleThumbs(L, (el, url) => { if (url) el.innerHTML = tackleImgHtml(url, el.closest('.itemCard')?.querySelector('b')?.textContent ?? ''); }, tw.w, tw.h);
   // 用 data-fishbuy，不要用廣場旗幟已經占用的 data-fbuy；對不到商品的鈕直接略過
@@ -5460,7 +5461,13 @@ function renderFishShop() {
       if (r.once && (meds[r.id] ?? 0) > 0) return;
       const add = fishShopStockAdd(r, n);
       save.money -= pr * n; meds[r.id] = (meds[r.id] ?? 0) + add; persist(); track('buy', { item: k, price: pr * n, qty: n });
-      if (ac) SFX.jingle(); toast(r.once ? `買了${r.n}，到廣場碼頭邊或坐船出海按「釣魚」` : `買了 ${add} 個${r.n.replace(/（.*）/, '')}`, '#9be37a');
+      if (ac) SFX.jingle();
+      toast(
+        r.once
+          ? (r.id === 'autoHelm' ? `買了${r.n}，開船當駕駛時右上可開自動駕駛` : `買了${r.n}，到廣場碼頭邊或坐船出海按「釣魚」`)
+          : `買了 ${add} 個${r.n.replace(/（.*）/, '')}`,
+        '#9be37a',
+      );
       if (!r.once) resetQty(k); renderShop();
     };
   });
@@ -6196,7 +6203,7 @@ function startPlazaBoats() {
       addFishGear: (id, d) => { save.meds[id] = Math.max(0, (save.meds[id] ?? 0) + d); persist(); },
       fishOyster: () => oysterLeft(taipeiDay(Date.now()), save.meds.fishOyDay ?? 0, save.meds.fishOyUsed ?? 0),
       useFishOyster: () => { const d = taipeiDay(Date.now()); if (save.meds.fishOyDay !== d) { save.meds.fishOyDay = d; save.meds.fishOyUsed = 0; } save.meds.fishOyUsed = (save.meds.fishOyUsed ?? 0) + 1; persist(); },
-      hasAutoHelm: () => gearOn('autoHelm'),
+      hasAutoHelm: () => (save.meds.autoHelm ?? 0) > 0 || save.shop.owned.includes('autoHelm'),
       smoke: () => (boatSmoke ? { puffK: puffVisualK(), inhale: puffInhaleK(), away: puffAwayT, flick: puffFlickT } : null),
       throwShell: (from, target, to) => {
         const sh = new THREE.Mesh(halfGeo, shellBotMat);

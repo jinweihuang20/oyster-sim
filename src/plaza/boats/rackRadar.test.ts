@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { normRack, type RackDto } from './rackLogic';
 import {
-  RACK_BEACON, RACK_RADAR, rackBeaconState, rackWorldToRadar, radarClamp, rackRadarCovered, buildRadarMarks,
+  RACK_BEACON, RACK_RADAR, rackBeaconState,   rackWorldToRadar, radarClamp, rackRadarCovered, buildRadarMarks, worldPathToRadar,
 } from './rackRadar';
 
 const now = 1_000_000;
@@ -112,10 +112,31 @@ describe('海面小雷達：船頭朝上座標', () => {
     expect(css).toContain('pointer-events:none');
     expect(css).not.toMatch(/#boatRadar[^}]*backdrop-filter/);
     expect(racks).toContain('C?.players?.()');
+    expect(racks).toContain('apPath');
+    expect(racks).toContain('worldPathToRadar');
     expect(boats).toContain('remoteList()');
+    expect(boats).toContain('predictBoatApPath');
     expect(src).toContain("kind: 'player'");
     expect(src).toContain('#e11d2e');
+    expect(src).toContain('worldPathToRadar');
     expect(src).not.toMatch(/player[\s\S]{0,400}requestAnimationFrame/);
+  });
+
+  it('世界航跡轉雷達：船頭朝上、超出 range 裁後段', () => {
+    const boat = { x: 0, z: 0, h: 0 };
+    const path = worldPathToRadar(boat, [
+      { x: 0, z: 0 },
+      { x: 0, z: -20 },
+      { x: 10, z: -40 },
+      { x: 0, z: -150 },
+    ], 100);
+    expect(path[0].x).toBeCloseTo(0);
+    expect(path[0].y).toBeCloseTo(0);
+    expect(path[1].y).toBeCloseTo(-20);
+    expect(path[2].x).toBeCloseTo(10);
+    expect(path[2].y).toBeCloseTo(-40);
+    // 150 m 超出 → 該點起裁掉
+    expect(path.length).toBe(3);
   });
 });
 

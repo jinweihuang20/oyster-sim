@@ -37,6 +37,26 @@ describe('autoNav', () => {
     expect(turned || slower).toBe(true);
   });
 
+  it('正前堵死會建議倒車', () => {
+    const wall = [
+      { x: 0, z: -5, r: 4 },
+      { x: -4, z: -5, r: 3.5 },
+      { x: 4, z: -5, r: 3.5 },
+      { x: -2, z: -3, r: 2.5 },
+      { x: 2, z: -3, r: 2.5 },
+    ];
+    const o = stepAutoNav({
+      agent: { x: 0, z: 0, h: 0 },
+      goal: { kind: 'point', x: 0, z: -40 },
+      obstacles: wall,
+      look: 14,
+      avoidPad: 1.5,
+    });
+    expect(o.go).toBeLessThan(0);
+    expect(o.clearFwd).toBeLessThan(0.35);
+    expect(Math.abs(o.escapeSteer)).toBe(1);
+  });
+
   it('wander：靠近路徑點會換下一點', () => {
     const wander: NavWanderSt = { wx: 0, wz: 0 };
     const bounds = { x0: -50, x1: -10, z0: -40, z1: 40 };

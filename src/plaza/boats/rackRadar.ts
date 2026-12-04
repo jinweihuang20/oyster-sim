@@ -115,8 +115,29 @@ export function buildRadarMarks(o: {
   return marks;
 }
 
-/** 把標記畫到正方形 canvas（呼叫端已依 DPR 設好寬高） */
-export function paintRackRadar(ctx: CanvasRenderingContext2D, size: number, marks: readonly RadarMark[], range = RACK_RADAR.range) {
+/** 世界航跡 → 船頭朝上雷達座標（公尺）；超出 range 的後段裁掉 */
+export function worldPathToRadar(
+  boat: { x: number; z: number; h: number },
+  path: readonly { x: number; z: number }[],
+  range = RACK_RADAR.range,
+): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (const p of path) {
+    const loc = rackWorldToRadar(p.x - boat.x, p.z - boat.z, boat.h);
+    if (Math.hypot(loc.x, loc.y) > range && out.length > 0) break;
+    out.push(loc);
+  }
+  return out;
+}
+
+/** 把標記畫到正方形 canvas（呼叫端已依 DPR 設好寬高）；path＝自勘預計航跡（雷達座標） */
+export function paintRackRadar(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  marks: readonly RadarMark[],
+  range = RACK_RADAR.range,
+  path?: readonly { x: number; y: number }[],
+) {
   ctx.clearRect(0, 0, size, size);
   const cx = size / 2, cy = size / 2;
   const pad = Math.max(6, size * 0.07);
@@ -131,8 +152,28 @@ export function paintRackRadar(ctx: CanvasRenderingContext2D, size: number, mark
   ctx.strokeStyle = 'rgba(255,255,255,0.08)';
   ctx.beginPath(); ctx.moveTo(cx, pad); ctx.lineTo(cx, size - pad); ctx.moveTo(pad, cy); ctx.lineTo(size - pad, cy); ctx.stroke();
 
-  const px = (m: RadarMark) => cx + m.x * sc;
-  const py = (m: RadarMark) => cy + m.y * sc;
+  const px = (m: { x: number; y: number }) => cx + m.x * sc;
+  const py = (m: { x: number; y: number }) => cy + m.y * sc;
+
+  // 自勘預計航跡：淡青虛線，越遠越淡；畫在標記下面、船箭頭上面
+  if (path && path.length >= 2) {
+    ctx.beginPath();
+    ctx.moveTo(px(path[0]), py(path[0]));
+    for (let i = 1; i < path.length; i++) ctx.lineTo(px(path[i]), py(path[i]));
+    ctx.strokeStyle = 'rgba(120, 210, 255, 0.55)';
+    ctx.lineWidth = Math.max(1.4, size * 0.018);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([Math.max(3, size * 0.04), Math.max(2.5, size * 0.032)]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // 末端小點＝約 horizon 秒後位置
+    const tip = path[path.length - 1];
+    const tr = Math.max(1.8, size * 0.022);
+    ctx.beginPath(); ctx.arc(px(tip), py(tip), tr, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(150, 230, 255, 0.85)';
+    ctx.fill();
+  }
 
   for (const m of marks) {
     if (m.kind !== 'public' && m.kind !== 'other') continue;

@@ -38,6 +38,7 @@ export default defineConfig({
           readFileSync('src/food/ingredients.ts', 'utf8'),
           readFileSync('src/plaza/boats/fishLogic.ts', 'utf8'),
           readFileSync('src/plaza/boats/rackLogic.ts', 'utf8'),
+          readFileSync('src/shop/fishShop.ts', 'utf8'),
         )),
       });
     },

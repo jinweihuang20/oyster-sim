@@ -19,7 +19,7 @@ describe('雜貨店釣具', () => {
   it('商品列有垂釣竿、路亞竿、三種餌、十二種假魚，不含免費蚵仔肉', () => {
     const ids = fishShopRows().map(r => r.id);
     expect(ids).toEqual([
-      FISH.rods.float.id, FISH.rods.lure.id,
+      FISH.rods.float.id, FISH.rods.lure.id, 'autoHelm',
       'fishBaitShrimp', 'fishBaitWorm', 'fishBaitSquid', 'fishBaitMackerel',
       'fishLureMinnow', 'fishLureJig', 'fishLureSoft', 'fishLurePopper',
       'fishLureStickbait', 'fishLureTrollSkirt', 'fishLureSlowJig', 'fishLureEgi',
@@ -35,6 +35,8 @@ describe('雜貨店釣具', () => {
     expect(html).toContain('釣具');
     expect(html).toContain('垂釣竿');
     expect(html).toContain('路亞竿');
+    expect(html).toContain('船用');
+    expect(html).toContain(`${FISH_BUY_ATTR}="autoHelm"`);
     expect(html).toContain(`${FISH_BUY_ATTR}="fishRodFloat"`);
     expect(html).toContain(`${FISH_BUY_ATTR}="fishLurePopper"`);
     expect(html).not.toMatch(/data-fbuy[\s=>]/);

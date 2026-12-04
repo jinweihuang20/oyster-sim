@@ -4503,18 +4503,17 @@ body.tideOn #tidePill{display:flex}
 #boatSpd[data-zone="nobite"] .bspZ{color:#ff6b5a}
 #boatSpd .bspTip{display:none;font-size:11px;font-weight:600;line-height:1.35;letter-spacing:0;white-space:normal;max-width:min(240px,calc(50vw - 24px));opacity:.95}
 #boatSpd.hasTip .bspTip{display:block}
-/* 自動舵機：船速框下方；僅駕駛且擁有道具時顯示 */
-#boatAp{position:absolute;z-index:2;left:calc(var(--sa-left,0px) + 10px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 88px);display:none;flex-direction:column;gap:5px;padding:8px 10px;border-radius:12px;background:rgba(15,24,38,.78);border:1.5px solid rgba(255,255,255,.18);color:#e8f2ff;font-size:12px;font-weight:700;pointer-events:auto;max-width:min(220px,calc(50vw - 20px))}
+/* 自動舵機：與船速同高、靠右；僅駕駛且擁有道具時顯示。選中＝實心深藍白字（跟全站分頁一致） */
+#boatAp{position:absolute;z-index:2;left:auto;right:calc(var(--sa-right,0px) + 10px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 42px);display:none;flex-direction:column;align-items:stretch;gap:6px;padding:8px 10px;border-radius:12px;background:rgba(15,24,38,.82);border:1.5px solid rgba(255,255,255,.2);box-shadow:0 2px 10px rgba(0,0,0,.28);color:#e8f2ff;font-size:12px;font-weight:700;pointer-events:auto;width:min(200px,calc(46vw - 16px));max-width:200px}
 #boatAp.on{display:flex}
-#boatAp .bapToggle{appearance:none;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:inherit;font:inherit;font-weight:800;border-radius:10px;padding:7px 10px;cursor:pointer;text-align:left}
-#boatAp .bapToggle.sel{background:#2a5a86;border-color:#4a8ac0;color:#fff}
-#boatAp .bapRow{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
-#boatAp .bapLbl{opacity:.7;margin-right:2px;font-weight:600}
-#boatAp .bapChip{appearance:none;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;font:inherit;border-radius:8px;padding:4px 8px;cursor:pointer}
-#boatAp .bapChip.sel{background:#ffe2a0;border-color:#c9801c;color:#2a1d05}
-#boatAp .bapHint{font-size:10px;font-weight:600;opacity:.7;line-height:1.35}
+#boatAp .bapToggle{appearance:none;-webkit-appearance:none;border:1.5px solid rgba(200,210,220,.35);background:rgba(120,132,148,.22);color:#c5ced8;font:inherit;font-weight:800;border-radius:10px;padding:8px 10px;cursor:pointer;text-align:center;box-shadow:none}
+#boatAp .bapToggle.sel{background:#2a5a86;border-color:#2a5a86;color:#fff;box-shadow:0 1px 4px rgba(20,40,70,.45)}
+#boatAp .bapRow{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+#boatAp .bapLbl{opacity:.75;margin-right:2px;font-weight:600;color:#d0dae6}
+#boatAp .bapChip{appearance:none;-webkit-appearance:none;border:1.5px solid rgba(200,210,220,.32);background:rgba(120,132,148,.2);color:#b8c2ce;font:inherit;font-weight:700;border-radius:8px;padding:5px 9px;cursor:pointer;box-shadow:none}
+#boatAp .bapChip.sel{background:#2a5a86;border-color:#2a5a86;color:#fff;font-weight:800;box-shadow:0 1px 3px rgba(20,40,70,.4)}
+#boatAp .bapHint{font-size:10px;font-weight:600;opacity:.7;line-height:1.35;color:#c8d2dc}
 body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 118px)}
-body.plazaBoating:has(#boatAp.on) #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 210px)}
 /* 開船時船貨跟離開／地圖同一排置中；游泳提示在離開鈕下方；雷達在船速框下面留出間距 */
 body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 48px)}
 body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px))}
@@ -4529,16 +4528,14 @@ body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58p
   body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px)}
   body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px))}
   body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 104px)}
-  body.plazaBoating:has(#boatAp.on) #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 188px)}
-  #boatAp{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 78px);padding:6px 8px}
+  #boatAp{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 40px);right:calc(var(--sa-right,0px) + 8px);padding:6px 8px;width:min(180px,calc(44vw - 12px))}
 }
 @media (pointer:coarse) and (orientation:landscape){
   #boatSpd{left:calc(var(--sa-left,0px) + 8px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 42px);font-size:12px;padding:4px 8px}
   body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px)}
   body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px))}
   body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 104px)}
-  body.plazaBoating:has(#boatAp.on) #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 188px)}
-  #boatAp{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 78px)}
+  #boatAp{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 42px);right:calc(var(--sa-right,0px) + 8px);width:min(170px,calc(40vw - 12px))}
 }
 /* 「動作」選單展開時（只會在岸上走路時展開）：碼頭邊的情境鈕（上船開、釣魚、蚵棚那一欄）先讓開，
    不然會疊在 煙火／收旗／插旗／藥品／躺 上面；收合動作選單就回來（鍵盤 E／G 照樣能用） */

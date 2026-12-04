@@ -25,7 +25,7 @@ import { poseRider, swimPetSpot } from './boatPose';
 import { makePlazaSea, type PlazaSea } from './boatScene';
 import { openRacks, closeRacks, onRackSnap, onRackUpd, onRackGone, onRackStolen, onCargo, onLoad, rackSpill, rackSlow, rackPush, rackBeforeLeave, rackKey, tickRacks, rackDbg, rackNavPoints } from './plazaRacks';
 import {
-  loadBoatAp, saveBoatAp, stepBoatAutopilot, boatApManualInterrupt,
+  loadBoatAp, saveBoatAp, stepBoatAutopilot, boatApManualInterrupt, predictBoatApPath,
   boatStaticNavObs, boatPeerNavObs, boatRackNavObs, newBoatApRuntime,
   BOAT_AP_ROUTE_LABEL, BOAT_AP_SPEED_LABEL,
   type BoatApSettings, type BoatApRuntime, type BoatApRoute, type BoatApSpeed,
@@ -243,10 +243,21 @@ function syncApUi() {
   ui.ap.classList.toggle('on', own && drive);
   document.body.classList.toggle('plazaApOn', ap.on && drive);
   const tog = ui.ap.querySelector('.bapToggle') as HTMLButtonElement | null;
-  if (tog) tog.textContent = ap.on ? '自動駕駛：開' : '自動駕駛：關';
-  tog?.classList.toggle('sel', ap.on);
-  ui.ap.querySelectorAll<HTMLButtonElement>('.bapChip[data-ap="route"]').forEach(b => b.classList.toggle('sel', b.dataset.v === ap.route));
-  ui.ap.querySelectorAll<HTMLButtonElement>('.bapChip[data-ap="spd"]').forEach(b => b.classList.toggle('sel', b.dataset.v === ap.speed));
+  if (tog) {
+    tog.textContent = ap.on ? '自動駕駛：開' : '自動駕駛：關';
+    tog.classList.toggle('sel', ap.on);
+    tog.setAttribute('aria-pressed', ap.on ? 'true' : 'false');
+  }
+  ui.ap.querySelectorAll<HTMLButtonElement>('.bapChip[data-ap="route"]').forEach(b => {
+    const on = b.dataset.v === ap.route;
+    b.classList.toggle('sel', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  ui.ap.querySelectorAll<HTMLButtonElement>('.bapChip[data-ap="spd"]').forEach(b => {
+    const on = b.dataset.v === ap.speed;
+    b.classList.toggle('sel', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
 }
 function syncUi() {
   if (!ui) return;
@@ -335,6 +346,16 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     grantMoney: (n, via) => D?.grantMoney?.(n, via), getMoney: () => D?.getMoney?.() ?? 0, spendMoney: (n, via) => D?.spendMoney?.(n, via) ?? false,
     fineMoney: (n, via) => D?.fineMoney?.(n, via) ?? 0, kits: () => D?.rackKits?.() ?? 0, addKits: d => D?.addRackKits?.(d),
     players: () => D?.view()?.remoteList() ?? EMPTY_RADAR_PLAYERS,
+    apPath: () => {
+      if (!ap.on || mode !== 'boat' || mySeat !== 0) return null;
+      const b = boats[myBoat];
+      if (!b) return null;
+      return predictBoatApPath(b, ap, apRt, [
+        ...staticNavObs,
+        ...boatPeerNavObs(b.id, boats),
+        ...boatRackNavObs(rackNavPoints()),
+      ]);
+    },
   }, ui!.root);
   openFish({
     net: () => net, scene: deps.scene, mode: () => mode,
@@ -684,7 +705,7 @@ async function board(id: number, seat: number) {
   mountMe(id, r.seat ?? seat);
   ap.on = false; syncApUi();
   toast(mySeat === 0 ? '上船了！W／S 油門、A／D 轉向' : '上船了！坐穩了', '#9fe0ff', 1.6);
-  if (mySeat === 0 && D?.hasAutoHelm?.()) toast('有自動舵機：左上可開自動駕駛', '#9fe0ff', 2.2);
+  if (mySeat === 0 && D?.hasAutoHelm?.()) toast('有自動舵機：右上可開自動駕駛', '#9fe0ff', 2.2);
 }
 const ERR: Record<string, string> = {
   timeout: '連線卡住了，正在重新連線，等一下再試', not_joined: '重新連線中，等一下再試', offline: '還沒連上線，等一下再試',
@@ -902,7 +923,7 @@ function input() {
       ...boatPeerNavObs(b.id, boats),
       ...boatRackNavObs(rackNavPoints()),
     ];
-    return stepBoatAutopilot(b, ap, apRt, obs);
+    return stepBoatAutopilot(b, ap, apRt, obs, frameDt);
   }
   return { thr, steer };
 }

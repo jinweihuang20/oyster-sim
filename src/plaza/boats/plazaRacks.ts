@@ -12,7 +12,7 @@ import {
   RACK, RACK_DRAW, RACK_PUSH_AABB, pickDrawnRacks, UP_LINES, UP_MAX, planUpTap, isMine, isPrivate, loadSlow, nearestRack, pushFromRack, rackNextSec, rackNow, rackRipe, rackCooling, rackAgePct, fmtWait, ripeViewR, stealFine, upCost,
   type RackDto, type RackSnap,
 } from './rackLogic';
-import { RACK_BEACON, RACK_RADAR, rackBeaconState, rackRadarCovered, buildRadarMarks, paintRackRadar, type RadarPlayer } from './rackRadar';
+import { RACK_BEACON, RACK_RADAR, rackBeaconState, rackRadarCovered, buildRadarMarks, paintRackRadar, worldPathToRadar, type RadarPlayer } from './rackRadar';
 import { beyondFogFar, fogDrawRange } from '../fogCull';
 
 export type RackBoat = { id: number; x: number; z: number; h: number; v: number };
@@ -37,6 +37,8 @@ export type RackCtx = {
   addKits?: (d: number) => void;
   /** 廣場已同步的其他玩家位置（岸上／沙地／游泳／船上），給雷達畫紅點 */
   players?: () => readonly RadarPlayer[];
+  /** 自動駕駛開啟時的世界座標預計航跡（沒開＝null／空） */
+  apPath?: () => readonly { x: number; z: number }[] | null;
 };
 
 const ICON = {
@@ -435,7 +437,10 @@ function syncRadar(dt: number, b: RackBoat | null, now: number) {
   const px = Math.max(1, Math.round(css * dpr));
   if (ui.radarCv.width !== px) { ui.radarCv.width = px; ui.radarCv.height = px; }
   const ctx = ui.radarCv.getContext('2d'); if (!ctx) return;
-  paintRackRadar(ctx, px, buildRadarMarks({ boat: b, racks, me, now, pier: pierNearest(b.x, b.z), players: C?.players?.() }));
+  const marks = buildRadarMarks({ boat: b, racks, me, now, pier: pierNearest(b.x, b.z), players: C?.players?.() });
+  const worldPath = C?.apPath?.() ?? null;
+  const path = worldPath && worldPath.length >= 2 ? worldPathToRadar(b, worldPath) : undefined;
+  paintRackRadar(ctx, px, marks, RACK_RADAR.range, path);
 }
 
 

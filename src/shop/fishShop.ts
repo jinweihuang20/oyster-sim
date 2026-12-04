@@ -30,11 +30,20 @@ export const LURE_GOOD: Record<LureKey, string> = {
 };
 
 export type FishShopRow = {
-  id: string; n: string; price: number; kind: 'rod' | 'bait' | 'lure';
+  id: string; n: string; price: number; kind: 'rod' | 'bait' | 'lure' | 'boat';
   good: string; bad?: string; pack?: number; once?: boolean;
-  /** 3D 縮圖用的餌／假魚模型（tackleModel.ts）；釣竿沒有 */
+  /** 3D 縮圖用的餌／假魚模型（tackleModel.ts）；釣竿／船用沒有 */
   tk?: TackleKey;
 };
+
+/** 釣具分頁額外一次買斷（不在 FISH 竿／餌／假魚表裡；catalog 也要列） */
+export const FISH_SHOP_BOAT = [
+  {
+    id: 'autoHelm', n: '自動舵機', price: 800_000,
+    good: '開船時可開自動駕駛：自訂船速、隨機巡航或外圍繞圈，並閃避其他船（含空船）、蚵棚、沙洲、馬桶與海堤',
+    bad: '一次買斷；手動油門／轉向會關掉自動駕駛',
+  },
+] as const;
 
 export type FishShopSave = { meds?: Record<string, number>; money: number };
 
@@ -69,6 +78,9 @@ export function fishShopRows(): FishShopRow[] {
   return [
     { id: FISH.rods.float.id, n: FISH.rods.float.n, price: FISH.rods.float.price, kind: 'rod', good: '掛餌拋出去等魚咬：浮標整個沉下去再收竿，好上手', bad: '中魚後一樣要搏鬥：魚會左右衝，張力太高斷線、太低脫鉤', once: true },
     { id: FISH.rods.lure.id, n: FISH.rods.lure.n, price: FISH.rods.lure.price, kind: 'rod', good: '拋假魚、靠收線節奏引魚：比較難，但大魚和稀有魚比較多；坐船還能拖釣', bad: '引魚要抓節奏，假魚斷線就沒了', once: true },
+    ...FISH_SHOP_BOAT.map(g => ({
+      id: g.id, n: g.n, price: g.price, kind: 'boat' as const, once: true, good: g.good, bad: g.bad,
+    })),
     ...FISH.baits.filter(b => b.id).map(b => ({
       id: b.id, n: `${b.n}（${b.pack} 個）`, price: b.price, kind: 'bait' as const, pack: b.pack, tk: b.k,
       good: b.k === 'shrimp' ? '垂釣用，什麼魚都吃一點' : b.k === 'worm' ? '垂釣用，魚比較愛咬，也比較容易釣到大魚' : b.k === 'mackerel' ? '垂釣用的大餌：整條魚的油脂和血味會散開，小魚吞不下，夜裡聞血而來、咬住不放的大傢伙最愛' : '垂釣用，晚上特別有效，白帶魚愛吃',
@@ -104,15 +116,18 @@ export function fishCardHtml(r: FishShopRow, save: FishShopSave, svg: string, fm
   return `<div class="itemCard">${tackleIcHtml(r, svg, thumb)}<div class="itemTx"><b>${r.n}</b>${r.tk ? `<span class="bcTags">${labelChips(BAIT_DEF[r.tk].labels)}</span>` : ''}<small style="color:#9be37a">${r.good}</small>${r.tk ? itemHintHtml(r.tk, 'fhHint shopHint') : ''}${r.bad ? `<small style="color:#ff8a7a">${r.bad}</small>` : ''}<small>${r.once ? (own > 0 ? '已擁有' : '一次買斷') : `持有 ${own}`}</small>${fmt.pxCd(k)}</div><div class="buyRow">${btn}</div></div>`;
 }
 
-export function fishShopHtml(save: FishShopSave, svgs: { rod: string; bait: string; lure: string }, fmt: FishShopFmt, thumb?: (k: TackleKey) => string | undefined) {
+export function fishShopHtml(save: FishShopSave, svgs: { rod: string; bait: string; lure: string; boat?: string }, fmt: FishShopFmt, thumb?: (k: TackleKey) => string | undefined) {
   const rows = fishShopRows();
-  const svgOf = (r: FishShopRow) => r.kind === 'rod' ? svgs.rod : r.kind === 'bait' ? svgs.bait : svgs.lure;
-  // 釣竿在最上面；餌和假魚依共用分區（baitCatalog）排列，每區一個小標題
+  const boatSvg = svgs.boat ?? svgs.rod;
+  const svgOf = (r: FishShopRow) => r.kind === 'rod' ? svgs.rod : r.kind === 'bait' ? svgs.bait : r.kind === 'boat' ? boatSvg : svgs.lure;
+  // 釣竿／船用在最上面；餌和假魚依共用分區（baitCatalog）排列，每區一個小標題
   const card = (r: FishShopRow) => fishCardHtml(r, save, svgOf(r), fmt, thumb);
   const rods = rows.filter(r => r.kind === 'rod');
+  const boats = rows.filter(r => r.kind === 'boat');
   const tk = rows.filter((r): r is FishShopRow & { tk: TackleKey } => !!r.tk).map(r => ({ ...r, k: r.tk as keyof typeof BAIT_DEF }));
   return fishShopIntroHtml()
     + `<h4 class="shopSec">釣竿</h4>` + rods.map(card).join('')
+    + (boats.length ? `<h4 class="shopSec">船用</h4>` + boats.map(card).join('') : '')
     + groupBySection(tk).map(g => `<h4 class="shopSec" data-sec="${g.sec}">${g.n}</h4>` + g.items.map(card).join('')).join('');
 }
 

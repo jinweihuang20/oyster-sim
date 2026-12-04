@@ -50,13 +50,23 @@ function litRows(src, idRe) {
  * 雜貨店「釣具」與「蚵棚」商品（後台商店價格用）。key 跟遊戲裡 px('item-' + id) 一樣：
  * 釣竿 fishRod*、餌 fishBait*、假魚 fishLure*（FISH，src/plaza/boats/fishLogic.ts）；蚵棚組合包 RACK.kitId（src/plaza/boats/rackLogic.ts）。
  */
-export function fishRackItems(fishSrc = '', rackSrc = '') {
+export function fishRackItems(fishSrc = '', rackSrc = '', fishShopSrc = '') {
   const items = [];
   if (fishSrc) {
     const seen = new Set();
     for (const r of litRows(fishSrc, /^fish(Rod|Bait|Lure)[A-Z]/)) {
       if (seen.has(r.id) || !(r.price > 0)) continue; seen.add(r.id);
       items.push({ id: 'item-' + r.id, name: r.pack > 0 ? `${r.n}（${r.pack} 個）` : r.n, category: 'fish', price: r.price, limited: false });
+    }
+  }
+  // 釣具分頁船用一次買斷（fishShop.ts FISH_SHOP_BOAT）
+  if (fishShopSrc) {
+    const m = /export const FISH_SHOP_BOAT\s*=\s*\[([\s\S]*?)\];/.exec(fishShopSrc);
+    if (m) {
+      for (const r of litRows(m[1], /^(autoHelm)$/)) {
+        if (!(r.price > 0)) continue;
+        items.push({ id: 'item-' + r.id, name: r.n, category: 'fish', price: r.price, limited: false });
+      }
     }
   }
   if (rackSrc) {
@@ -67,7 +77,7 @@ export function fishRackItems(fishSrc = '', rackSrc = '') {
   return items;
 }
 
-export function buildCatalog(src, version = '', oddSrc = src, wpnSrc = '', petSrc = '', foodSrc = '', fishSrc = '', rackSrc = '') {
+export function buildCatalog(src, version = '', oddSrc = src, wpnSrc = '', petSrc = '', foodSrc = '', fishSrc = '', rackSrc = '', fishShopSrc = '') {
   const DIFF_W = ev(src, 'DIFF_W');
   const items = [];
   ev(src, 'RAR').forEach((p, i) => items.push({ id: `pearl-${i}`, name: p.name, category: 'pearl', rarity: rarOf(p.w), weight: p.w, price: p.price, limited: false }));
@@ -131,7 +141,7 @@ export function buildCatalog(src, version = '', oddSrc = src, wpnSrc = '', petSr
       items.push({ id: w.id, name: w.name, category: 'weapon', price: w.price, limited: false });
     });
   }
-  items.push(...fishRackItems(fishSrc, rackSrc));
+  items.push(...fishRackItems(fishSrc, rackSrc, fishShopSrc));
   const sets = ev(src, 'SETS').map(s => ({ id: s.id, name: s.n, need: s.need, stats: { n: s.n, eff: s.eff, ...fxStats(s.fx) } }));
   return { schema: 2, version, generated: new Date().toISOString(), items, sets };
 }
@@ -149,6 +159,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const food = readFileSync(new URL('../src/food/ingredients.ts', import.meta.url), 'utf8');
   const fish = readFileSync(new URL('../src/plaza/boats/fishLogic.ts', import.meta.url), 'utf8');
   const rack = readFileSync(new URL('../src/plaza/boats/rackLogic.ts', import.meta.url), 'utf8');
-  const c = buildCatalog(main, '', odd, wpn, pet, food, fish, rack);
+  const fishShop = readFileSync(new URL('../src/shop/fishShop.ts', import.meta.url), 'utf8');
+  const c = buildCatalog(main, '', odd, wpn, pet, food, fish, rack, fishShop);
   console.log(JSON.stringify(c, null, 1));
 }

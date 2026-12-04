@@ -4,7 +4,7 @@ import { TOILET_MARK } from '../toiletMark';
 import { hitCircle } from '../../nav/autoNav';
 import {
   boatStaticNavObs, boatRackNavObs, boatPeerNavObs, stepBoatAutopilot,
-  newBoatApRuntime, defaultBoatAp,
+  newBoatApRuntime, defaultBoatAp, predictBoatApPath,
 } from './boatAutopilot';
 import { PB } from './boatLogic';
 
@@ -33,7 +33,42 @@ describe('boatAutopilot 避障範圍', () => {
       { on: true, route: 'loop', speed: 'mid' },
       rt,
       boatStaticNavObs(),
+      1 / 30,
     );
     expect(Math.abs(on.thr) + Math.abs(on.steer)).toBeGreaterThan(0.05);
+  });
+
+  it('卡太久會倒車脫困', () => {
+    const rt = newBoatApRuntime(-80, 0);
+    const wall = boatRackNavObs([
+      { x: -80, z: -6 }, { x: -84, z: -6 }, { x: -76, z: -6 },
+      { x: -80, z: -3 }, { x: -82, z: -4 }, { x: -78, z: -4 },
+    ]);
+    const settings = { on: true, route: 'wander' as const, speed: 'mid' as const };
+    // 幾乎不動地踩幾幀 → 觸發 escape
+    let thr = 0;
+    for (let i = 0; i < 40; i++) {
+      const o = stepBoatAutopilot({ x: -80, z: 0, h: 0, v: 0.1 }, settings, rt, wall, 0.05);
+      thr = o.thr;
+    }
+    expect(thr).toBeLessThan(0);
+  });
+
+  it('predictBoatApPath：開啟時有多點航跡，關閉為空；不改動 runtime', () => {
+    const rt = newBoatApRuntime(-90, 0);
+    rt.smHInit = true; rt.smH = 0; rt.smThr = 0.4;
+    const snap = JSON.stringify(rt);
+    const off = predictBoatApPath({ x: -90, z: 0, h: 0, v: 2 }, defaultBoatAp(), rt, []);
+    expect(off).toEqual([]);
+    const path = predictBoatApPath(
+      { x: -90, z: 0, h: 0, v: 3 },
+      { on: true, route: 'loop', speed: 'mid' },
+      rt,
+      boatStaticNavObs(),
+      { horizon: 3, dt: 0.15, sampleEvery: 0.3 },
+    );
+    expect(path.length).toBeGreaterThan(3);
+    expect(Math.hypot(path[path.length - 1].x - path[0].x, path[path.length - 1].z - path[0].z)).toBeGreaterThan(2);
+    expect(JSON.stringify(rt)).toBe(snap);
   });
 });
