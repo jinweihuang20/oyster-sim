@@ -3,7 +3,7 @@ import { bindTap } from './ui/tapBtn';
 import { AdaptiveDpr } from './world/adaptiveDpr';
 import { HQ_SEAT_SLOT, isPlazaAber } from './plaza/layout';
 import { qtyHtml, bindQty, getQty, resetQty } from './shop/qty';
-import { FISH_BUY_ATTR, fishShopRows, fishShopHtml, fishBuyRowOf, shopMeds, tackleImgHtml } from './shop/fishShop';
+import { FISH_BUY_ATTR, fishShopRows, fishShopHtml, fishBuyRowOf, shopMeds, tackleImgHtml, fishShopBuyCount, fishShopStockAdd } from './shop/fishShop';
 import {
   initUpdate, postDiscordFeedback, installBackGuard, rbox, rboxEnv, crease, rcyl, setGeoLowDetail,
   importMove, escapeInApp, type Save, type Life, LIFE_KEYS, SAVE_V, START_MONEY,
@@ -5455,11 +5455,12 @@ function renderFishShop() {
     if (!r.once) bindQty(b.closest('.itemCard')!, k, () => px(k, r.price), () => save.money, b);
     b.onclick = async () => {
       const pr = await payFor(k, r.price, r.n); if (pr == null) return;
-      const n = r.once ? 1 : Math.min(getQty(k), Math.floor(save.money / pr), 20); if (n < 1) return;
+      const n = fishShopBuyCount(r.once, getQty(k), save.money, pr); if (n < 1) return;
       const meds = shopMeds(save);
       if (r.once && (meds[r.id] ?? 0) > 0) return;
-      save.money -= pr * n; meds[r.id] = (meds[r.id] ?? 0) + n * (r.pack ?? 1); persist(); track('buy', { item: k, price: pr * n, qty: n });
-      if (ac) SFX.jingle(); toast(r.once ? `買了${r.n}，到廣場碼頭邊或坐船出海按「釣魚」` : `買了 ${n * (r.pack ?? 1)} 個${r.n.replace(/（.*）/, '')}`, '#9be37a');
+      const add = fishShopStockAdd(r, n);
+      save.money -= pr * n; meds[r.id] = (meds[r.id] ?? 0) + add; persist(); track('buy', { item: k, price: pr * n, qty: n });
+      if (ac) SFX.jingle(); toast(r.once ? `買了${r.n}，到廣場碼頭邊或坐船出海按「釣魚」` : `買了 ${add} 個${r.n.replace(/（.*）/, '')}`, '#9be37a');
       if (!r.once) resetQty(k); renderShop();
     };
   });

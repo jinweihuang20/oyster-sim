@@ -50,6 +50,21 @@ export function shopMeds(save: FishShopSave): Record<string, number> {
   return save.meds ?? (save.meds = {});
 }
 
+/**
+ * 釣具結帳組數：一次買斷（釣竿）固定 1 組；其餘照數量框與錢包，不另設隱藏上限。
+ * 數量框本身最多 99。錢不夠就買到買得起的組數；買不起回傳 0。
+ */
+export function fishShopBuyCount(once: boolean | undefined, requested: number, money: number, unitPrice: number): number {
+  if (once) return 1;
+  const n = Math.min(requested, Math.floor(money / unitPrice));
+  return n < 1 ? 0 : n;
+}
+
+/** 這次購買加進庫存的個數：餌一組 pack 個，路亞一組 1 個 */
+export function fishShopStockAdd(row: { pack?: number }, count: number): number {
+  return count * (row.pack ?? 1);
+}
+
 export function fishShopRows(): FishShopRow[] {
   return [
     { id: FISH.rods.float.id, n: FISH.rods.float.n, price: FISH.rods.float.price, kind: 'rod', good: '掛餌拋出去等魚咬：浮標整個沉下去再收竿，好上手', bad: '中魚後一樣要搏鬥：魚會左右衝，張力太高斷線、太低脫鉤', once: true },

@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { loadSave } from '../core/save';
 import { FISH } from '../plaza/boats/fishLogic';
+import { readFileSync } from 'node:fs';
 import {
   FISH_BUY_ATTR, fishShopRows, fishShopHtml, fishBuyRowOf, eachFishBuyButton, shopMeds,
+  fishShopBuyCount, fishShopStockAdd,
 } from './fishShop';
 
 const fmt = {
@@ -99,5 +101,34 @@ describe('雜貨店釣具', () => {
     for (const n of ['大鉛筆餌', '船拖裙尾假餌', '慢搖鐵板', '大號木蝦']) expect(html).toContain(n);
     expect(html).not.toMatch(/data-fbuy[\s=>]/);
     expect((html.match(/data-fishbuy="fishLure/g) || []).length).toBe(15);
+  });
+
+  it('釣具購買不再把數量夾在 20；整尾鯖魚餌買 30 組要加 90 個', () => {
+    const row = fishShopRows().find(r => r.id === 'fishBaitMackerel')!;
+    expect(row.pack).toBe(3);
+    expect(row.price).toBe(900);
+    expect(row.once).toBeFalsy();
+    const n = fishShopBuyCount(row.once, 30, 30 * row.price, row.price);
+    expect(n).toBe(30);
+    expect(fishShopStockAdd(row, n)).toBe(90);
+    // 以前隱藏上限 20 組只會加 60；現在照數量框，最多 99 組
+    expect(fishShopBuyCount(false, 30, 99_999, 900)).toBe(30);
+    expect(fishShopStockAdd(row, 20)).toBe(60);
+    expect(fishShopBuyCount(false, 99, 99 * 900, 900)).toBe(99);
+    expect(fishShopStockAdd(row, 99)).toBe(297);
+    // 錢只夠 20 組時，仍只成交 20 組
+    expect(fishShopBuyCount(false, 30, 20 * 900, 900)).toBe(20);
+    expect(fishShopStockAdd(row, 20)).toBe(60);
+    expect(fishShopBuyCount(false, 30, 0, 900)).toBe(0);
+    // 一次買斷的釣竿仍是 1
+    expect(fishShopBuyCount(true, 30, 99_999, 5_000)).toBe(1);
+  });
+
+  it('main.ts 釣具結帳走 fishShopBuyCount，不再寫死 20 組上限；蚵棚一次最多 8 座仍在', () => {
+    const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
+    expect(main).toContain('fishShopBuyCount(');
+    expect(main).toContain('fishShopStockAdd(');
+    expect(main).not.toMatch(/Math\.min\(getQty\(k\), Math\.floor\(save\.money \/ pr\), 20\)/);
+    expect(main).toMatch(/Math\.min\(getQty\(k\), Math\.floor\(save\.money \/ pr\), 8\)/);
   });
 });
