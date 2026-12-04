@@ -22,6 +22,10 @@ export const DRONE_FORM = {
   twinRing: 9,
   ribbon: 10,
   spiralLand: 11,
+  /** 點陣字：朝碼頭（＋X）的 YZ 立面 */
+  textLove: 12,
+  textHi: 13,
+  textGo: 14,
 } as const;
 
 export const DRONE_MODES = ['shapes', 'orbit'] as const;
@@ -115,6 +119,9 @@ export function fillDroneFormation(form: number, n: number, out: Float32Array, a
     case DRONE_FORM.twinRing: return formTwinRing(N, out, animT);
     case DRONE_FORM.ribbon: return formRibbon(N, out, animT);
     case DRONE_FORM.spiralLand: return formSpiralLand(N, out, animT);
+    case DRONE_FORM.textLove: return formText(N, out, 'LOVE');
+    case DRONE_FORM.textHi: return formText(N, out, 'HI');
+    case DRONE_FORM.textGo: return formText(N, out, 'GO');
     default: return formRing(N, out, animT);
   }
 }
@@ -261,6 +268,57 @@ function formSpiralLand(n: number, out: Float32Array, t: number) {
     const r = 22 * (1 - drop * 0.7) * (0.3 + u);
     const y = 40 * (1 - drop) + DRONE_WATER_Y + 2;
     set(out, i, DRONE_CX + Math.cos(a) * r, y, DRONE_CZ + Math.sin(a) * r);
+  }
+}
+
+/** 5×7 點陣（1＝亮）；遠距可讀的短字 */
+const FONT5x7: Record<string, string[]> = {
+  L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+  O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+  V: ['10001', '10001', '10001', '10001', '01010', '01010', '00100'],
+  E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+  H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
+  I: ['01110', '00100', '00100', '00100', '00100', '00100', '01110'],
+  G: ['01110', '10001', '10000', '10111', '10001', '10001', '01110'],
+};
+
+/**
+ * 文字立在 YZ 面、朝碼頭（＋X）。多餘機位排在字後方淡環，不搶字面。
+ */
+function formText(n: number, out: Float32Array, word: string) {
+  const cell = word.length <= 2 ? 2.6 : 2.1;
+  const gap = 1;
+  const rows = 7;
+  const cols = 5;
+  const lit: { y: number; z: number }[] = [];
+  const W = word.length * (cols + gap) - gap;
+  const z0 = -((W - 1) * cell) / 2;
+  const y0 = 28;
+  for (let ci = 0; ci < word.length; ci++) {
+    const g = FONT5x7[word[ci]] ?? FONT5x7.O;
+    for (let r = 0; r < rows; r++) {
+      const line = g[r] ?? '00000';
+      for (let c = 0; c < cols; c++) {
+        if (line[c] !== '1') continue;
+        // 往西看時右＝−Z：字從左到右要讓 Z 隨字序遞減
+        lit.push({
+          z: -(z0 + (ci * (cols + gap) + c) * cell),
+          y: y0 + (rows - 1 - r) * cell,
+        });
+      }
+    }
+  }
+  const m = lit.length;
+  for (let i = 0; i < n; i++) {
+    if (i < m) {
+      const p = lit[i];
+      set(out, i, DRONE_CX, p.y, DRONE_CZ + p.z);
+    } else {
+      // 多的機：字後方小弧，不搶字面
+      const j = i - m;
+      const a = (j / Math.max(1, n - m)) * Math.PI * 1.2 - 0.6;
+      set(out, i, DRONE_CX - 4, 34 + Math.sin(a) * 6, DRONE_CZ + Math.cos(a) * 10);
+    }
   }
 }
 

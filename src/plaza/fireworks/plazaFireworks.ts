@@ -394,8 +394,8 @@ const MODE_DESC: Record<FwShowMode, string> = {
   choreo: '倒數開場，分段換主題與配色、左右同步齊放，越放越密，最後金冠煙火牆收尾。',
 };
 const DRONE_DESC: Record<DroneMode, string> = {
-  shapes: '升空點亮 → 環 → 愛心 → 波浪 → 星形收束降落；定格時燈會呼吸。',
-  orbit: '螺旋升空、雙環互轉、絲帶波浪，轉場本身就是表演，最後螺旋降落。',
+  shapes: '升空點亮 → 環 → 愛心 → LOVE → 波浪 → 星 → HI → 收束降落；定格時燈會呼吸。',
+  orbit: '螺旋升空、雙環互轉、GO 字樣、絲帶波浪，轉場本身就是表演，最後螺旋降落。',
 };
 
 function syncPick() {

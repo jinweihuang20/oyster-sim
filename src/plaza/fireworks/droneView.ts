@@ -45,7 +45,8 @@ export function makeDroneView(scene: THREE.Scene): DroneView {
 
   function ensure() {
     if (mesh) return;
-    geo = new THREE.SphereGeometry(0.55, 8, 6);
+    // 遠距看點陣：球要小，否則 2m 間距＋additive 會糊成一片
+    geo = new THREE.SphereGeometry(0.18, 6, 5);
     mat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
@@ -126,7 +127,8 @@ export function makeDroneView(scene: THREE.Scene): DroneView {
       const hue = s0.hue + (s1.hue - s0.hue) * u;
       const far = (cam as THREE.PerspectiveCamera).far || 90;
       const maxD = Math.max(30, far * 0.78);
-      const size = Math.max(0.45, Math.min(1.4, (viewH || 800) / 900));
+      // 螢幕越高略放大一點，但仍維持點狀；有效半徑約 0.12–0.22 m
+      const size = Math.max(0.65, Math.min(1.15, (viewH || 800) / 1000));
       _s.setScalar(size);
 
       for (let i = 0; i < n; i++) {
@@ -139,8 +141,8 @@ export function makeDroneView(scene: THREE.Scene): DroneView {
         const wp = pullNear(_p, cam, maxD);
         _m.compose(wp, _q, _s);
         mesh.setMatrixAt(i, _m);
-        const pulse = 0.72 + 0.28 * Math.sin(sec * 3.1 + i * 0.37);
-        const [r, g, bcol] = droneHueRgb(hue + Math.sin(sec * 0.4 + i * 0.05) * 8, 0.9, 0.55 * pulse);
+        const pulse = 0.82 + 0.18 * Math.sin(sec * 3.1 + i * 0.37);
+        const [r, g, bcol] = droneHueRgb(hue + Math.sin(sec * 0.4 + i * 0.05) * 8, 0.95, 0.48 * pulse);
         colors.setXYZ(i, r, g, bcol);
       }
       mesh.instanceMatrix.needsUpdate = true;
