@@ -26,6 +26,9 @@ export type NavWanderSt = { wx: number; wz: number };
 /** 通過側滯後：鎖定左／右繞一段時間，避免左右抖 */
 export type NavAvoidSt = { side: -1 | 0 | 1; t: number };
 
+/** 中程繞行航點；until＝剩餘鎖定秒數（≤0 視為無效） */
+export type NavViaSt = { x: number; z: number; until: number };
+
 export type NavStepIn = {
   agent: NavAgent;
   goal: NavGoal;
@@ -37,6 +40,8 @@ export type NavStepIn = {
   avoidPad?: number;
   wander?: NavWanderSt;
   avoid?: NavAvoidSt;
+  /** 中程 via（呼叫端持有） */
+  via?: NavViaSt;
   /** 預測時程（秒） */
   horizon?: number;
   /** 預測步長（秒） */
@@ -247,6 +252,133 @@ function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefine
   return { x: st.wx, z: st.wz, arriveR };
 }
 
+/** 直路淨空夠就不用 via */
+const VIA_CLEAR_OK = 3.5;
+const VIA_KEEP_CORR = 2.0;
+const VIA_ARRIVE_R = 6;
+const VIA_LOCK_S = 2.6;
+
+/** 線段到圓心最近距離 − r（負＝穿過／重疊） */
+export function segClearToCircle(
+  x0: number, z0: number, x1: number, z1: number, c: NavCircle,
+): number {
+  const dx = x1 - x0, dz = z1 - z0;
+  const len2 = dx * dx + dz * dz;
+  let t = 0;
+  if (len2 > 1e-8) {
+    t = clamp(((c.x - x0) * dx + (c.z - z0) * dz) / len2, 0, 1);
+  }
+  const px = x0 + dx * t, pz = z0 + dz * t;
+  return Math.hypot(px - c.x, pz - c.z) - c.r;
+}
+
+function pushViaCand(
+  out: { x: number; z: number }[],
+  x: number, z: number,
+  obs: readonly NavCircle[],
+  bounds: NavBounds | undefined, bPad: number,
+) {
+  if (bounds && outOfBounds(x, z, bounds, bPad + 1)) return;
+  if (blockedAt(x, z, obs, 2.2)) return;
+  out.push({ x, z });
+}
+
+/** 直路被擋時，在障礙兩側與中距離方位取 via 候選 */
+export function collectViaCandidates(
+  ax: number, az: number, gx: number, gz: number,
+  obs: readonly NavCircle[],
+  bounds?: NavBounds, bPad = 3.5,
+): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [];
+  const dx = gx - ax, dz = gz - az;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const px = -uz, pz = ux; // 垂直
+
+  for (const c of obs) {
+    // 動態船留給 VO；via 主要繞靜態棚／岸
+    if ((c.vx ?? 0) * (c.vx ?? 0) + (c.vz ?? 0) * (c.vz ?? 0) > 0.25) continue;
+    if (segClearToCircle(ax, az, gx, gz, c) > 2.5) continue;
+    const off = c.r + 8;
+    pushViaCand(out, c.x + px * off, c.z + pz * off, obs, bounds, bPad);
+    pushViaCand(out, c.x - px * off, c.z - pz * off, obs, bounds, bPad);
+    pushViaCand(out, c.x + px * (off + 6), c.z + pz * (off + 6), obs, bounds, bPad);
+    pushViaCand(out, c.x - px * (off + 6), c.z - pz * (off + 6), obs, bounds, bPad);
+  }
+
+  const goalH = navHeadingTo(ax, az, gx, gz);
+  for (const dist of [28, 45]) {
+    for (const ang of [0.9, -0.9, 1.4, -1.4, 2.0, -2.0]) {
+      const h = wrapAng(goalH + ang);
+      const [fx, fz] = navFwd(h);
+      pushViaCand(out, ax + fx * dist, az + fz * dist, obs, bounds, bPad);
+    }
+  }
+  return out;
+}
+
+function scoreVia(
+  ax: number, az: number, vx: number, vz: number, gx: number, gz: number,
+  obs: readonly NavCircle[], pad: number,
+): number {
+  const a = corridorMinClear(ax, az, vx, vz, obs, pad * 0.7, 12);
+  const b = corridorMinClear(vx, vz, gx, gz, obs, pad * 0.7, 12);
+  const bottleneck = Math.min(a, b);
+  const prog = Math.hypot(gx - ax, gz - az) - Math.hypot(gx - vx, gz - vz);
+  return bottleneck * 2.4 + clamp(prog, -20, 40) * 0.08;
+}
+
+/**
+ * 直路淨空夠 → 追目標；否則鎖／重算中程 via。
+ * 會就地更新 via（until 倒數）。
+ */
+export function resolveChaseTarget(
+  agent: NavAgent,
+  goal: { x: number; z: number },
+  obs: readonly NavCircle[],
+  pad: number,
+  via: NavViaSt | undefined,
+  bounds?: NavBounds,
+  boundsPad = 3.5,
+  dt = 1 / 30,
+): { x: number; z: number; usingVia: boolean } {
+  if (via && via.until > 0) via.until = Math.max(0, via.until - dt);
+
+  const direct = corridorMinClear(agent.x, agent.z, goal.x, goal.z, obs, pad * 0.7, 16);
+  if (direct >= VIA_CLEAR_OK) {
+    if (via) via.until = 0;
+    return { x: goal.x, z: goal.z, usingVia: false };
+  }
+
+  if (via && via.until > 0) {
+    const toVia = Math.hypot(via.x - agent.x, via.z - agent.z);
+    if (toVia > VIA_ARRIVE_R) {
+      const corr = corridorMinClear(agent.x, agent.z, via.x, via.z, obs, pad * 0.7, 10);
+      if (corr >= VIA_KEEP_CORR || corr > direct + 1) {
+        return { x: via.x, z: via.z, usingVia: true };
+      }
+    }
+  }
+
+  const cands = collectViaCandidates(agent.x, agent.z, goal.x, goal.z, obs, bounds, boundsPad);
+  let best: { x: number; z: number } | null = null;
+  let bestScore = direct * 2.4; // 要比直路好才換
+  for (const p of cands) {
+    const s = scoreVia(agent.x, agent.z, p.x, p.z, goal.x, goal.z, obs, pad);
+    if (s > bestScore) {
+      bestScore = s;
+      best = p;
+    }
+  }
+
+  if (best && via) {
+    via.x = best.x; via.z = best.z; via.until = VIA_LOCK_S;
+    return { x: best.x, z: best.z, usingVia: true };
+  }
+  if (best) return { x: best.x, z: best.z, usingVia: true };
+  return { x: goal.x, z: goal.z, usingVia: false };
+}
+
 /** 候選航向偏移（弧度）：約 0±15±30±50±75±105° */
 const CAND_OFFS = [0, 0.26, -0.26, 0.52, -0.52, 0.87, -0.87, 1.31, -1.31, 1.83, -1.83];
 
@@ -337,10 +469,19 @@ export function stepAutoNav(inp: NavStepIn): NavStepOut {
   const { x, z, h } = inp.agent;
   const spd = Math.max(2.2, Math.min(6.5, Math.abs(inp.agent.v ?? 3.2) || 3.2));
 
-  const tgt = targetOf(inp.agent, inp.goal, inp.wander, obs);
+  const goalPt = targetOf(inp.agent, inp.goal, inp.wander, obs);
+  const distGoal = Math.hypot(goalPt.x - x, goalPt.z - z);
+  const arrived = inp.goal.kind === 'point' && distGoal <= goalPt.arriveR;
+  if (arrived) {
+    if (inp.via) inp.via.until = 0;
+    return { heading: h, go: 0, arrived: true, clearFwd: 1, escapeSteer: 0 };
+  }
+
+  const chase = resolveChaseTarget(
+    inp.agent, goalPt, obs, pad, inp.via, inp.bounds, bPad, dt,
+  );
+  const tgt = { x: chase.x, z: chase.z };
   const dist = Math.hypot(tgt.x - x, tgt.z - z);
-  const arrived = inp.goal.kind === 'point' && dist <= tgt.arriveR;
-  if (arrived) return { heading: h, go: 0, arrived: true, clearFwd: 1, escapeSteer: 0 };
 
   const pref = navHeadingTo(x, z, tgt.x, tgt.z);
   const clearFwd = rayClear(x, z, h, look, obs, pad, inp.bounds, bPad, 6);
@@ -422,7 +563,9 @@ export function stepAutoNav(inp: NavStepIn): NavStepOut {
   let go = clamp(best.clearT / horizon, 0.22, 1);
   if (best.minClear < 2.5) go *= 0.72;
   else if (best.minClear < 5) go *= 0.88;
-  if (inp.goal.kind !== 'loop' && dist < 10) go *= clamp(dist / 10, 0.5, 1);
+  // 追 via 時不要因「離 via 近」猛收油；離最終目標近才收
+  if (inp.goal.kind !== 'loop' && !chase.usingVia && distGoal < 10) go *= clamp(distGoal / 10, 0.5, 1);
+  else if (chase.usingVia && dist < 8) go *= 0.85;
   const turnNeed = Math.abs(wrapAng(best.ang - h));
   if (turnNeed > 1.0) go *= 0.75;
   else if (turnNeed > 0.55) go *= 0.9;
@@ -446,4 +589,12 @@ export function navSmooth(cur: number, target: number, dt: number, rate: number)
 
 export function newNavAvoidSt(): NavAvoidSt {
   return { side: 0, t: 0 };
+}
+
+export function newNavViaSt(): NavViaSt {
+  return { x: 0, z: 0, until: 0 };
+}
+
+export function clearNavVia(via: NavViaSt) {
+  via.until = 0;
 }

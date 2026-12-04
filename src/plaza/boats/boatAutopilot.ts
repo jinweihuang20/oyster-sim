@@ -11,8 +11,8 @@ import {
 } from './boatLogic';
 import { FISH } from './fishLogic';
 import {
-  stepAutoNav, navSteer, navSmooth, pickNavPoint, nearestObs, wrapAng, newNavAvoidSt, navFwd,
-  type NavCircle, type NavGoal, type NavWanderSt, type NavAvoidSt,
+  stepAutoNav, navSteer, navSmooth, pickNavPoint, nearestObs, wrapAng, newNavAvoidSt, newNavViaSt, clearNavVia, navFwd,
+  type NavCircle, type NavGoal, type NavWanderSt, type NavAvoidSt, type NavViaSt,
 } from '../../nav/autoNav';
 
 export const AUTO_HELM_ID = 'autoHelm';
@@ -133,6 +133,7 @@ export function boatWanderGoal(): NavGoal {
 export type BoatApRuntime = {
   wander: NavWanderSt;
   avoid: NavAvoidSt;
+  via: NavViaSt;
   lx: number;
   lz: number;
   stillT: number;
@@ -148,6 +149,7 @@ export function newBoatApRuntime(x = 0, z = 0): BoatApRuntime {
   return {
     wander: { wx: x, wz: z },
     avoid: newNavAvoidSt(),
+    via: newNavViaSt(),
     lx: x, lz: z, stillT: 0, escapeT: 0, escapeSteer: 0,
     smThr: 0, smSteer: 0, smH: 0, smHInit: false,
   };
@@ -175,6 +177,7 @@ export function stepBoatAutopilot(
   if (!settings.on) {
     rt.smThr = 0; rt.smSteer = 0; rt.stillT = 0; rt.escapeT = 0; rt.smHInit = false;
     rt.avoid.side = 0; rt.avoid.t = 0;
+    clearNavVia(rt.via);
     return { thr: 0, steer: 0 };
   }
   const dtCl = Math.min(0.1, Math.max(0.001, dt));
@@ -195,6 +198,7 @@ export function stepBoatAutopilot(
     avoidPad: 1.35,
     wander: rt.wander,
     avoid: rt.avoid,
+    via: rt.via,
     horizon: 4.0,
     predDt: 0.22,
     dt: dtCl,
@@ -216,6 +220,7 @@ export function stepBoatAutopilot(
       const p = pickNavPoint(boatSeaBounds(), obstacles, 18, 5.2, Math.random, me, { minDist: 48 });
       rt.wander.wx = p.x; rt.wander.wz = p.z;
     }
+    clearNavVia(rt.via);
     rt.stillT = 0;
   }
 
@@ -285,6 +290,7 @@ function cloneApRt(rt: BoatApRuntime): BoatApRuntime {
   return {
     wander: { wx: rt.wander.wx, wz: rt.wander.wz },
     avoid: { side: rt.avoid.side, t: rt.avoid.t },
+    via: { x: rt.via.x, z: rt.via.z, until: rt.via.until },
     lx: rt.lx, lz: rt.lz, stillT: rt.stillT, escapeT: rt.escapeT, escapeSteer: rt.escapeSteer,
     smThr: rt.smThr, smSteer: rt.smSteer, smH: rt.smH, smHInit: rt.smHInit,
   };

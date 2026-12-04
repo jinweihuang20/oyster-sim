@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   stepAutoNav, navSteer, wrapAng, pickNavPoint, blockedAt, navHeadingTo, voPenalty,
-  newNavAvoidSt, type NavWanderSt,
+  newNavAvoidSt, newNavViaSt, resolveChaseTarget, corridorMinClear,
+  type NavWanderSt,
 } from './autoNav';
 
 describe('autoNav', () => {
@@ -165,6 +166,36 @@ describe('autoNav', () => {
     });
     expect(o.go).toBeGreaterThan(0);
     expect(Math.abs(wrapAng(o.heading))).toBeGreaterThan(0.25);
+  });
+
+  it('中程 via：直路穿棚時 chase 點偏離棚心', () => {
+    const racks = [
+      { x: 0, z: -12, r: 5 }, { x: -4, z: -12, r: 4.5 }, { x: 4, z: -12, r: 4.5 },
+      { x: 0, z: -18, r: 4 },
+    ];
+    const agent = { x: 0, z: 0, h: 0, v: 3 };
+    const goal = { x: 0, z: -40 };
+    const via = newNavViaSt();
+    const direct = corridorMinClear(agent.x, agent.z, goal.x, goal.z, racks, 1, 16);
+    expect(direct).toBeLessThan(3.5);
+
+    const chase = resolveChaseTarget(agent, goal, racks, 1.2, via, undefined, 3.5, 0.05);
+    expect(chase.usingVia).toBe(true);
+    expect(Math.abs(chase.x)).toBeGreaterThan(3);
+    expect(via.until).toBeGreaterThan(1);
+
+    const o = stepAutoNav({
+      agent,
+      goal: { kind: 'point', x: goal.x, z: goal.z },
+      obstacles: racks,
+      via,
+      avoidPad: 1.2,
+      horizon: 4,
+      dt: 0.05,
+    });
+    expect(o.go).toBeGreaterThan(0);
+    const toRack = navHeadingTo(0, 0, 0, -12);
+    expect(Math.abs(wrapAng(o.heading - toRack))).toBeGreaterThan(0.2);
   });
 
   it('loop 圈外進場：避開正前方棚群選淨空進場點', () => {
