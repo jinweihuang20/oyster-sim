@@ -14,7 +14,7 @@ import { isletSellNear } from '../islet';
 import { toiletSellNear } from '../toiletMark';
 import type { BoatNet } from './boatNet';
 import { FISH_MOUSE_IDLE, fishMouseStep, type FishMouseEv, type FishMouseState } from './fishMouse';
-import { FISH, FishSM, ITEM_NAME, LURE_TIP, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, TROLL_WAIT_TIP, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
+import { FISH, FishSM, ITEM_NAME, LURE_TIP, TROLL_LURES, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, driverMayCast, driverMustReel, TROLL_WAIT_TIP, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
 import { makeFishMesh, FISH_TIER } from './fishModel';
@@ -63,6 +63,8 @@ export type FishCtx = {
   replayBoat?: () => THREE.Object3D | null;
   /** 手機／省電：第一人稱前景用簡化模型 */
   lo?: () => boolean;
+  /** 自動舵機是否開著（駕駛自助拖釣提示用） */
+  boatApOn?: () => boolean;
 };
 
 const ICON = {
@@ -433,6 +435,11 @@ export function exitFish(why = '') {
 }
 /** 釣魚中要吃掉搖桿：岸上一直擋（不然走掉）；船上只有拉扯時擋（駕駛開船＝自動收線） */
 export function fishHoldsInput() { return sm.phase !== 'off' && (!!rp || C?.mode() === 'walk' || sm.phase === 'fight' || sm.phase === 'land'); }
+/** 駕駛自勘要鎖拖釣船速：路亞＋可拖假魚（等魚／收線中都算） */
+export function fishApNeedsTrollSpeed() {
+  if (!C || C.mySeat() !== 0 || sm.phase === 'off') return false;
+  return sm.gear === 'lure' && (TROLL_LURES as readonly string[]).includes(sm.item as LureKey);
+}
 export const fishActive = () => sm.phase !== 'off';
 /** 拉扯、吊魚、回放或上鉤卡時，廣場邀請先不要跳出來 */
 export function fishInviteBusy() {
@@ -468,7 +475,7 @@ function pressCast() {
     if (countOf(sm.item) < 1) { toast(sm.item === 'oyster' ? '今天的蚵仔肉用完了，換別的餌' : `${ITEM_NAME[sm.item]}用完了，到雜貨店補`, '#ffb08a', 1.8); openPanel('gear'); return; }
     if (holdN >= FISH.holdMax) { toast(ERR.hold_full, '#ffd76a', 1.8); return; }
     const b = C?.myBoat();
-    if (C?.mySeat() === 0 && b && Math.abs(b.v) > FISH.driverMaxV) { toast(ERR.moving, '#ffb08a', 1.4); return; }
+    if (C?.mySeat() === 0 && b && !driverMayCast(0, sm.item, b.v)) { toast(ERR.moving, '#ffb08a', 1.4); return; }
     // 又要拋了：上一條魚的回放收尾（卡片收掉，回放按鈕還在）
     if (rec.on && recEndT > 0) finishRec();
     hideCatchCard();
@@ -717,8 +724,8 @@ export function tickFish(dt: number, cam: THREE.Camera) {
   if (sm.phase !== 'off') {
     // 離開能釣的地方（下船、跳水、走開）：收竿
     if (!canFishHere()) exitFish(mode === 'swim' ? '掉進海裡，釣竿收起來了' : '');
-    // 駕駛開船：自動收線
-    else if (C.mySeat() === 0 && b && Math.abs(b.v) > FISH.driverMaxV && sm.lineOut) { void C.net()?.fish('FishReel', sm.sid); sm.reset(); toast('開船了，自動收線', '#9fe0ff', 1.4); }
+    // 駕駛開太快／非拖釣：自動收線；拖釣（含自勘）中不收
+    else if (sm.lineOut && driverMustReel(C.mySeat(), sm.item, b?.v ?? 0)) { void C.net()?.fish('FishReel', sm.sid); sm.reset(); toast('開太快，自動收線', '#9fe0ff', 1.4); }
   }
   if (sm.phase !== 'off') {
     const dir = steerDirFromPad(c => walkKeys.has(c), joy.x);
@@ -1516,9 +1523,9 @@ function syncUi(mode: 'walk' | 'boat' | 'swim', b: FishBoat | null) {
   const dm = fmtDistM(fishDistNow({ phase: ph, power: sm.power, item: sm.item, castDst, flyT: sm.flyT, flyDur: sm.flyDur, lureDist: real ?? (sm.lure ? sm.lure.dist : null), floatDist: Math.hypot(castX - o.x, castZ - o.z), prog: sm.fight?.prog ?? 0, fightD0, fightM: fw.on && sm.fight ? fightM() : undefined }));
   if (ui.hudDist.textContent !== dm) { ui.hudDist.textContent = dm; ui.hudDist.classList.toggle('on', !!dm); }
   const troll = !!b && lure && trollOk(C.mySeat(), sm.item, b.v);
-  const tip = ph === 'idle' ? (C.mySeat() === 0 && b && Math.abs(b.v) > FISH.driverMaxV ? '先停船才能拋竿' : '按住「拋竿」蓄力，放開拋出去')
+  const tip = ph === 'idle' ? (C.mySeat() === 0 && b && !driverMayCast(0, sm.item, b.v) ? '先停船或換成可拖的假魚' : '按住「拋竿」蓄力，放開拋出去')
     : ph === 'charge' ? '放開就拋出去' : ph === 'cast' || ph === 'fly' ? '' 
-    : ph === 'wait' ? (troll ? TROLL_WAIT_TIP : lure ? (sm.lure?.follow ? '有魚跟上來了，節奏保持住' : LURE_TIP[sm.item as LureKey]) : '等魚咬…')
+    : ph === 'wait' ? (troll ? (C.mySeat() === 0 ? (C.boatApOn?.() ? '拖釣中：自動舵機維持船速，假魚跟在後面' : '拖釣中：自動舵機開著最穩；手動請維持拖釣船速') : TROLL_WAIT_TIP) : lure ? (sm.lure?.follow ? '有魚跟上來了，節奏保持住' : LURE_TIP[sm.item as LureKey]) : '等魚咬…')
     : ph === 'nibble' ? '有魚在試吃，還不要收' : ph === 'sink' ? '浮標沉下去了！快收竿' : ph === 'hook' ? '' 
     : ph === 'fight' ? (sm.fight?.lure && sm.fight.run !== 0 ? `魚往${sm.fight.run < 0 ? '左' : '右'}衝，搖桿往${sm.fight.run < 0 ? '右' : '左'}拉` : '按住收線，張力別到紅色') : '';
   if (tip !== tipS) { tipS = tip; ui.hudTip.textContent = tip; ui.hudTip.classList.toggle('on', !!tip); }

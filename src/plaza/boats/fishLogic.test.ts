@@ -16,7 +16,8 @@ describe('釣魚：拋竿', () => {
   });
   it('拖釣：乘客、米諾／鐵板、船速 0.8～3.5', () => {
     expect(trollOk(1, 'minnow', 2)).toBe(true);
-    expect(trollOk(0, 'minnow', 2)).toBe(false);
+    expect(trollOk(0, 'minnow', 2)).toBe(true); // 駕駛也可拖釣
+    expect(trollOk(-1, 'minnow', 2)).toBe(false);
     expect(trollOk(1, 'soft', 2)).toBe(false);
     expect(trollOk(1, 'jig', 5)).toBe(false);
   });

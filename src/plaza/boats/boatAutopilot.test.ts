@@ -6,7 +6,7 @@ import {
   boatStaticNavObs, boatRackNavObs, boatPeerNavObs, stepBoatAutopilot,
   newBoatApRuntime, defaultBoatAp, predictBoatApPath,
 } from './boatAutopilot';
-import { PB } from './boatLogic';
+import { PB, stepPlazaBoat } from './boatLogic';
 
 describe('boatAutopilot 避障範圍', () => {
   it('靜態障礙蓋到沙洲、馬桶、碼頭附近', () => {
@@ -52,6 +52,22 @@ describe('boatAutopilot 避障範圍', () => {
       thr = o.thr;
     }
     expect(thr).toBeLessThan(0);
+  });
+
+  it('開闊水域幾秒內會明顯前進，不是原地空轉', () => {
+    const rt = newBoatApRuntime(-100, 28);
+    const me = { x: -100, z: 28, h: 0, v: 0 };
+    const settings = { on: true, route: 'loop' as const, speed: 'mid' as const };
+    const obs = boatStaticNavObs();
+    let thrSum = 0;
+    for (let i = 0; i < 120; i++) {
+      const o = stepBoatAutopilot(me, settings, rt, obs, 1 / 30);
+      thrSum += o.thr;
+      stepPlazaBoat(me, o.thr, o.steer, 1 / 30);
+    }
+    expect(thrSum / 120).toBeGreaterThan(0.25);
+    expect(Math.hypot(me.x + 100, me.z - 28)).toBeGreaterThan(10);
+    expect(Math.abs(me.v)).toBeGreaterThan(1.5);
   });
 
   it('predictBoatApPath：開啟時有多點航跡，關閉為空；不改動 runtime', () => {

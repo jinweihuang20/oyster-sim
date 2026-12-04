@@ -28,7 +28,7 @@ describe('進階大物路亞：12 種假魚', () => {
   it('拖釣：米諾、鐵板、裙尾、鉛筆餌、顫泳餌、深潛胖胖餌可以；軟蟲、波趴、慢搖鐵板、木蝦、鯛魚頭、小透抽軟餌不行；駕駛不行', () => {
     expect([...TROLL_LURES].sort()).toEqual(['deepcrank', 'flyfish', 'jig', 'minnow', 'stickbait', 'trollskirt', 'vib']);
     for (const k of LURE_KEYS) expect(trollOk(1, k, 2)).toBe(TROLL_LURES.includes(k));
-    expect(trollOk(0, 'trollskirt', 2)).toBe(false);
+    expect(trollOk(0, 'trollskirt', 2)).toBe(true);
     expect(trollOk(1, 'trollskirt', 0.3)).toBe(false);
     expect(trollOk(1, 'trollskirt', 5)).toBe(false);
   });

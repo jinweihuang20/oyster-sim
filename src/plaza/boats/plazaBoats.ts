@@ -31,7 +31,7 @@ import {
   type BoatApSettings, type BoatApRuntime, type BoatApRoute, type BoatApSpeed,
 } from './boatAutopilot';
 import type { RadarPlayer } from './rackRadar';
-import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow } from './plazaFish';
+import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishApNeedsTrollSpeed, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow } from './plazaFish';
 import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
@@ -192,7 +192,7 @@ function buildUi() {
     + `<button type="button" class="bapChip" data-ap="spd" data-v="slow">${BOAT_AP_SPEED_LABEL.slow}</button>`
     + `<button type="button" class="bapChip" data-ap="spd" data-v="mid">${BOAT_AP_SPEED_LABEL.mid}</button>`
     + `<button type="button" class="bapChip" data-ap="spd" data-v="fast">${BOAT_AP_SPEED_LABEL.fast}</button></div>`
-    + `<div class="bapHint">手動油門／轉向會關掉自動駕駛</div>`;
+    + `<div class="bapHint">釣魚中也可開；坐著手動油門／轉向會關</div>`;
   apEl.addEventListener('pointerdown', e => e.stopPropagation());
   apEl.addEventListener('click', e => {
     e.stopPropagation();
@@ -363,7 +363,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     walkPos: () => D?.walkPos ?? { x: 0, z: 0 }, walkYaw: () => D?.getYaw?.(), canAct: () => !!D?.canAct(), me: () => D?.me() ?? null, localOnly: () => localOnly || !net,
     splash: (x, z, k) => splash(x, z, k), sfx: k => D?.sfx(k), sfxBus: () => D?.sfxBus?.() ?? null, grantMoney: (n, via) => D?.grantMoney?.(n, via),
     gear: id => D?.fishGear?.(id) ?? 0, addGear: (id, d) => D?.addFishGear?.(id, d), oyster: () => D?.fishOyster?.() ?? 0, useOyster: () => D?.useFishOyster?.(),
-    replayStage: setReplayStage, replayBoat, lo: () => !!D?.coarse,
+    replayStage: setReplayStage, replayBoat, lo: () => !!D?.coarse, boatApOn: () => ap.on && mode === 'boat' && mySeat === 0,
   }, ui!.root);
   try { openFishTrophy(deps.scene); } catch { /* 展示架失敗不影響海面玩法 */ }
   syncUi();
@@ -891,30 +891,28 @@ function boatTrollingNow() {
     return f && f.boat ? f.st : undefined;
   });
 }
+/** 自己駕駛用可拖假魚釣魚中（給自勘鎖拖釣船速） */
+function selfTrollingNow() {
+  return mode === 'boat' && mySeat === 0 && fishApNeedsTrollSpeed();
+}
 
 function input() {
-  // 站起來釣魚：搖桿拿去在甲板上走（駕駛站著不能開船，坐回去才能開）
-  if (fishHoldsInput() || stand.on) return { thr: 0, steer: 0 };
-  const k = (c: string) => (walkKeys.has(c) ? 1 : 0);
-  let thr = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown');
-  let steer = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
-  const joyActive = Math.abs(joy.y) > 0.15;
-  if (joyActive) thr = -joy.y;
-  if (Math.abs(joy.x) > 0.12) steer = joy.x;
-  thr = Math.max(-1, Math.min(1, thr));
-  // 桌機沒有虛擬搖桿：鍵盤拖釣中把 W 鎖在快拖／慢拖，避免滿油門超過拖釣上限
-  thr = keyboardTrollThr(thr, {
-    joyActive,
-    trolling: boatTrollingNow(),
-    shift: walkKeys.has('ShiftLeft') || walkKeys.has('ShiftRight'),
-    maxSpd: PB.maxSpd,
-  });
-  steer = Math.max(-1, Math.min(1, steer));
-  // 自動駕駛：手動介入就關掉；否則用導航模組輸出
+  // 自動駕駛：釣魚／站起時仍可開（自助拖釣）；站著時 WASD 給甲板走，不當手動介入
   if (ap.on && mode === 'boat' && mySeat === 0) {
-    if (boatApManualInterrupt(thr, steer)) {
-      stopAutopilot('已改手動駕駛');
-      return { thr, steer };
+    const fishing = fishHoldsInput() || stand.on;
+    if (!fishing) {
+      const k = (c: string) => (walkKeys.has(c) ? 1 : 0);
+      let thr = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown');
+      let steer = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
+      const joyActive = Math.abs(joy.y) > 0.15;
+      if (joyActive) thr = -joy.y;
+      if (Math.abs(joy.x) > 0.12) steer = joy.x;
+      thr = Math.max(-1, Math.min(1, thr));
+      steer = Math.max(-1, Math.min(1, steer));
+      if (boatApManualInterrupt(thr, steer)) {
+        stopAutopilot('已改手動駕駛');
+        return { thr, steer };
+      }
     }
     const b = boats[myBoat];
     if (!b) return { thr: 0, steer: 0 };
@@ -923,8 +921,25 @@ function input() {
       ...boatPeerNavObs(b.id, boats),
       ...boatRackNavObs(rackNavPoints()),
     ];
-    return stepBoatAutopilot(b, ap, apRt, obs, frameDt);
+    // 自己在拖釣等魚：油門鎖在拖釣船速檔，避免自勘開太快沒魚咬
+    return stepBoatAutopilot(b, ap, apRt, obs, frameDt, { troll: selfTrollingNow() });
   }
+  // 站起來釣魚：搖桿拿去在甲板上走（沒開自勘時駕駛站著不能開船）
+  if (fishHoldsInput() || stand.on) return { thr: 0, steer: 0 };
+  const k = (c: string) => (walkKeys.has(c) ? 1 : 0);
+  let thr = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown');
+  let steer = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
+  const joyActive = Math.abs(joy.y) > 0.15;
+  if (joyActive) thr = -joy.y;
+  if (Math.abs(joy.x) > 0.12) steer = joy.x;
+  thr = Math.max(-1, Math.min(1, thr));
+  thr = keyboardTrollThr(thr, {
+    joyActive,
+    trolling: boatTrollingNow(),
+    shift: walkKeys.has('ShiftLeft') || walkKeys.has('ShiftRight'),
+    maxSpd: PB.maxSpd,
+  });
+  steer = Math.max(-1, Math.min(1, steer));
   return { thr, steer };
 }
 
@@ -1202,7 +1217,13 @@ function standUp() {
   const S = SEATS[mySeat]; if (!S) return;
   const p = deckStart(S.x, S.z);
   stand.on = true; stand.x = p.x; stand.z = p.z; stand.yaw = 0; stand.moving = false; justStood = true;
-  if (!stand.hinted) { stand.hinted = true; toastTop(mySeat === 0 ? '站起來釣魚了：搖桿可以在船上走；要開船先按「不釣了」坐回去' : '站起來釣魚了：搖桿可以在船上走動', 3); }
+  if (!stand.hinted) {
+    stand.hinted = true;
+    const driveHint = ap.on
+      ? '站起來釣魚了：自動駕駛繼續開船，可自助拖釣'
+      : '站起來釣魚了：搖桿可在船上走；開著自動駕駛就能邊釣邊開';
+    toastTop(mySeat === 0 ? driveHint : '站起來釣魚了：搖桿可以在船上走動', 3);
+  }
 }
 function standDown() {
   if (!stand.on) return;

@@ -63,7 +63,7 @@ export const FISH = {
   lureCastMin: 5, lureCast: { minnow: 26, soft: 22, popper: 30, jig: 40, stickbait: 34, trollskirt: 28, slowjig: 42, egi: 24, vib: 32, tairubber: 30, deepcrank: 28, squidjig: 26, glowjig: 42, flyfish: 30, sunjig: 42 } as Record<LureKey, number>,
   /** 伺服器：每 2 秒擲一次咬餌、收竿時間窗 0.8 秒 */
   rollS: 2, windowS: 0.8,
-  /** 駕駛船速超過就自動收線；拖釣船速範圍（乘客、米諾／鐵板／船拖裙尾假餌／大鉛筆餌） */
+  /** 駕駛非拖釣時超過就自動收線；拖釣船速範圍（駕駛／乘客＋可拖假魚） */
   driverMaxV: 0.55, trollMinV: 0.8, trollMaxV: 3.5,
   /** 與伺服器 FishFastTrollV／FishTooFastV 同一組：快拖下限、超過就沒有魚咬 */
   trollFastV: 3.0, tooFastV: 4.5,
@@ -169,8 +169,29 @@ export function castAimYaw(mode: string, walkYaw: number | null | undefined, cam
   if (camYaw != null && Number.isFinite(camYaw)) return camYaw;
   return Number.isFinite(fallback) ? fallback : 0;
 }
-/** 拖釣：乘客、米諾／鐵板、船速在範圍內 */
-export const trollOk = (seat: number, item: string, v: number) => seat > 0 && (TROLL_LURES as readonly string[]).includes(item) && Math.abs(v) >= FISH.trollMinV && Math.abs(v) <= FISH.trollMaxV;
+/**
+ * 拖釣：船上（駕駛或乘客）＋可拖假魚＋船速在範圍內。
+ * 駕駛也可拖（搭配自動舵機自助拖釣）；岸上 seat＜0 不算。
+ */
+export const trollOk = (seat: number, item: string, v: number) =>
+  seat >= 0 && (TROLL_LURES as readonly string[]).includes(item) && Math.abs(v) >= FISH.trollMinV && Math.abs(v) <= FISH.trollMaxV;
+
+/** 駕駛還能不能拋竿：停船，或拖釣假魚且船速不超過拖釣上限（自勘拖釣中可拋） */
+export function driverMayCast(seat: number, item: string, v: number) {
+  if (seat !== 0) return true;
+  const a = Math.abs(v);
+  if (a <= FISH.driverMaxV) return true;
+  return (TROLL_LURES as readonly string[]).includes(item) && a <= FISH.trollMaxV;
+}
+
+/** 駕駛開船是否要強制收線：拖釣中／拖釣假魚尚在上限內 → 不收 */
+export function driverMustReel(seat: number, item: string, v: number) {
+  if (seat !== 0) return false;
+  const a = Math.abs(v);
+  if (a <= FISH.driverMaxV) return false;
+  if ((TROLL_LURES as readonly string[]).includes(item) && a <= FISH.trollMaxV) return false;
+  return true;
+}
 
 /** 路亞等魚（假餌已在水裡）：姿勢低 4 bit＝4，且有路亞 bit。收線（6）／拉魚（5）不算 */
 export const lureWaitSt = (st: number) => (st & 16) !== 0 && (st & 15) === 4;

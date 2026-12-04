@@ -1,13 +1,15 @@
 /**
  * 開船自動駕駛：薄適配層，核心避障／路線在 src/nav/autoNav.ts。
  * 含卡困偵測、倒車脫困、油門／轉向平滑、預計航跡。
+ * 控制原則：前進優先，禁止無油門原地滿舵空轉。
  */
 import { ISLET } from '../islet';
 import { TOILET_MARK } from '../toiletMark';
 import { PROM, PLAT } from '../promenade';
 import {
-  PB, pierNearest, stepPlazaBoat, type Hull,
+  PB, stepPlazaBoat, type Hull,
 } from './boatLogic';
+import { FISH } from './fishLogic';
 import {
   stepAutoNav, navSteer, navSmooth, pickNavPoint, nearestObs, wrapAng,
   type NavCircle, type NavGoal, type NavWanderSt,
@@ -26,7 +28,8 @@ export type BoatApSettings = {
 };
 
 const LS_KEY = 'oyBoatAp';
-const THR: Record<BoatApSpeed, number> = { slow: 0.36, mid: 0.58, fast: 0.82 };
+/** 油門目標；慢檔也要夠推得動，避免「開了卻像沒開」 */
+const THR: Record<BoatApSpeed, number> = { slow: 0.48, mid: 0.68, fast: 0.9 };
 export const BOAT_AP_SPEED_LABEL: Record<BoatApSpeed, string> = { slow: '慢', mid: '中', fast: '快' };
 export const BOAT_AP_ROUTE_LABEL: Record<BoatApRoute, string> = { wander: '隨機巡航', loop: '外圍繞圈' };
 
@@ -62,17 +65,16 @@ function rectCircles(x0: number, x1: number, z0: number, z1: number, step = 4, p
 
 export function boatStaticNavObs(): NavCircle[] {
   const out: NavCircle[] = [];
-  out.push(...rectCircles(PB.pierX1 - 1, PB.pierX0 + 1, -PB.pierHalfW - 2, PB.pierHalfW + 2, 3.2, 2.2));
-  const pier = pierNearest(-32, 0);
-  out.push({ x: pier.x, z: pier.z, r: 6 });
+  // 碼頭本體：別用過密圓堆把出航航道堵死
+  out.push(...rectCircles(PB.pierX1 - 0.5, PB.pierX0 + 0.5, -PB.pierHalfW - 1.2, PB.pierHalfW + 1.2, 4.5, 1.8));
   out.push(...rectCircles(PROM.tetraX - 1.5, PB.shoreX + 0.5, PROM.z0 - 1, PROM.zEnd + 1, 5, 3));
   out.push(...rectCircles(PROM.tetraX - 1.5, PB.shoreX + 0.5, -(PROM.zEnd + 1), -(PROM.z0 - 1), 5, 3));
   out.push(...rectCircles(PLAT.x0 - 1.5, PROM.seaX + 0.5, PLAT.z0 - 1, PLAT.z1 + 1, 3.5, 2.5));
   out.push(...rectCircles(PLAT.x0 - 1.5, PROM.seaX + 0.5, -(PLAT.z1 + 1), -(PLAT.z0 - 1), 3.5, 2.5));
-  for (const z of [-8, 0, 8]) out.push({ x: PB.shoreX - 1.2, z, r: 3.8 });
-  out.push({ x: ISLET.cx, z: ISLET.cz, r: ISLET.r + 3.6 });
+  for (const z of [-8, 0, 8]) out.push({ x: PB.shoreX - 0.6, z, r: 2.8 });
+  out.push({ x: ISLET.cx, z: ISLET.cz, r: ISLET.r + 3.2 });
   out.push(...rectCircles(ISLET.jetX0 - 1, ISLET.jetX1 + 1.5, ISLET.jetZ0 - 1.2, ISLET.jetZ1 + 1.2, 2.2, 2));
-  const toiletR = Math.hypot(TOILET_MARK.cw, TOILET_MARK.cd) + 1.8;
+  const toiletR = Math.hypot(TOILET_MARK.cw, TOILET_MARK.cd) + 1.6;
   out.push({ x: TOILET_MARK.x, z: TOILET_MARK.z, r: toiletR });
   return out;
 }
@@ -80,8 +82,9 @@ export function boatStaticNavObs(): NavCircle[] {
 export function boatPeerNavObs(
   meId: number,
   boats: readonly { id: number; x: number; z: number }[],
-  pad = 2.8,
+  pad = 1.5,
 ): NavCircle[] {
+  // 半徑別太大：碼頭並排空船若用 5m 會把航道封死，導致只會原地找路
   const r = PB.hullR * 2 + pad;
   const out: NavCircle[] = [];
   for (const b of boats) {
@@ -93,7 +96,7 @@ export function boatPeerNavObs(
 
 /** 蚵棚：比物理碰撞再大一圈，提早繞開 */
 export function boatRackNavObs(racks: readonly { x: number; z: number }[]): NavCircle[] {
-  return racks.map(r => ({ x: r.x, z: r.z, r: 4.6 }));
+  return racks.map(r => ({ x: r.x, z: r.z, r: 4.2 }));
 }
 
 export function boatSeaBounds() {
@@ -104,12 +107,13 @@ export function boatLoopGoal(): NavGoal {
   const S = PB.sea;
   const cx = (S.x0 + S.x1) * 0.5;
   const cz = (S.z0 + S.z1) * 0.5;
-  const radius = Math.min((S.x1 - S.x0) * 0.5, (S.z1 - S.z0) * 0.5) - 22;
-  return { kind: 'loop', cx, cz, radius: Math.max(26, radius), clockwise: false };
+  // 略收一點，避開岸邊／碼頭雜訊
+  const radius = Math.min((S.x1 - S.x0) * 0.5, (S.z1 - S.z0) * 0.5) - 28;
+  return { kind: 'loop', cx, cz, radius: Math.max(24, radius), clockwise: false };
 }
 
 export function boatWanderGoal(): NavGoal {
-  return { kind: 'wander', bounds: boatSeaBounds(), margin: 16, arriveR: 6 };
+  return { kind: 'wander', bounds: boatSeaBounds(), margin: 18, arriveR: 7 };
 }
 
 export type BoatApRuntime = {
@@ -133,8 +137,16 @@ export function newBoatApRuntime(x = 0, z = 0): BoatApRuntime {
   };
 }
 
+/** 拖釣時各速度檔對應的目標船速（m/s），落在 trollMin～trollMax */
+const TROLL_V: Record<BoatApSpeed, number> = {
+  slow: FISH.trollSlowV,
+  mid: (FISH.trollMinV + FISH.trollFastV) * 0.5,
+  fast: FISH.trollCruiseV,
+};
+
 /**
  * 回傳平滑後的油門／轉向。dt＝本幀秒數（卡困／平滑用）。
+ * opts.troll＝駕駛自助拖釣中，前進油門鎖在拖釣船速。
  */
 export function stepBoatAutopilot(
   me: Hull,
@@ -142,6 +154,7 @@ export function stepBoatAutopilot(
   rt: BoatApRuntime,
   obstacles: readonly NavCircle[],
   dt = 1 / 60,
+  opts?: { troll?: boolean },
 ): { thr: number; steer: number } {
   if (!settings.on) {
     rt.smThr = 0; rt.smSteer = 0; rt.stillT = 0; rt.escapeT = 0; rt.smHInit = false;
@@ -150,39 +163,37 @@ export function stepBoatAutopilot(
   const dtCl = Math.min(0.1, Math.max(0.001, dt));
   const goal = settings.route === 'loop' ? boatLoopGoal() : boatWanderGoal();
 
-  // 卡困：幾乎沒位移就累積時間
+  // 卡困：要真的幾乎沒動才算（轉圈不重置，但門檻拉高）
   const moved = Math.hypot(me.x - rt.lx, me.z - rt.lz);
-  if (moved > 0.45) { rt.lx = me.x; rt.lz = me.z; rt.stillT = 0; }
-  else rt.stillT += dtCl;
+  if (moved > 0.7) { rt.lx = me.x; rt.lz = me.z; rt.stillT = 0; }
+  else if (rt.escapeT <= 0) rt.stillT += dtCl;
 
   const out = stepAutoNav({
     agent: { x: me.x, z: me.z, h: me.h },
     goal,
     obstacles,
     bounds: boatSeaBounds(),
-    boundsPad: 4,
-    look: 18,
-    probeAng: 0.5,
-    avoidPad: 1.8,
+    boundsPad: 3.5,
+    look: 14,
+    probeAng: 0.48,
+    avoidPad: 1.35,
     wander: rt.wander,
   });
 
-  // 卡住或正前幾乎沒路 → 強制倒車脫困一段時間
-  const stuck = rt.stillT > 0.9 || (out.clearFwd < 0.18 && Math.abs(me.v) < 0.8);
-  if (stuck && rt.escapeT <= 0) {
-    rt.escapeT = 1.8 + Math.min(1.2, rt.stillT * 0.4);
+  // 強制脫困：只在真卡住（久未位移）或導航已判定倒車
+  const stuckLong = rt.stillT > 1.6 && Math.abs(me.v) < 1.1;
+  if ((stuckLong || out.go < -0.2) && rt.escapeT <= 0) {
+    rt.escapeT = stuckLong ? 1.4 : 0.9;
     if (out.escapeSteer) rt.escapeSteer = out.escapeSteer;
     else {
-      const near = nearestObs(me.x, me.z, obstacles, 0.5);
+      const near = nearestObs(me.x, me.z, obstacles, 0.3);
       if (near) {
-        // 航向＝背離最近障礙
         const awayH = Math.atan2(-(me.x - near.c.x), -(me.z - near.c.z));
         rt.escapeSteer = navSteer(me.h, awayH) >= 0 ? 1 : -1;
       } else rt.escapeSteer = Math.random() < 0.5 ? 1 : -1;
     }
-    // wander：換個目標，別一直撞同一棚
     if (settings.route === 'wander') {
-      const p = pickNavPoint(boatSeaBounds(), obstacles, 18, 5);
+      const p = pickNavPoint(boatSeaBounds(), obstacles, 18, 4.5);
       rt.wander.wx = p.x; rt.wander.wz = p.z;
     }
     rt.stillT = 0;
@@ -190,32 +201,53 @@ export function stepBoatAutopilot(
 
   let thrTarget: number;
   let steerTarget: number;
-  let heading = out.heading;
 
   if (rt.escapeT > 0) {
     rt.escapeT -= dtCl;
-    thrTarget = -0.7;
-    steerTarget = rt.escapeSteer;
-    // 倒車時船頭控制相反手感已在 stepPlazaBoat；這裡給固定側轉即可
+    thrTarget = -0.65;
+    steerTarget = rt.escapeSteer * 0.85;
   } else {
-    thrTarget = THR[settings.speed] * out.go;
-    if (!rt.smHInit) { rt.smH = heading; rt.smHInit = true; }
-    // 航向平滑，避免左右狂甩
-    let dh = wrapAng(heading - rt.smH);
-    rt.smH = wrapAng(rt.smH + dh * (1 - Math.exp(-5.5 * dtCl)));
-    heading = rt.smH;
-    steerTarget = navSteer(me.h, heading, out.go < 0 ? 1.2 : 1.55);
-    // 倒車時轉向再柔一點
-    if (thrTarget < 0) steerTarget *= 0.85;
+    // 前進優先：go 已保證下限；再乘速度檔（拖釣時改鎖拖釣船速）
+    const cruise = opts?.troll
+      ? Math.min(0.95, TROLL_V[settings.speed] / PB.maxSpd)
+      : THR[settings.speed];
+    thrTarget = cruise * Math.max(0, out.go);
+    if (out.go < 0) thrTarget = Math.max(-0.75, out.go);
+
+    if (!rt.smHInit) { rt.smH = out.heading; rt.smHInit = true; }
+    const dh = wrapAng(out.heading - rt.smH);
+    rt.smH = wrapAng(rt.smH + dh * (1 - Math.exp(-7 * dtCl)));
+
+    const err = wrapAng(rt.smH - me.h);
+    steerTarget = clamp(err * 1.15, -1, 1);
+    // 低速限制舵角，避免「沒速卻在原地轉」
+    const spdGate = clamp(0.35 + Math.abs(me.v) / 3.2, 0.35, 1);
+    steerTarget *= spdGate;
+    if (Math.abs(err) > 1.1 && thrTarget > 0) {
+      steerTarget *= 0.55;
+      thrTarget = Math.max(thrTarget, cruise * 0.55);
+    }
   }
 
-  rt.smThr = navSmooth(rt.smThr, thrTarget, dtCl, thrTarget < 0 || rt.escapeT > 0 ? 7 : 4.2);
-  rt.smSteer = navSmooth(rt.smSteer, steerTarget, dtCl, 6.5);
+  rt.smThr = navSmooth(rt.smThr, thrTarget, dtCl, thrTarget < 0 ? 8 : 5.5);
+  rt.smSteer = navSmooth(rt.smSteer, steerTarget, dtCl, 5);
 
-  // 夾一下，避免平滑過衝
-  const thr = Math.max(-0.9, Math.min(1, rt.smThr));
+  let thr = rt.smThr;
+  if (rt.escapeT <= 0 && out.go >= 0 && thrTarget > 0) {
+    const floor = (opts?.troll ? Math.min(0.95, TROLL_V[settings.speed] / PB.maxSpd) : THR[settings.speed]) * 0.42;
+    thr = Math.max(thr, floor);
+  }
+  // 拖釣：前進油門硬上限，避免平滑／脫困後超速沒魚咬
+  if (opts?.troll && thr > 0) {
+    thr = Math.min(thr, TROLL_V[settings.speed] / PB.maxSpd);
+  }
+  thr = Math.max(-0.85, Math.min(1, thr));
   const steer = Math.max(-1, Math.min(1, rt.smSteer));
   return { thr, steer };
+}
+
+function clamp(v: number, a: number, b: number) {
+  return v < a ? a : v > b ? b : v;
 }
 
 export function boatApManualInterrupt(thr: number, steer: number) {
