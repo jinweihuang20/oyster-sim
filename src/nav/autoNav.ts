@@ -16,7 +16,7 @@ export type NavBounds = { x0: number; x1: number; z0: number; z1: number };
 /** point＝走到點；wander＝範圍內隨機換點；loop＝繞圓 */
 export type NavGoal =
   | { kind: 'point'; x: number; z: number; arriveR?: number }
-  | { kind: 'wander'; bounds: NavBounds; margin?: number; arriveR?: number }
+  | { kind: 'wander'; bounds: NavBounds; margin?: number; arriveR?: number; /** 下一點距船至少這麼遠（公尺） */ minDist?: number }
   | { kind: 'loop'; cx: number; cz: number; radius: number; clockwise?: boolean };
 
 export type NavAgent = { x: number; z: number; /** yaw */ h: number; /** 目前船速（可選，影響預測） */ v?: number };
@@ -117,8 +117,13 @@ export function corridorMinClear(
   return minC;
 }
 
+export type PickNavOpts = {
+  /** 距 from 至少這麼遠；找不到時放寬再挑一次 */
+  minDist?: number;
+};
+
 /**
- * 範圍內選點。若給 from，在 32 次候選裡偏好「落點淨空＋去程走廊淨空」最好的。
+ * 範圍內選點。若給 from，在候選裡偏好「落點淨空＋走廊淨空＋走得遠」。
  */
 export function pickNavPoint(
   bounds: NavBounds,
@@ -127,29 +132,44 @@ export function pickNavPoint(
   pad = 2,
   rnd: () => number = Math.random,
   from?: { x: number; z: number },
+  opts?: PickNavOpts,
 ): { x: number; z: number } {
   const x0 = bounds.x0 + margin, x1 = bounds.x1 - margin;
   const z0 = bounds.z0 + margin, z1 = bounds.z1 - margin;
   const fallback = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
-  let best: { x: number; z: number } | null = null;
-  let bestScore = -Infinity;
-  for (let i = 0; i < 32; i++) {
-    const x = x0 + rnd() * Math.max(0.1, x1 - x0);
-    const z = z0 + rnd() * Math.max(0.1, z1 - z0);
-    if (blockedAt(x, z, obs, pad)) continue;
-    const at = nearestObs(x, z, obs, 0);
-    let score = at ? at.d : 40;
-    if (from) {
-      score += corridorMinClear(from.x, from.z, x, z, obs, pad * 0.65, 10) * 0.85;
+  const minDist = Math.max(0, opts?.minDist ?? 0);
+
+  const tryPick = (needDist: number): { x: number; z: number } | null => {
+    let best: { x: number; z: number } | null = null;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 40; i++) {
+      const x = x0 + rnd() * Math.max(0.1, x1 - x0);
+      const z = z0 + rnd() * Math.max(0.1, z1 - z0);
+      if (blockedAt(x, z, obs, pad)) continue;
+      if (from && needDist > 0) {
+        const d = Math.hypot(x - from.x, z - from.z);
+        if (d < needDist) continue;
+      }
+      const at = nearestObs(x, z, obs, 0);
+      let score = at ? at.d : 40;
+      if (from) {
+        const d = Math.hypot(x - from.x, z - from.z);
+        score += corridorMinClear(from.x, from.z, x, z, obs, pad * 0.65, 10) * 0.85;
+        // 偏好走遠一點（有上限，避免永遠只挑對角）
+        score += Math.min(d, 95) * 0.14;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x, z };
+        // 無 from 時維持舊行為：第一個合格點即回
+        if (!from) return best;
+      }
     }
-    if (score > bestScore) {
-      bestScore = score;
-      best = { x, z };
-      // 無 from 時維持舊行為：第一個合格點即回
-      if (!from) return best;
-    }
-  }
-  return best ?? fallback;
+    return best;
+  };
+
+  if (!from) return tryPick(0) ?? fallback;
+  return tryPick(minDist) ?? tryPick(minDist * 0.55) ?? tryPick(0) ?? fallback;
 }
 
 /** 最近障礙（含 pad）；沒有回 null */
@@ -215,11 +235,12 @@ function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefine
   const st = wander ?? { wx: agent.x, wz: agent.z };
   const margin = goal.margin ?? 8;
   const pad = 4.5;
+  const minDist = goal.minDist ?? 0;
   if (!wander) {
-    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent);
+    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent, { minDist });
     st.wx = p.x; st.wz = p.z;
   } else if (Math.hypot(agent.x - st.wx, agent.z - st.wz) <= arriveR) {
-    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent);
+    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent, { minDist });
     st.wx = p.x; st.wz = p.z;
   }
   if (wander) { wander.wx = st.wx; wander.wz = st.wz; }

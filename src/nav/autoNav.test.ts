@@ -124,6 +124,23 @@ describe('autoNav', () => {
     expect(changed).toBe(true);
   });
 
+  it('wander＋minDist：下一點距船夠遠', () => {
+    const bounds = { x0: -140, x1: -25, z0: -75, z1: 75 };
+    const agent = { x: -90, z: 0, h: 0 };
+    const wander: NavWanderSt = { wx: -90, wz: 0 };
+    stepAutoNav({
+      agent,
+      goal: { kind: 'wander', bounds, margin: 18, arriveR: 8, minDist: 48 },
+      wander,
+      obstacles: [],
+    });
+    // 已在點上 → 立刻換點
+    expect(Math.hypot(wander.wx - agent.x, wander.wz - agent.z)).toBeGreaterThanOrEqual(45);
+
+    const p = pickNavPoint(bounds, [], 18, 4.5, Math.random, agent, { minDist: 48 });
+    expect(Math.hypot(p.x - agent.x, p.z - agent.z)).toBeGreaterThanOrEqual(45);
+  });
+
   it('loop：目標在圓上，航向大致切線／朝圓', () => {
     const o = stepAutoNav({
       agent: { x: 10, z: 0, h: 0, v: 3 },

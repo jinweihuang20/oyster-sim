@@ -126,7 +126,8 @@ export function boatLoopGoal(): NavGoal {
 }
 
 export function boatWanderGoal(): NavGoal {
-  return { kind: 'wander', bounds: boatSeaBounds(), margin: 18, arriveR: 7 };
+  // minDist：下一航點至少約半個海域寬，避免原地附近連換短點
+  return { kind: 'wander', bounds: boatSeaBounds(), margin: 18, arriveR: 7, minDist: 48 };
 }
 
 export type BoatApRuntime = {
@@ -212,7 +213,7 @@ export function stepBoatAutopilot(
       } else rt.escapeSteer = Math.random() < 0.5 ? 1 : -1;
     }
     if (settings.route === 'wander') {
-      const p = pickNavPoint(boatSeaBounds(), obstacles, 18, 5.2, Math.random, me);
+      const p = pickNavPoint(boatSeaBounds(), obstacles, 18, 5.2, Math.random, me, { minDist: 48 });
       rt.wander.wx = p.x; rt.wander.wz = p.z;
     }
     rt.stillT = 0;
