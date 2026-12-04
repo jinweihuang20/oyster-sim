@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   stepAutoNav, navSteer, wrapAng, pickNavPoint, blockedAt, navHeadingTo, voPenalty,
-  newNavAvoidSt, newNavViaSt, resolveChaseTarget, corridorMinClear,
+  newNavAvoidSt, newNavViaSt, resolveChaseTarget, corridorMinClear, navGoalPoint,
   type NavWanderSt,
 } from './autoNav';
 
@@ -149,6 +149,14 @@ describe('autoNav', () => {
     });
     expect(o.arrived).toBe(false);
     expect(o.go).toBeGreaterThan(0.2);
+  });
+
+  it('loop 橢圓：逆時針超前點在參數角增加側', () => {
+    const goal = { kind: 'loop' as const, cx: 0, cz: 0, radius: 40, rx: 50, rz: 70, clockwise: false };
+    // 船在 +x 軌道上 → 逆時針下一點應往 +z
+    const p = navGoalPoint({ x: 50, z: 0, h: 0 }, goal, undefined, []);
+    expect(p.z).toBeGreaterThan(8);
+    expect(p.x).toBeGreaterThan(20);
   });
 
   it('密棚走廊：選側向繞行而非穿心', () => {

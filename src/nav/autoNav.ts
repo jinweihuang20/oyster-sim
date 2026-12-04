@@ -13,11 +13,11 @@ export type NavCircle = {
 };
 export type NavBounds = { x0: number; x1: number; z0: number; z1: number };
 
-/** point＝走到點；wander＝範圍內隨機換點；loop＝繞圓 */
+/** point＝走到點；wander＝範圍內隨機換點；loop＝繞橢圓／圓（rx/rz 缺省＝radius） */
 export type NavGoal =
   | { kind: 'point'; x: number; z: number; arriveR?: number }
   | { kind: 'wander'; bounds: NavBounds; margin?: number; arriveR?: number; /** 下一點距船至少這麼遠（公尺） */ minDist?: number }
-  | { kind: 'loop'; cx: number; cz: number; radius: number; clockwise?: boolean };
+  | { kind: 'loop'; cx: number; cz: number; radius: number; rx?: number; rz?: number; clockwise?: boolean };
 
 export type NavAgent = { x: number; z: number; /** yaw */ h: number; /** 目前船速（可選，影響預測） */ v?: number };
 
@@ -187,35 +187,49 @@ export function nearestObs(x: number, z: number, obs: readonly NavCircle[], pad 
   return best;
 }
 
-/** 圈外進場：圓周多角度取樣，選障礙淨空最大（略偏近目前方位） */
+function loopAxes(goal: Extract<NavGoal, { kind: 'loop' }>) {
+  const rx = Math.max(8, goal.rx ?? goal.radius);
+  const rz = Math.max(8, goal.rz ?? goal.radius);
+  return { rx, rz };
+}
+
+function loopPoint(cx: number, cz: number, rx: number, rz: number, ang: number) {
+  return { x: cx + Math.cos(ang) * rx, z: cz + Math.sin(ang) * rz };
+}
+
+/** 相對橢圓的正規化距離（1＝在軌道上） */
+export function loopNormDist(x: number, z: number, goal: Extract<NavGoal, { kind: 'loop' }>) {
+  const { rx, rz } = loopAxes(goal);
+  return Math.hypot((x - goal.cx) / rx, (z - goal.cz) / rz);
+}
+
+/** 圈外進場：橢圓上多角度取樣，選障礙淨空最大（略偏近目前方位） */
 function pickLoopEntry(
   agent: NavAgent,
-  cx: number, cz: number, radius: number,
+  cx: number, cz: number, rx: number, rz: number,
   preferAng: number,
   clockwise: boolean,
   obs: readonly NavCircle[],
 ): { x: number; z: number } {
   const bias = clockwise ? -0.35 : 0.35;
-  let bestX = cx + Math.cos(preferAng + bias) * radius;
-  let bestZ = cz + Math.sin(preferAng + bias) * radius;
+  let best = loopPoint(cx, cz, rx, rz, preferAng + bias);
   let bestScore = -Infinity;
-  const n = 20;
+  const n = 24;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
-    const x = cx + Math.cos(a) * radius;
-    const z = cz + Math.sin(a) * radius;
-    if (blockedAt(x, z, obs, 2.5)) continue;
-    const at = nearestObs(x, z, obs, 0);
+    const p = loopPoint(cx, cz, rx, rz, a);
+    if (blockedAt(p.x, p.z, obs, 2.5)) continue;
+    const at = nearestObs(p.x, p.z, obs, 0);
     const clearAt = at ? at.d : 50;
-    const corr = corridorMinClear(agent.x, agent.z, x, z, obs, 1.0, 12);
+    const corr = corridorMinClear(agent.x, agent.z, p.x, p.z, obs, 1.0, 12);
     const angDist = Math.abs(wrapAng(a - (preferAng + bias)));
     const score = clearAt * 1.1 + corr * 1.35 - angDist * 4.5;
     if (score > bestScore) {
       bestScore = score;
-      bestX = x; bestZ = z;
+      best = p;
     }
   }
-  return { x: bestX, z: bestZ };
+  return best;
 }
 
 /** 解析最終導航目標（wander／loop／point），供全域 A* 使用 */
@@ -228,20 +242,20 @@ export function navGoalPoint(
 function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefined, obs: readonly NavCircle[]): { x: number; z: number; arriveR: number } {
   if (goal.kind === 'point') return { x: goal.x, z: goal.z, arriveR: goal.arriveR ?? 2.5 };
   if (goal.kind === 'loop') {
-    const dx = agent.x - goal.cx, dz = agent.z - goal.cz;
-    const dist = Math.hypot(dx, dz);
-    const ang = Math.atan2(dz, dx);
-    if (dist > goal.radius * 1.12) {
-      const p = pickLoopEntry(agent, goal.cx, goal.cz, goal.radius, ang, !!goal.clockwise, obs);
-      return { x: p.x, z: p.z, arriveR: 6 };
+    const { rx, rz } = loopAxes(goal);
+    const ang = Math.atan2(agent.z - goal.cz, agent.x - goal.cx);
+    const norm = loopNormDist(agent.x, agent.z, goal);
+    if (norm > 1.12) {
+      const p = pickLoopEntry(agent, goal.cx, goal.cz, rx, rz, ang, !!goal.clockwise, obs);
+      return { x: p.x, z: p.z, arriveR: 7 };
     }
-    const step = goal.clockwise ? -0.65 : 0.65;
+    // 沿軌道超前約 20 m（橢圓近似），逆時針＝ang 增加
+    const stepLen = 20;
+    const rApprox = Math.max(16, (rx + rz) * 0.5);
+    const step = (goal.clockwise ? -1 : 1) * (stepLen / rApprox);
     const a = ang + step;
-    return {
-      x: goal.cx + Math.cos(a) * goal.radius,
-      z: goal.cz + Math.sin(a) * goal.radius,
-      arriveR: 5,
-    };
+    const p = loopPoint(goal.cx, goal.cz, rx, rz, a);
+    return { x: p.x, z: p.z, arriveR: 6 };
   }
   const arriveR = goal.arriveR ?? 5;
   const st = wander ?? { wx: agent.x, wz: agent.z };

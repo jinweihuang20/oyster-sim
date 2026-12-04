@@ -12,7 +12,7 @@ import {
 import { FISH } from './fishLogic';
 import {
   stepAutoNav, navSteer, navSmooth, pickNavPoint, nearestObs, wrapAng, newNavAvoidSt, newNavViaSt, clearNavVia, navFwd,
-  navGoalPoint, corridorMinClear,
+  navGoalPoint, corridorMinClear, loopNormDist,
   type NavCircle, type NavGoal, type NavWanderSt, type NavAvoidSt, type NavViaSt,
 } from '../../nav/autoNav';
 import {
@@ -122,11 +122,21 @@ export function boatSeaBounds() {
 
 export function boatLoopGoal(): NavGoal {
   const S = PB.sea;
-  const cx = (S.x0 + S.x1) * 0.5;
-  const cz = (S.z0 + S.z1) * 0.5;
-  // 貼外海大圈，避開中央公共棚帶
-  const radius = Math.min((S.x1 - S.x0) * 0.5, (S.z1 - S.z0) * 0.5) - 12;
-  return { kind: 'loop', cx, cz, radius: Math.max(32, radius), clockwise: false };
+  // 貼海域外緣的橢圓跑道（東側多留碼頭／岸；西側避開沙洲）
+  const mW = 18, mE = 22, mN = 14, mS = 14;
+  const x0 = S.x0 + mW, x1 = S.x1 - mE;
+  const z0 = S.z0 + mS, z1 = S.z1 - mN;
+  const cx = (x0 + x1) * 0.5;
+  const cz = (z0 + z1) * 0.5;
+  const rx = Math.max(28, (x1 - x0) * 0.5);
+  const rz = Math.max(28, (z1 - z0) * 0.5);
+  // radius 保留給舊邏輯／測試；真正軌道用 rx/rz（逆時針）
+  return {
+    kind: 'loop', cx, cz,
+    radius: Math.min(rx, rz),
+    rx, rz,
+    clockwise: false,
+  };
 }
 
 export function boatWanderGoal(): NavGoal {
@@ -175,10 +185,10 @@ function clearApPath(rt: BoatApRuntime) {
   rt.path = []; rt.pathI = 0; rt.pathAge = 99;
 }
 
-/** loop 已在圈上：只追切線，不做每幀 A* */
+/** loop 已在橢圓軌道附近：只追切線，不做每幀 A* */
 function loopOnRail(me: Hull, goal: NavGoal): boolean {
   if (goal.kind !== 'loop') return false;
-  return Math.hypot(me.x - goal.cx, me.z - goal.cz) <= goal.radius * 1.12;
+  return loopNormDist(me.x, me.z, goal) <= 1.12;
 }
 
 function ensureApPath(

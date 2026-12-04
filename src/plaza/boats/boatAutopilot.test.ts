@@ -34,11 +34,17 @@ describe('boatAutopilot 避障範圍', () => {
     expect(Math.abs(moving[0].vz!)).toBeGreaterThan(1);
   });
 
-  it('loop 外圈半徑夠大，避開中央棚帶', () => {
+  it('loop 為貼海域外緣的橢圓（南北半軸明顯大於舊中圓）', () => {
     const g = boatLoopGoal();
     expect(g.kind).toBe('loop');
     if (g.kind !== 'loop') return;
-    expect(g.radius).toBeGreaterThan(40);
+    expect(g.rx ?? 0).toBeGreaterThan(35);
+    expect(g.rz ?? 0).toBeGreaterThan(55);
+    expect(g.clockwise).toBe(false);
+    // 北緣貼近海域邊（留 margin）
+    const north = g.cz + (g.rz ?? 0);
+    expect(north).toBeGreaterThan(55);
+    expect(north).toBeLessThan(PB.sea.z1 - 5);
   });
 
   it('離碼頭外海＋公共棚：loop 進場不直指最近棚', () => {
