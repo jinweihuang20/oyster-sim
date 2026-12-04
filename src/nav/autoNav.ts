@@ -125,10 +125,20 @@ export function corridorMinClear(
 export type PickNavOpts = {
   /** 距 from 至少這麼遠；找不到時放寬再挑一次 */
   minDist?: number;
+  /** 偏好落在此航向前方（弧度，與遊戲 h 一致），減少空曠處大迴轉暈船 */
+  preferH?: number;
+  /** preferH 加權（預設 6.5；拖釣可加大） */
+  preferGain?: number;
+  /**
+   * 與 preferH 夾角超過此值（弧度）的候選直接跳過。
+   * 拖釣用 ≈1.0～1.2，讓下一點大致在船頭前：釣餌─船─→目標。
+   */
+  maxTurn?: number;
 };
 
 /**
  * 範圍內選點。若給 from，在候選裡偏好「落點淨空＋走廊淨空＋走得遠」。
+ * 有 preferH 時再偏好船頭前方；maxTurn 可硬過濾背後點（拖釣）。
  */
 export function pickNavPoint(
   bounds: NavBounds,
@@ -143,17 +153,27 @@ export function pickNavPoint(
   const z0 = bounds.z0 + margin, z1 = bounds.z1 - margin;
   const fallback = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
   const minDist = Math.max(0, opts?.minDist ?? 0);
+  const preferH = opts?.preferH;
+  const hasPrefer = preferH != null && Number.isFinite(preferH);
+  const preferGain = opts?.preferGain ?? 6.5;
+  const maxTurn = opts?.maxTurn;
 
-  const tryPick = (needDist: number): { x: number; z: number } | null => {
+  const tryPick = (needDist: number, turnCap?: number): { x: number; z: number } | null => {
     let best: { x: number; z: number } | null = null;
     let bestScore = -Infinity;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 56; i++) {
       const x = x0 + rnd() * Math.max(0.1, x1 - x0);
       const z = z0 + rnd() * Math.max(0.1, z1 - z0);
       if (blockedAt(x, z, obs, pad)) continue;
       if (from && needDist > 0) {
         const d = Math.hypot(x - from.x, z - from.z);
         if (d < needDist) continue;
+      }
+      let turn = 0;
+      if (from && hasPrefer) {
+        const toH = navHeadingTo(from.x, from.z, x, z);
+        turn = Math.abs(wrapAng(toH - preferH!));
+        if (turnCap != null && turn > turnCap) continue;
       }
       const at = nearestObs(x, z, obs, 0);
       let score = at ? at.d : 40;
@@ -162,6 +182,11 @@ export function pickNavPoint(
         score += corridorMinClear(from.x, from.z, x, z, obs, pad * 0.65, 10) * 0.85;
         // 偏好走遠一點（有上限，避免永遠只挑對角）
         score += Math.min(d, 95) * 0.14;
+        if (hasPrefer) {
+          // 前方加分、背後重罰：拖釣時餌在船尾，目標應在船頭前方
+          score += (1.25 - turn) * preferGain;
+          if (turn > 1.8) score -= 12;
+        }
       }
       if (score > bestScore) {
         bestScore = score;
@@ -174,6 +199,14 @@ export function pickNavPoint(
   };
 
   if (!from) return tryPick(0) ?? fallback;
+  // 先嚴（maxTurn）再放寬，避免拖釣時完全選不到點
+  if (hasPrefer && maxTurn != null) {
+    return tryPick(minDist, maxTurn)
+      ?? tryPick(minDist, Math.min(Math.PI * 0.75, maxTurn + 0.45))
+      ?? tryPick(minDist * 0.55, Math.PI * 0.85)
+      ?? tryPick(0)
+      ?? fallback;
+  }
   return tryPick(minDist) ?? tryPick(minDist * 0.55) ?? tryPick(0) ?? fallback;
 }
 
@@ -262,11 +295,12 @@ function targetOf(agent: NavAgent, goal: NavGoal, wander: NavWanderSt | undefine
   const margin = goal.margin ?? 8;
   const pad = 4.5;
   const minDist = goal.minDist ?? 0;
+  const pickOpts = { minDist, preferH: agent.h };
   if (!wander) {
-    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent, { minDist });
+    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent, pickOpts);
     st.wx = p.x; st.wz = p.z;
   } else if (Math.hypot(agent.x - st.wx, agent.z - st.wz) <= arriveR) {
-    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent, { minDist });
+    const p = pickNavPoint(goal.bounds, obs, margin, pad, Math.random, agent, pickOpts);
     st.wx = p.x; st.wz = p.z;
   }
   if (wander) { wander.wx = st.wx; wander.wz = st.wz; }

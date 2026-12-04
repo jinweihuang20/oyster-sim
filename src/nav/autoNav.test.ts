@@ -234,4 +234,35 @@ describe('autoNav', () => {
     expect(p.x).toBeGreaterThanOrEqual(1);
     expect(navHeadingTo(0, 0, 0, -1)).toBeCloseTo(0, 5);
   });
+
+  it('pickNavPoint 有 preferH 時偏好船頭前方', () => {
+    const bounds = { x0: -100, x1: -20, z0: -50, z1: 50 };
+    const from = { x: -60, z: 0 };
+    // 航向 0＝朝 -z；固定序列仍應多數落在前方半球
+    let ahead = 0;
+    for (let seed = 0; seed < 20; seed++) {
+      let i = seed * 17 + 3;
+      const rnd = () => { i = (i * 1103515245 + 12345) >>> 0; return (i % 10000) / 10000; };
+      const p = pickNavPoint(bounds, [], 8, 2, rnd, from, { minDist: 25, preferH: 0 });
+      const toH = navHeadingTo(from.x, from.z, p.x, p.z);
+      if (Math.abs(wrapAng(toH - 0)) < Math.PI / 2) ahead++;
+    }
+    expect(ahead).toBeGreaterThanOrEqual(14);
+  });
+
+  it('拖釣 maxTurn：下一點幾乎都在船頭前方錐內', () => {
+    const bounds = { x0: -120, x1: -30, z0: -60, z1: 60 };
+    const from = { x: -70, z: 0 };
+    let tight = 0;
+    for (let seed = 0; seed < 24; seed++) {
+      let i = seed * 31 + 7;
+      const rnd = () => { i = (i * 1103515245 + 12345) >>> 0; return (i % 10000) / 10000; };
+      const p = pickNavPoint(bounds, [], 10, 2, rnd, from, {
+        minDist: 40, preferH: 0, preferGain: 12, maxTurn: 1.05,
+      });
+      const turn = Math.abs(wrapAng(navHeadingTo(from.x, from.z, p.x, p.z) - 0));
+      if (turn <= 1.2) tight++;
+    }
+    expect(tight).toBeGreaterThanOrEqual(20);
+  });
 });

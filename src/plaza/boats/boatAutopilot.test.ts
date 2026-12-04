@@ -114,6 +114,44 @@ describe('boatAutopilot 避障範圍', () => {
     expect(Math.abs(on.thr) + Math.abs(on.steer)).toBeGreaterThan(0.05);
   });
 
+  it('拖釣隨機巡航：換點大致在船頭前方（餌在船尾）', () => {
+    const rt = newBoatApRuntime(-90, 0);
+    const me = { x: -90, z: 0, h: 0, v: 3.5 };
+    // 故意放在船後方，進場後應換到前方
+    rt.wander = { wx: -90, wz: 40 };
+    const settings = { on: true, route: 'wander' as const, speed: 'mid' as const };
+    const obs = boatStaticNavObs();
+    // 先走到「到達」距離觸發換點
+    me.x = -90; me.z = 35;
+    for (let i = 0; i < 5; i++) {
+      stepBoatAutopilot(me, settings, rt, obs, 1 / 30, { troll: true });
+    }
+    const toH = navHeadingTo(me.x, me.z, rt.wander.wx, rt.wander.wz);
+    expect(Math.abs(wrapAng(toH - me.h))).toBeLessThan(1.25);
+  });
+
+  it('空曠海域隨機巡航：朝固定目標一段路軌跡拉得直', () => {
+    const rt = newBoatApRuntime(-95, 5);
+    const me = { x: -95, z: 5, h: 0, v: 3 };
+    const settings = { on: true, route: 'wander' as const, speed: 'mid' as const };
+    // 遠到 12 秒內到不了，只量單一航段，避免換點轉彎拉低比值
+    rt.wander = { wx: -120, wz: -55 };
+    const obs = boatStaticNavObs();
+    const start = { x: me.x, z: me.z };
+    let pathLen = 0;
+    let px = me.x, pz = me.z;
+    for (let i = 0; i < 30 * 12; i++) {
+      const o = stepBoatAutopilot(me, settings, rt, obs, 1 / 30);
+      stepPlazaBoat(me, o.thr, o.steer, 1 / 30);
+      pathLen += Math.hypot(me.x - px, me.z - pz);
+      px = me.x; pz = me.z;
+    }
+    const net = Math.hypot(me.x - start.x, me.z - start.z);
+    expect(pathLen).toBeGreaterThan(25);
+    expect(net / pathLen).toBeGreaterThan(0.55);
+    expect(Math.abs(me.v)).toBeGreaterThan(1.5);
+  });
+
   it('目標在右前方時給正舵（與 KeyD／物理 h-=steer 同號）', () => {
     // 船在海域內、頭朝 -z；目標在 +x／-z → 航向為負角 → 應右舵（steer>0）
     const rt = newBoatApRuntime(-90, 10);
