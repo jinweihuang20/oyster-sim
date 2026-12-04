@@ -82,6 +82,24 @@ describe('boatAutopilot 避障範圍', () => {
     expect(Math.abs(on.thr) + Math.abs(on.steer)).toBeGreaterThan(0.05);
   });
 
+  it('目標在右前方時給正舵（與 KeyD／物理 h-=steer 同號）', () => {
+    // 船在海域內、頭朝 -z；目標在 +x／-z → 航向為負角 → 應右舵（steer>0）
+    const rt = newBoatApRuntime(-90, 10);
+    const me = { x: -90, z: 10, h: 0, v: 3 };
+    const settings = { on: true, route: 'wander' as const, speed: 'mid' as const };
+    rt.wander = { wx: -60, wz: -25 };
+    let steer = 0;
+    for (let i = 0; i < 12; i++) {
+      // 假裝有前進，避免 stillT 觸發倒車脫困
+      me.x += 0.15; me.z -= 0.2;
+      rt.lx = me.x; rt.lz = me.z;
+      const o = stepBoatAutopilot(me, settings, rt, [], 1 / 30);
+      steer = o.steer;
+      expect(o.thr).toBeGreaterThan(0.15);
+    }
+    expect(steer).toBeGreaterThan(0.08);
+  });
+
   it('卡太久會倒車脫困', () => {
     const rt = newBoatApRuntime(-80, 0);
     const wall = boatRackNavObs([

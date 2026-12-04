@@ -237,7 +237,9 @@ export function stepBoatAutopilot(
     const dh = wrapAng(out.heading - rt.smH);
     rt.smH = wrapAng(rt.smH + dh * (1 - Math.exp(-7 * dtCl)));
 
-    const err = wrapAng(rt.smH - me.h);
+    // 物理：前進時 h -= steer*…；右舵（+steer／KeyD）讓 h 變小。
+    // 因此舵角要跟「目前航向 − 目標航向」同號，不能用目標−目前。
+    const err = wrapAng(me.h - rt.smH);
     steerTarget = clamp(err * 1.15, -1, 1);
     // 低速限制舵角，避免「沒速卻在原地轉」
     const spdGate = clamp(0.35 + Math.abs(me.v) / 3.2, 0.35, 1);
