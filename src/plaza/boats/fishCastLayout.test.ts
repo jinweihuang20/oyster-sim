@@ -41,3 +41,10 @@ describe('開船提示併進船速框', () => {
     expect(boats).not.toMatch(/note\([^)]*撞到有人的船/);
   });
 });
+
+describe('駕駛中魚關自動駕駛', () => {
+  it('hooked 時座位 0 會 boatApStop；openFish 有接 stopAutopilot', () => {
+    expect(fish).toMatch(/mySeat\(\) === 0\) C\.boatApStop\?/);
+    expect(boats).toMatch(/boatApStop:\s*msg\s*=>\s*stopAutopilot\(msg\)/);
+  });
+});

@@ -207,6 +207,8 @@ function buildUi() {
         apRt.via.until = 0;
         apRt.path = []; apRt.pathI = 0; apRt.pathAge = 99;
         apRt.loopRing = []; apRt.loopRingHash = 0; apRt.loopWpI = -1; apRt.loopFailI = -1;
+        apRt.spinAcc = 0; apRt.orbAcc = 0; apRt.blockedGoalT = 0;
+        apRt.spinX = b?.x ?? 0; apRt.spinZ = b?.z ?? 0; apRt.prevH = b?.h ?? 0;
         toast('自動駕駛開啟', '#9fe0ff', 1.6);
       } else toast('自動駕駛關閉', '#9fe0ff', 1.4);
       saveBoatAp(ap); syncApUi(); return;
@@ -357,6 +359,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     splash: (x, z, k) => splash(x, z, k), sfx: k => D?.sfx(k), sfxBus: () => D?.sfxBus?.() ?? null, grantMoney: (n, via) => D?.grantMoney?.(n, via),
     gear: id => D?.fishGear?.(id) ?? 0, addGear: (id, d) => D?.addFishGear?.(id, d), oyster: () => D?.fishOyster?.() ?? 0, useOyster: () => D?.useFishOyster?.(),
     replayStage: setReplayStage, replayBoat, lo: () => !!D?.coarse, boatApOn: () => ap.on && mode === 'boat' && mySeat === 0,
+    boatApStop: msg => stopAutopilot(msg),
   }, ui!.root);
   try { openFishTrophy(deps.scene); } catch { /* 展示架失敗不影響海面玩法 */ }
   syncUi();

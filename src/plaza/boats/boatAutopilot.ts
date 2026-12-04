@@ -171,6 +171,19 @@ export type BoatApRuntime = {
   smSteer: number;
   smH: number;
   smHInit: boolean;
+  /** 繞圈偵測：累積 |Δ航向|；錨點外移太遠就重算 */
+  spinAcc: number;
+  spinX: number;
+  spinZ: number;
+  prevH: number;
+  /** 繞最近靜態障：同向累積方位角 */
+  orbAcc: number;
+  orbDir: number;
+  orbAng: number;
+  orbIdX: number;
+  orbIdZ: number;
+  /** 無 A* 卻走廊一直被擋的秒數 */
+  blockedGoalT: number;
 };
 
 export function newBoatApRuntime(x = 0, z = 0): BoatApRuntime {
@@ -182,6 +195,9 @@ export function newBoatApRuntime(x = 0, z = 0): BoatApRuntime {
     loopRing: [], loopRingHash: 0, loopWpI: -1, loopFailI: -1,
     lx: x, lz: z, stillT: 0, escapeT: 0, escapeSteer: 0,
     smThr: 0, smSteer: 0, smH: 0, smHInit: false,
+    spinAcc: 0, spinX: x, spinZ: z, prevH: 0,
+    orbAcc: 0, orbDir: 0, orbAng: 0, orbIdX: 0, orbIdZ: 0,
+    blockedGoalT: 0,
   };
 }
 
@@ -203,6 +219,116 @@ function clearLoopRoute(rt: BoatApRuntime) {
   rt.loopRingHash = 0;
   rt.loopWpI = -1;
   rt.loopFailI = -1;
+}
+
+function resetOrbitWatch(rt: BoatApRuntime, x: number, z: number, h: number) {
+  rt.spinAcc = 0; rt.spinX = x; rt.spinZ = z; rt.prevH = h;
+  rt.orbAcc = 0; rt.orbDir = 0; rt.blockedGoalT = 0;
+}
+
+/**
+ * 偵測「有速度但在小範圍內一直轉」或「貼同一障礙同向繞」。
+ * 回 true＝應強制換目標／清鎖側，打斷空轉圓。
+ */
+export function updateOrbitWatch(
+  rt: BoatApRuntime,
+  me: { x: number; z: number; h: number; v?: number },
+  staticObs: readonly NavCircle[],
+  dt: number,
+  chasing: { x: number; z: number } | null,
+  hasAst: boolean,
+): boolean {
+  const dh = Math.abs(wrapAng(me.h - rt.prevH));
+  rt.prevH = me.h;
+  const awaySpin = Math.hypot(me.x - rt.spinX, me.z - rt.spinZ);
+  if (awaySpin > 20) {
+    rt.spinAcc = 0;
+    rt.spinX = me.x; rt.spinZ = me.z;
+  } else if (Math.abs(me.v ?? 0) > 0.6) {
+    rt.spinAcc += dh;
+  }
+
+  const near = nearestObs(me.x, me.z, staticObs, 0);
+  if (near && near.d < 11) {
+    const a = Math.atan2(me.z - near.c.z, me.x - near.c.x);
+    const same = Math.hypot(near.c.x - rt.orbIdX, near.c.z - rt.orbIdZ) < 2.5;
+    if (!same) {
+      rt.orbIdX = near.c.x; rt.orbIdZ = near.c.z;
+      rt.orbAng = a; rt.orbAcc = 0; rt.orbDir = 0;
+    } else {
+      const da = wrapAng(a - rt.orbAng);
+      rt.orbAng = a;
+      const s = Math.sign(da) || rt.orbDir;
+      if (rt.orbDir === 0 || s === rt.orbDir) {
+        rt.orbDir = s;
+        rt.orbAcc += Math.abs(da);
+      } else {
+        rt.orbDir = s;
+        rt.orbAcc = Math.abs(da);
+      }
+    }
+  } else {
+    rt.orbAcc = 0; rt.orbDir = 0;
+  }
+
+  if (!hasAst && chasing) {
+    const corr = corridorMinClear(me.x, me.z, chasing.x, chasing.z, staticObs, 1.2, 12);
+    if (corr < 1.0) rt.blockedGoalT += dt;
+    else rt.blockedGoalT = Math.max(0, rt.blockedGoalT - dt * 1.5);
+  } else {
+    rt.blockedGoalT = 0;
+  }
+
+  // 有 A* 折線時：正常沿棚邊走也會累方位角，不要誤判成空轉
+  if (hasAst) {
+    rt.orbAcc = 0;
+    rt.orbDir = 0;
+    return rt.spinAcc > 5.8 && awaySpin < 10;
+  }
+  const spinning = rt.spinAcc > 4.0 && awaySpin < 16;
+  const wallOrbit = rt.orbAcc > 2.4;
+  const goalBlocked = rt.blockedGoalT > 2.4;
+  return spinning || wallOrbit || goalBlocked;
+}
+
+/** 打斷繞圈：清鎖側／路徑，換一個較遠且略放寬前方錐的目標 */
+function breakOrbitSpin(
+  rt: BoatApRuntime,
+  me: Hull,
+  settings: BoatApSettings,
+  routeGoal: NavGoal,
+  obstacles: readonly NavCircle[],
+  trolling: boolean,
+) {
+  rt.avoid.side = 0; rt.avoid.t = 0;
+  clearNavVia(rt.via);
+  clearApPath(rt);
+  resetOrbitWatch(rt, me.x, me.z, me.h);
+
+  const near = nearestObs(me.x, me.z, filterStaticNavObs(obstacles), 0);
+  // 略朝「離開最近障」偏一點，但仍偏船頭，避免拖釣大迴轉
+  let preferH = me.h;
+  if (near && near.d < 14) {
+    const away = navHeadingTo(near.c.x, near.c.z, me.x, me.z);
+    preferH = wrapAng(me.h + wrapAng(away - me.h) * 0.55);
+  }
+
+  if (settings.route === 'wander') {
+    const p = pickNavPoint(boatSeaBounds(), obstacles, 18, 5.2, Math.random, me, {
+      minDist: trolling ? 70 : 65,
+      preferH,
+      preferGain: trolling ? 7 : 5,
+      maxTurn: trolling ? 1.65 : Math.PI * 0.85, // 比平時寬，才能脫離前方死牆
+    });
+    rt.wander.wx = p.x; rt.wander.wz = p.z;
+  } else if (settings.route === 'loop' && routeGoal.kind === 'loop' && rt.loopRing.length > 0) {
+    rt.loopFailI = rt.loopWpI;
+    // 跳過數點＋重選，避免又鎖回同一死角
+    let n = rt.loopWpI >= 0 ? rt.loopWpI : 0;
+    for (let k = 0; k < 5; k++) n = nextLoopWpIndex(n, rt.loopRing.length, !!routeGoal.clockwise);
+    const alt = firstReachableLoopWp(me, rt.loopRing, n, !!routeGoal.clockwise, obstacles, 10);
+    rt.loopWpI = alt >= 0 ? alt : -1;
+  }
 }
 
 /** 從 startI 起順繞試幾個航點，回第一個 A* 解得出來的索引；都失敗回 -1 */
@@ -517,6 +643,7 @@ export function stepBoatAutopilot(
     clearLoopRoute(rt);
     clearNavVia(rt.via);
     clearApPath(rt);
+    resetOrbitWatch(rt, me.x, me.z, me.h);
     return { thr: 0, steer: 0 };
   }
   const dtCl = Math.min(0.1, Math.max(0.001, dt));
@@ -639,6 +766,12 @@ export function stepBoatAutopilot(
     dt: dtCl,
   });
 
+  // 繞障／小範圍空轉：換遠點、清鎖側，下一幀走新目標
+  const chaseWatch = navGoal.kind === 'point' ? { x: navGoal.x, z: navGoal.z } : null;
+  if (updateOrbitWatch(rt, me, staticObs, dtCl, chaseWatch, followingAst)) {
+    breakOrbitSpin(rt, me, settings, routeGoal, obstacles, trolling);
+  }
+
   const stuckLong = rt.stillT > 1.8 && Math.abs(me.v) < 1.0;
   if ((stuckLong || out.go < -0.2) && rt.escapeT <= 0) {
     rt.escapeT = stuckLong ? 1.2 : 0.85;
@@ -670,6 +803,7 @@ export function stepBoatAutopilot(
     clearNavVia(rt.via);
     clearApPath(rt);
     rt.stillT = 0;
+    resetOrbitWatch(rt, me.x, me.z, me.h);
   }
 
   let thrTarget: number;

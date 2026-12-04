@@ -65,6 +65,8 @@ export type FishCtx = {
   lo?: () => boolean;
   /** 自動舵機是否開著（駕駛自助拖釣提示用） */
   boatApOn?: () => boolean;
+  /** 關閉自動舵機（駕駛中魚時呼叫） */
+  boatApStop?: (msg?: string) => void;
 };
 
 const ICON = {
@@ -565,6 +567,8 @@ async function doReel() {
     if (hooked) ensureFishMesh(hooked.sp, hooked.kg);
     try { navigator.vibrate?.(70); } catch { /* 不支援 */ }
     C.sfx('hit');
+    // 駕駛中魚：自動舵機關掉，專心拉魚（乘客中魚不關）
+    if (C.mySeat() === 0) C.boatApStop?.('中魚！自動駕駛已關');
     anchorNow();
     fightD0 = Math.max(1.5, lineNow());
     // 魚從線頭那個世界座標開始拉（太近就往外推到 1.5 m）

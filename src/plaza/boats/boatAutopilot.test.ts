@@ -5,7 +5,8 @@ import { hitCircle, stepAutoNav, navHeadingTo, wrapAng, loopNormDist, blockedAt 
 import {
   boatStaticNavObs, boatRackNavObs, boatPeerNavObs, stepBoatAutopilot,
   newBoatApRuntime, defaultBoatAp, boatLoopGoal, loopTangentHeading, loopRailHeading,
-  buildLoopRing, pickLoopWpIndex, pickLoopEntryWpIndex, LOOP_WP_N, RACK_NAV_R,
+  buildLoopRing, pickLoopWpIndex, pickLoopEntryWpIndex, updateOrbitWatch,
+  LOOP_WP_N, RACK_NAV_R,
 } from './boatAutopilot';
 import { PB, stepPlazaBoat, dockSlot } from './boatLogic';
 
@@ -112,6 +113,39 @@ describe('boatAutopilot 避障範圍', () => {
       1 / 30,
     );
     expect(Math.abs(on.thr) + Math.abs(on.steer)).toBeGreaterThan(0.05);
+  });
+
+  it('updateOrbitWatch：同向繞障累積會判定為空轉', () => {
+    const rt = newBoatApRuntime(-60, 0);
+    const wall = boatRackNavObs([{ x: -70, z: 0 }]);
+    let hit = false;
+    // 繞棚心轉超過約 150°
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * 3.0;
+      const me = { x: -70 + Math.cos(a) * 8, z: Math.sin(a) * 8, h: a + Math.PI / 2, v: 3 };
+      hit = updateOrbitWatch(rt, me, wall, 1 / 30, { x: -100, z: 0 }, false);
+    }
+    expect(hit).toBe(true);
+    expect(rt.orbAcc).toBeGreaterThan(2.4);
+  });
+
+  it('密棚牆＋目標在後方：隨機巡航數秒後會脫離原地小圓', () => {
+    const wall: { x: number; z: number }[] = [];
+    for (let z = -24; z <= 24; z += 8) wall.push({ x: -72, z });
+    const obs = [...boatStaticNavObs(), ...boatRackNavObs(wall)];
+    const rt = newBoatApRuntime(-58, 0);
+    const me = { x: -58, z: 0, h: Math.PI / 2, v: 3 }; // 朝 -x 撞牆
+    rt.wander = { wx: -105, wz: 0 }; // 牆另一側
+    const settings = { on: true, route: 'wander' as const, speed: 'mid' as const };
+    const start = { x: me.x, z: me.z };
+    let maxAway = 0;
+    for (let i = 0; i < 30 * 22; i++) {
+      const o = stepBoatAutopilot(me, settings, rt, obs, 1 / 30, { troll: true });
+      stepPlazaBoat(me, o.thr, o.steer, 1 / 30);
+      maxAway = Math.max(maxAway, Math.hypot(me.x - start.x, me.z - start.z));
+    }
+    // 應被繞圈偵測拉開，而不是 22 秒還黏在起點 12 m 內畫圓
+    expect(maxAway).toBeGreaterThan(18);
   });
 
   it('拖釣隨機巡航：換點大致在船頭前方（餌在船尾）', () => {
@@ -414,7 +448,7 @@ describe('boatAutopilot 避障範圍', () => {
     expect(thrPos / frames).toBeGreaterThan(0.9);
     expect(thrNeg / frames).toBeLessThan(0.05);
     expect(steerAbs / frames).toBeLessThan(0.55);
-    expect(wpSeen.size).toBeGreaterThan(LOOP_WP_N * 0.6);
+    expect(wpSeen.size).toBeGreaterThan(LOOP_WP_N * 0.5);
     // 允許短暫擦邊；不應長時間埋在棚導航圓裡
     expect(rackHits / frames).toBeLessThan(0.03);
   });
