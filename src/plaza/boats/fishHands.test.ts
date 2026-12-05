@@ -96,6 +96,58 @@ describe('第三人稱：左右拉雙手一直握在竿上', () => {
   });
 });
 
+describe('拉魚收線：右上臂扭轉不跳', () => {
+  it('中魚按住收線兩秒，右上臂相鄰幀角度 < 90°（以前近垂直時會整圈轉）', () => {
+    for (const g of ['lure', 'float'] as const) {
+      const rig = mk(), rod = makeRod(g), st = newFishPose(), i = inp({ reel: true, tension: 0.75, lure: g === 'lure' });
+      for (let k = 0; k < 90; k++) stepFishPose(st, i, dt);
+      applyFishPose(rig, st, rod, i);
+      let prev = (rig as any).upperR.quaternion.clone() as THREE.Quaternion;
+      let worst = 0;
+      for (let k = 0; k < 120; k++) {
+        stepFishPose(st, i, dt);
+        applyFishPose(rig, st, rod, i);
+        const a = prev.angleTo((rig as any).upperR.quaternion);
+        if (a > worst) worst = a;
+        prev.copy((rig as any).upperR.quaternion);
+      }
+      expect(worst, g).toBeLessThan(Math.PI / 2);
+      rod.dispose();
+    }
+  });
+});
+
+describe('拋竿：竿身不穿頭、路徑偏右肩外側', () => {
+  const hitsHead = (q: THREE.Vector3) => Math.abs(q.x) < 0.15 && Math.abs(q.y - 0.54) < 0.15 && Math.abs(q.z) < 0.13;
+  it('蓄力滿力＋甩竿全程：竿身（握把前 10 cm 起）不穿頭；握把偏右肩', () => {
+    for (const g of ['lure', 'float'] as const) {
+      const rig = mk(), rod = makeRod(g), st = newFishPose();
+      // 蓄力滿力
+      const charge = inp({ phase: 'charge', power: 1, lure: g === 'lure', reel: false, tension: 0 });
+      for (let k = 0; k < 90; k++) stepFishPose(st, charge, dt);
+      applyFishPose(rig, st, rod, charge); rod.g.updateMatrix();
+      expect(hand(rig.lowerR).x, `${g} 蓄力握把偏右`).toBeGreaterThan(0.16);
+      for (let n = 2; n <= 36; n++) {
+        const q = new THREE.Vector3(0, n * 0.05, 0).applyMatrix4(rod.g.matrix);
+        expect(hitsHead(q), `${g} 蓄力竿穿頭 @${(n * 0.05).toFixed(2)}`).toBe(false);
+      }
+      // 甩竿
+      const cast = inp({ phase: 'cast', power: 1, lure: g === 'lure', reel: false, tension: 0 });
+      st.prev = 'charge';
+      for (let k = 0; k < 50; k++) {
+        stepFishPose(st, cast, dt);
+        applyFishPose(rig, st, rod, cast); rod.g.updateMatrix();
+        expect(hand(rig.lowerR).x, `${g} 甩竿握把偏右 k=${k}`).toBeGreaterThan(0.12);
+        for (let n = 2; n <= 36; n++) {
+          const q = new THREE.Vector3(0, n * 0.05, 0).applyMatrix4(rod.g.matrix);
+          expect(hitsHead(q), `${g} 甩竿穿頭 k=${k} @${(n * 0.05).toFixed(2)}`).toBe(false);
+        }
+      }
+      rod.dispose();
+    }
+  });
+});
+
 describe('第一人稱：手跟著竿子（照第三人稱）', () => {
   for (const [w, h] of [[390, 844], [1280, 800]]) for (const g of ['lure', 'float'] as const) {
     it(`${w}x${h} ${g}：左右拉到底，右手握把、左手在竿上，拳頭在畫面裡（直式可以貼邊）`, () => {

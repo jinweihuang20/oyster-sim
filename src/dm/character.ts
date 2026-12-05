@@ -208,6 +208,8 @@ const _hangDir = new THREE.Vector3();
 const _hangX = new THREE.Vector3();
 const _hangZ = new THREE.Vector3();
 const _hangMat = new THREE.Matrix4();
+const _hangQ = new THREE.Quaternion();
+const _hangQAlt = new THREE.Quaternion();
 
 /** 臂段沿 +Y；固定 restLen，只跟方向（廣場不持槍垂臂／擺臂用） */
 function placePlazaArmSeg(seg: THREE.Group, ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
@@ -224,7 +226,7 @@ function placePlazaArmSeg(seg: THREE.Group, ax: number, ay: number, az: number, 
   _hangDir.multiplyScalar(1 / raw);
   seg.position.set(ax + _hangDir.x * base * 0.5, ay + _hangDir.y * base * 0.5, az + _hangDir.z * base * 0.5);
   // 勿用 setFromUnitVectors(+Y→臂)：近垂直時扭轉會跳，第三人稱看自己上臂像過度旋轉
-  // local +Y＝臂向；+X 鎖向軀幹右側投影，扭轉連續
+  // local +Y＝臂向；+X 鎖向軀幹右側投影；再跟上一幀選較近的扭轉（拉魚揚竿時上臂近垂直特別容易跳）
   _hangX.set(1, 0, 0);
   _hangX.addScaledVector(_hangDir, -_hangX.dot(_hangDir));
   if (_hangX.lengthSq() < 1e-8) {
@@ -235,7 +237,20 @@ function placePlazaArmSeg(seg: THREE.Group, ax: number, ay: number, az: number, 
   _hangZ.crossVectors(_hangX, _hangDir).normalize();
   _hangX.crossVectors(_hangDir, _hangZ).normalize();
   _hangMat.makeBasis(_hangX, _hangDir, _hangZ);
-  seg.quaternion.setFromRotationMatrix(_hangMat);
+  _hangQ.setFromRotationMatrix(_hangMat);
+  const prev = seg.userData.armQ as THREE.Quaternion | undefined;
+  if (prev) {
+    // 同臂向另一種扭轉（±X±Z）；四元數還有雙重覆蓋
+    _hangX.negate(); _hangZ.negate();
+    _hangMat.makeBasis(_hangX, _hangDir, _hangZ);
+    _hangQAlt.setFromRotationMatrix(_hangMat);
+    _hangX.negate(); _hangZ.negate();
+    if (prev.angleTo(_hangQAlt) < prev.angleTo(_hangQ)) _hangQ.copy(_hangQAlt);
+    if (_hangQ.dot(prev) < 0) _hangQ.set(-_hangQ.x, -_hangQ.y, -_hangQ.z, -_hangQ.w);
+  }
+  seg.quaternion.copy(_hangQ);
+  if (!seg.userData.armQ) seg.userData.armQ = new THREE.Quaternion();
+  (seg.userData.armQ as THREE.Quaternion).copy(_hangQ);
   seg.scale.set(1, 1, 1);
 }
 

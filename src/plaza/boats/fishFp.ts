@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import type { Gear } from './fishLogic';
 import { makeRod, ROD_GRIP, type Rod } from './fishRod';
-import { steerPose, solveFishHands, newFishHands, CAST_FLICK, type FishPoseSt, type FishPoseIn, type FishPhase } from './fishPose';
+import { steerPose, solveFishHands, newFishHands, CAST_FLICK, CHARGE, type FishPoseSt, type FishPoseIn, type FishPhase } from './fishPose';
 import { clampTpPitch } from '../../world/plazaLook';
 import { BOAT_LOOK } from './boatLook';
 
@@ -65,9 +65,10 @@ export function stepFpFight(f: FpFight, raw: FpPoseIn['fight'], dt: number): FpF
  * 往前甩：鏡頭往前點一下 camDown、竿多彎 bend（以前：手只抬 0.06／右 0.03、竿最多 1.3、沒有側倒和鏡頭）。
  */
 export const FP_CAST = { py: 0.12, px: 0.07, roll: 0.3, yaw: 0.2, aMax: 1.55, camUp: 0.06, camDown: 0.05, bend: 0.15 } as const;
+/** 第三人稱蓄力滿力仰角；前景 k 照這個對齊側拋幅度（不要再用舊的過頂 2.4） */
+const FP_CHARGE_PITCH = CHARGE.pitch0 + CHARGE.pitch;
 export function fpRodPose(st: Pick<FishPoseSt, 'pitch' | 'bend' | 'hy' | 'hz' | 'steer' | 'steerK'> & { castT?: number }, inp: FpPoseIn, t: number, out: FpRodPose, fx?: FpFight | null, wide = 1, sv?: FpSteer | null): FpRodPose {
   const casting = inp.phase === 'charge' || inp.phase === 'cast';
-  out.a = Math.max(-0.1, Math.min(casting ? FP_CAST.aMax : 1.3, st.pitch * 0.66 + 0.04));
   // 收線時輕輕帶竿（照第三人稱姿勢）；拉魚的左右對抗另外用 fx（比較大、比較快），兩個交叉淡入
   const fk = fx ? fx.k : 0;
   out.yaw = 0.2; out.roll = -0.08; out.camYaw = 0; out.camRoll = 0; out.camPitch = 0;
@@ -75,15 +76,20 @@ export function fpRodPose(st: Pick<FishPoseSt, 'pitch' | 'bend' | 'hy' | 'hz' | 
   // 左右拉（收線輕帶／拉魚拉到底）：照第三人稱雙手解——竿子往那邊倒、雙手跟著移
   if (sv) { out.roll += sv.roll; out.yaw += sv.yaw; out.px += sv.dx; out.py += sv.dy; out.pz += sv.dz; }
   // 蓄力往後：握把也往上往後一點
-  // 蓄力／甩竿前段：竿子越往後，手越往右上舉、竿往右後倒（過肩），鏡頭跟著身體微微後仰
+  // 蓄力／甩竿前段：竿子越往後，手越往右上舉、竿往右後倒（側拋），鏡頭跟著身體微微後仰
   let bk = 0;
+  let k = 0;
   if (casting) {
-    const k = Math.max(0, Math.min(1, (st.pitch - 0.75) / 1.65));
+    k = Math.max(0, Math.min(1, (st.pitch - 0.75) / Math.max(0.2, FP_CHARGE_PITCH - 0.75)));
     out.py += FP_CAST.py * k; out.px += FP_CAST.px * k * (wide - 0.5) * 2; out.roll -= FP_CAST.roll * k * wide; out.yaw -= FP_CAST.yaw * k * wide; out.camPitch += FP_CAST.camUp * k;
     // 往前甩那一下：鏡頭往前點、竿身多彎（竿尖落後）
     const ct = st.castT ?? -1;
     if (inp.phase === 'cast' && ct >= 0 && ct < CAST_FLICK) { const w = Math.sin(Math.PI * ct / CAST_FLICK); out.camPitch -= FP_CAST.camDown * w; bk = FP_CAST.bend * w; }
   }
+  // 拋竿仰角跟第三人稱 pitch 對齊（滿力→aMax、甩到前下→低），不要卡在中段
+  out.a = casting
+    ? Math.max(-0.1, Math.min(FP_CAST.aMax, st.pitch * (FP_CAST.aMax / FP_CHARGE_PITCH)))
+    : Math.max(-0.1, Math.min(1.3, st.pitch * 0.66 + 0.04));
   // 握把不要往鏡頭靠（手會突然變很大）
   // 往肩上拉的時候握把往身體收（靠近鏡頭一點）
   out.pz = Math.min(out.pz, 0.02 + (sv ? Math.max(0, sv.dz) : 0));
