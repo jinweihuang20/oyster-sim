@@ -4701,7 +4701,9 @@ body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boat
 #fishPanel .fpPick small{font-size:11px;color:#5a6b7c}
 #fishPanel .fpPick.on{border-color:#2a5a86!important;background:#e3edf7!important;box-shadow:inset 0 0 0 1px #2a5a86!important}
 #fishPanel .fpPick:disabled{opacity:.45}
-#fishPanel .fpTip{margin:8px 0 0;font-size:12px;color:#2a5a86;font-weight:700}
+#fishPanel .fpHintBox{position:sticky;top:36px;z-index:1;margin:8px 0 0;padding:6px 0 8px;background:#f7fafd;border-bottom:1px solid #e3e9ef}
+#fishPanel .fpTip{margin:6px 0 0;font-size:12px;color:#2a5a86;font-weight:700}
+#fishPanel .fpHintBox .fpTip:first-of-type{margin-top:4px}
 #fishPanel .fpFoot{margin:8px 0 0;font-size:12px;color:#5a6b7c;font-variant-numeric:tabular-nums}
 #fishPanel .fpDex{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin-top:6px}
 #fishPanel .fpSp{display:flex;flex-direction:column;gap:1px;padding:6px 9px;border-radius:10px;background:#fff;border:1.5px solid #e1e8ef}
@@ -4925,7 +4927,7 @@ body.fishPanelOpen #boatUi>.boatBtn,body.fishPanelOpen #boatRackBar,body.fishPan
 .fhHint b{display:block;color:#2a5a86;font-weight:800}
 .fhHint>span{display:block;color:#3a4b5c}
 #fishPanel .fpPick small.fpTag{color:#2a5a86;font-weight:700}
-#fishPanel .fpHint{margin:8px 0 0;padding:7px 10px;border-radius:10px;background:#fff;border:1.5px solid #dbe4ec;border-left:4px solid #2a5a86}
+#fishPanel .fpHint{margin:0;padding:7px 10px;border-radius:10px;background:#fff;border:1.5px solid #dbe4ec;border-left:4px solid #2a5a86}
 .fdxHost .fdxHint{margin:0;padding:7px 10px;border-radius:10px;background:#fff;border:1.5px solid #dbe4ec;border-left:4px solid #2a5a86;color:#1d2b3a;font-size:13px;line-height:1.5;font-weight:700;overflow-wrap:anywhere}
 .fdxHost .fdxHint.fdxClue{font-weight:600;color:#3a4b5c}
 

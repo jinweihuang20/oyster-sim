@@ -700,8 +700,9 @@ export function fishGearBodyHtml(o: { rod: Gear; pick: Record<Gear, ItemKey>; ow
   const cell = (it: { k: ItemKey; n: string }) => { const c = countOf(it.k); return `<button type="button" data-item="${it.k}" class="fpPick ${pick[rod] === it.k ? 'on' : ''}" ${c > 0 ? '' : 'disabled'}><b>${it.n}</b><small class="fpTag">${labelText(it.k)}</small><small>${it.k === 'oyster' ? `今天剩 ${c} 塊` : `剩 ${c}`}</small></button>`; };
   const itemRow = groupBySection(items).map(g => `<h5 class="fpSec" data-sec="${g.sec}">${g.n}</h5><div class="fpRow">${g.items.map(cell).join('')}</div>`).join('');
   const cr = castRange(pick[rod]);
-  const tip = itemHintHtml(pick[rod], 'fhHint fpHint') + (rod === 'lure' ? `<p class="fpTip">${LURE_TIP[pick.lure as LureKey]}</p>` : '<p class="fpTip">浮標小小抖動是魚在試吃，等整個沉下去再收竿</p>') + `<p class="fpTip">拋竿距離 ${cr.min}～${cr.max} m${rod === 'lure' ? '（越重的假魚拋越遠）' : ''}</p>` + (pcMouse() ? `<p class="fpTip">${PC_FISH_TIP}</p>` : '');
-  return `<h4>釣竿</h4><div class="fpRow">${rodRow}</div><h4>${rod === 'float' ? '餌' : '假魚'}</h4>${itemRow}${tip}<p class="fpFoot">魚獲 ${holdN}／${FISH.holdMax}・約 ${money(holdVal)}（到碼頭全部賣得掉）</p>`;
+  // 說明放竿子下面、清單上面（sticky），滑清單時還看得到，不用滾到最底
+  const tip = `<div class="fpHintBox">${itemHintHtml(pick[rod], 'fhHint fpHint')}${rod === 'lure' ? `<p class="fpTip">${LURE_TIP[pick.lure as LureKey]}</p>` : '<p class="fpTip">浮標小小抖動是魚在試吃，等整個沉下去再收竿</p>'}<p class="fpTip">拋竿距離 ${cr.min}～${cr.max} m${rod === 'lure' ? '（越重的假魚拋越遠）' : ''}</p>${pcMouse() ? `<p class="fpTip">${PC_FISH_TIP}</p>` : ''}</div>`;
+  return `<h4>釣竿</h4><div class="fpRow">${rodRow}</div>${tip}<h4>${rod === 'float' ? '餌' : '假魚'}</h4>${itemRow}<p class="fpFoot">魚獲 ${holdN}／${FISH.holdMax}・約 ${money(holdVal)}（到碼頭全部賣得掉）</p>`;
 }
 function openPanel(tab: 'gear' | 'dex') { panelTab = tab; panelOn = true; renderPanel(); ui?.panel.classList.add('on'); document.body.classList.add('fishPanelOpen'); if (tab === 'dex') void fetchState(); }
 function closePanel() { dexView?.stop(); dexView = null; panelOn = false; ui?.panel.classList.remove('on'); document.body.classList.remove('fishPanelOpen'); }
@@ -715,11 +716,39 @@ function renderPanel() {
   dexView?.stop(false); dexView = null;
   ui.panel.innerHTML = tabs + `<div class="fpBody">${body}</div>`;
   if (panelTab === 'dex') { const host = ui.panel.querySelector<HTMLElement>('.fpBody')!; host.classList.add('fdxHost'); dexView = mountFishDex(host); }
-  ui.panel.querySelector('.fpX')?.addEventListener('pointerdown', e => { e.preventDefault(); closePanel(); });
-  ui.panel.querySelector('.fpLb')?.addEventListener('pointerdown', e => { e.preventDefault(); closePanel(); void import('../../meta/social').then(m => m.openFishBoard()); });
-  ui.panel.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); panelTab = b.dataset.tab as 'gear' | 'dex'; renderPanel(); }));
-  ui.panel.querySelectorAll<HTMLButtonElement>('[data-rod]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); if (b.disabled || sm.lineOut || sm.phase === 'fight') return; rod = b.dataset.rod as Gear; fixPick(); sm.gear = rod; sm.item = pick[rod]; rememberPick(); renderPanel(); }));
-  ui.panel.querySelectorAll<HTMLButtonElement>('[data-item]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); if (b.disabled || sm.lineOut || sm.phase === 'fight') return; pick[rod] = b.dataset.item as ItemKey; sm.item = pick[rod]; rememberPick(); renderPanel(); }));
+  ui.panel.querySelector('.fpX')?.addEventListener('click', e => { e.preventDefault(); closePanel(); });
+  ui.panel.querySelector('.fpLb')?.addEventListener('click', e => { e.preventDefault(); closePanel(); void import('../../meta/social').then(m => m.openFishBoard()); });
+  ui.panel.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); panelTab = b.dataset.tab as 'gear' | 'dex'; renderPanel(); }));
+  // 用 click＋滑動門檻：手指滑動換頁時不要選到碰到的格子（以前 pointerdown 一碰就換）
+  ui.panel.querySelectorAll<HTMLButtonElement>('[data-rod]').forEach(b => bindPanelTap(b, () => {
+    if (b.disabled || sm.lineOut || sm.phase === 'fight') return;
+    rod = b.dataset.rod as Gear; fixPick(); sm.gear = rod; sm.item = pick[rod]; rememberPick(); renderPanel();
+  }));
+  ui.panel.querySelectorAll<HTMLButtonElement>('[data-item]').forEach(b => bindPanelTap(b, () => {
+    if (b.disabled || sm.lineOut || sm.phase === 'fight') return;
+    pick[rod] = b.dataset.item as ItemKey; sm.item = pick[rod]; rememberPick(); renderPanel();
+  }));
+}
+
+/** 面板點選：移動超過門檻＝當滑動，不觸發；避免滾列表誤選 */
+function bindPanelTap(el: HTMLButtonElement, onTap: () => void) {
+  let x0 = 0, y0 = 0, moved = false, tracking = false;
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    x0 = e.clientX; y0 = e.clientY; moved = false; tracking = true;
+    try { el.setPointerCapture(e.pointerId); } catch { /* */ }
+  });
+  el.addEventListener('pointermove', e => {
+    if (!tracking || moved) return;
+    if (Math.hypot(e.clientX - x0, e.clientY - y0) > 12) moved = true;
+  });
+  el.addEventListener('pointerup', () => { tracking = false; });
+  el.addEventListener('pointercancel', () => { moved = true; tracking = false; });
+  el.addEventListener('click', e => {
+    e.preventDefault();
+    if (moved || el.disabled) return;
+    onTap();
+  });
 }
 
 // ---------------- 鍵盤 ----------------
