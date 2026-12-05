@@ -162,6 +162,8 @@ let reelFeel: ReelFeel | null = null;
 let reelSfx = makeReelClickSfx(() => { try { return C?.sfxBus?.() ?? null; } catch { return null; } });
 let hooked: HoldFish | null = null;
 let t = 0, splashT = 0, shadowA = 0, tipS = '', panelTab: 'gear' | 'dex' = 'gear', panelOn = false;
+/** 換餌面板正在看說明的餌（跟實際掛上的 pick 分開，點一下只換說明） */
+let gearPeek: ItemKey | null = null;
 let noRodHint: NoRodHintSt = newNoRodHint();
 let ui: {
   entry: HTMLButtonElement; sell: HTMLButtonElement; bar: HTMLDivElement; cast: HTMLButtonElement; reel: HTMLButtonElement; jerk: HTMLButtonElement;
@@ -691,42 +693,82 @@ async function sellFish() {
 }
 
 // ---------------- 換餌／圖鑑面板 ----------------
-/** 換餌面板「釣具」分頁內容（純 HTML；餌依 baitCatalog 分區排列，抽出來方便測試和截圖檢查） */
-export function fishGearBodyHtml(o: { rod: Gear; pick: Record<Gear, ItemKey>; owns: (g: Gear) => boolean; countOf: (k: ItemKey) => number; holdN: number; holdVal: number }): string {
+/** 這支竿可看的餌／假魚清單 */
+function gearItems(g: Gear): { k: ItemKey; n: string }[] {
+  return g === 'float' ? FISH.baits.map(b => ({ k: b.k, n: b.n })) : FISH.lures.map(l => ({ k: l.k, n: l.n }));
+}
+/** 面板正在看的餌（沒指定或不是這支竿的 → 用已掛上的） */
+function gearPeekOf(g: Gear, peek: ItemKey | null, equipped: ItemKey): ItemKey {
+  const ok = gearItems(g).some(it => it.k === peek);
+  return ok && peek ? peek : equipped;
+}
+/** 換餌面板「釣具」分頁內容（純 HTML；餌依 baitCatalog 分區排列，抽出來方便測試和截圖檢查）
+ *  peek＝正在看說明的餌（點格子只換說明）；pick＝實際掛上的。要換上才按「換上」。 */
+export function fishGearBodyHtml(o: { rod: Gear; pick: Record<Gear, ItemKey>; peek?: ItemKey; owns: (g: Gear) => boolean; countOf: (k: ItemKey) => number; holdN: number; holdVal: number }): string {
   const { rod, pick, owns, countOf, holdN, holdVal } = o;
+  const peek = gearPeekOf(rod, o.peek ?? null, pick[rod]);
   const rodRow = (['float', 'lure'] as Gear[]).map(gr => `<button type="button" data-rod="${gr}" class="fpPick ${rod === gr ? 'on' : ''}" ${owns(gr) ? '' : 'disabled'}><b>${FISH.rods[gr].n}</b><small>${owns(gr) ? (gr === 'float' ? '掛餌等魚咬' : '操控假魚') : '雜貨店有賣'}</small></button>`).join('');
-  const items: { k: ItemKey; n: string }[] = rod === 'float' ? FISH.baits.map(b => ({ k: b.k, n: b.n })) : FISH.lures.map(l => ({ k: l.k, n: l.n }));
-  // 依共用分區（baitCatalog）分組，每區一個小標題；格子裡的短標籤也用同一份定義
-  const cell = (it: { k: ItemKey; n: string }) => { const c = countOf(it.k); return `<button type="button" data-item="${it.k}" class="fpPick ${pick[rod] === it.k ? 'on' : ''}" ${c > 0 ? '' : 'disabled'}><b>${it.n}</b><small class="fpTag">${labelText(it.k)}</small><small>${it.k === 'oyster' ? `今天剩 ${c} 塊` : `剩 ${c}`}</small></button>`; };
+  const items = gearItems(rod);
+  // 依共用分區（baitCatalog）分組；.on＝已掛上、.peek＝正在看說明（還沒換上）
+  const cell = (it: { k: ItemKey; n: string }) => {
+    const c = countOf(it.k), on = pick[rod] === it.k, looking = peek === it.k && !on;
+    return `<button type="button" data-item="${it.k}" class="fpPick${on ? ' on' : ''}${looking ? ' peek' : ''}${c > 0 ? '' : ' empty'}"><b>${it.n}</b><small class="fpTag">${labelText(it.k)}</small><small>${it.k === 'oyster' ? `今天剩 ${c} 塊` : `剩 ${c}`}</small></button>`;
+  };
   const itemRow = groupBySection(items).map(g => `<h5 class="fpSec" data-sec="${g.sec}">${g.n}</h5><div class="fpRow">${g.items.map(cell).join('')}</div>`).join('');
-  const cr = castRange(pick[rod]);
-  // 說明放竿子下面、清單上面（sticky），滑清單時還看得到，不用滾到最底
-  const tip = `<div class="fpHintBox">${itemHintHtml(pick[rod], 'fhHint fpHint')}${rod === 'lure' ? `<p class="fpTip">${LURE_TIP[pick.lure as LureKey]}</p>` : '<p class="fpTip">浮標小小抖動是魚在試吃，等整個沉下去再收竿</p>'}<p class="fpTip">拋竿距離 ${cr.min}～${cr.max} m${rod === 'lure' ? '（越重的假魚拋越遠）' : ''}</p>${pcMouse() ? `<p class="fpTip">${PC_FISH_TIP}</p>` : ''}</div>`;
+  const cr = castRange(peek);
+  // 點格子只換上方說明；跟已掛的不一樣才出現「掛上〇〇」
+  const use = peek !== pick[rod]
+    ? (countOf(peek) > 0
+      ? `<button type="button" class="fpUse" data-equip="${peek}">掛上${ITEM_NAME[peek]}</button>`
+      : `<p class="fpMeta">${peek === 'oyster' ? '今天的蚵仔肉用完了' : '用完了，到雜貨店補'}</p>`)
+    : '';
+  // 說明一層就好：名稱＋釣法目標＋一行操作／拋距；不要一堆小框
+  const how = rod === 'lure' ? LURE_TIP[peek as LureKey] : '浮標整個沉下去再收竿';
+  const tip = `<div class="fpHintBox"><span class="fpHintLbl">說明</span><b class="fpHintName">${ITEM_NAME[peek]}</b>${itemHintHtml(peek, 'fhHint fpHint')}<p class="fpMeta">${how}・拋竿 ${cr.min}～${cr.max} m</p>${use}${pcMouse() ? `<p class="fpMeta">${PC_FISH_TIP}</p>` : ''}</div>`;
   return `<h4>釣竿</h4><div class="fpRow">${rodRow}</div>${tip}<h4>${rod === 'float' ? '餌' : '假魚'}</h4>${itemRow}<p class="fpFoot">魚獲 ${holdN}／${FISH.holdMax}・約 ${money(holdVal)}（到碼頭全部賣得掉）</p>`;
 }
-function openPanel(tab: 'gear' | 'dex') { panelTab = tab; panelOn = true; renderPanel(); ui?.panel.classList.add('on'); document.body.classList.add('fishPanelOpen'); if (tab === 'dex') void fetchState(); }
-function closePanel() { dexView?.stop(); dexView = null; panelOn = false; ui?.panel.classList.remove('on'); document.body.classList.remove('fishPanelOpen'); }
+function openPanel(tab: 'gear' | 'dex') {
+  panelTab = tab; panelOn = true;
+  if (tab === 'gear') gearPeek = pick[rod];
+  renderPanel(); ui?.panel.classList.add('on'); document.body.classList.add('fishPanelOpen');
+  if (tab === 'dex') void fetchState();
+}
+function closePanel() { dexView?.stop(); dexView = null; panelOn = false; gearPeek = null; ui?.panel.classList.remove('on'); document.body.classList.remove('fishPanelOpen'); }
 function renderPanel() {
   if (!ui) return;
+  const prevBody = ui.panel.querySelector<HTMLElement>('.fpBody');
+  const keepScroll = panelTab === 'gear' ? (prevBody?.scrollTop ?? 0) : 0;
   const tabs = `<div class="fpTabs"><button type="button" data-tab="gear" class="${panelTab === 'gear' ? 'on' : ''}">釣具</button><button type="button" data-tab="dex" class="${panelTab === 'dex' ? 'on' : ''}">魚類圖鑑</button><button type="button" class="fpLb" aria-label="釣魚排行榜">${ICON.rank}<span>排行榜</span></button><button type="button" class="fpX" aria-label="關閉">${ICON.exit}</button></div>`;
   let body = '';
   if (panelTab === 'gear') {
-    body = fishGearBodyHtml({ rod, pick, owns, countOf, holdN, holdVal });
+    const peek = gearPeekOf(rod, gearPeek, pick[rod]);
+    gearPeek = peek;
+    body = fishGearBodyHtml({ rod, pick, peek, owns, countOf, holdN, holdVal });
   }
   dexView?.stop(false); dexView = null;
   ui.panel.innerHTML = tabs + `<div class="fpBody">${body}</div>`;
+  if (panelTab === 'gear' && keepScroll > 0) {
+    const b = ui.panel.querySelector<HTMLElement>('.fpBody');
+    if (b) b.scrollTop = keepScroll;
+  }
   if (panelTab === 'dex') { const host = ui.panel.querySelector<HTMLElement>('.fpBody')!; host.classList.add('fdxHost'); dexView = mountFishDex(host); }
   ui.panel.querySelector('.fpX')?.addEventListener('click', e => { e.preventDefault(); closePanel(); });
   ui.panel.querySelector('.fpLb')?.addEventListener('click', e => { e.preventDefault(); closePanel(); void import('../../meta/social').then(m => m.openFishBoard()); });
-  ui.panel.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); panelTab = b.dataset.tab as 'gear' | 'dex'; renderPanel(); }));
+  ui.panel.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); panelTab = b.dataset.tab as 'gear' | 'dex'; if (panelTab === 'gear') gearPeek = pick[rod]; renderPanel(); }));
   // 用 click＋滑動門檻：手指滑動換頁時不要選到碰到的格子（以前 pointerdown 一碰就換）
   ui.panel.querySelectorAll<HTMLButtonElement>('[data-rod]').forEach(b => bindPanelTap(b, () => {
     if (b.disabled || sm.lineOut || sm.phase === 'fight') return;
-    rod = b.dataset.rod as Gear; fixPick(); sm.gear = rod; sm.item = pick[rod]; rememberPick(); renderPanel();
+    rod = b.dataset.rod as Gear; fixPick(); sm.gear = rod; sm.item = pick[rod]; gearPeek = pick[rod]; rememberPick(); renderPanel();
   }));
+  // 點餌／假魚：只換說明（peek），不立刻掛上
   ui.panel.querySelectorAll<HTMLButtonElement>('[data-item]').forEach(b => bindPanelTap(b, () => {
-    if (b.disabled || sm.lineOut || sm.phase === 'fight') return;
-    pick[rod] = b.dataset.item as ItemKey; sm.item = pick[rod]; rememberPick(); renderPanel();
+    gearPeek = b.dataset.item as ItemKey; renderPanel();
+  }));
+  ui.panel.querySelectorAll<HTMLButtonElement>('[data-equip]').forEach(b => bindPanelTap(b, () => {
+    if (sm.lineOut || sm.phase === 'fight') return;
+    const k = b.dataset.equip as ItemKey;
+    if (countOf(k) < 1) return;
+    pick[rod] = k; gearPeek = k; sm.item = k; rememberPick(); renderPanel();
   }));
 }
 

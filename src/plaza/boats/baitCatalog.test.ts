@@ -225,12 +225,23 @@ describe('換餌面板：依分區小標題排列，標籤用共用詞', () => {
     const lure = fishGearBodyHtml({ ...base, rod: 'lure' });
     const heads = [...lure.matchAll(/<h5 class="fpSec"[^>]*>([^<]+)<\/h5>/g)].map(m => m[1]);
     expect(heads).toEqual(['表層', '中深層／可拖', '深水／貼底', '鐵板', '頭足類']);
-    for (const l of FISH.lures) expect(lure).toContain(`data-item="${l.k}" class="fpPick ${l.k === 'minnow' ? 'on' : ''}" ><b>${l.n}</b><small class="fpTag">${labelText(l.k)}</small>`);
+    for (const l of FISH.lures) expect(lure).toContain(`data-item="${l.k}" class="fpPick${l.k === 'minnow' ? ' on' : ''}"><b>${l.n}</b><small class="fpTag">${labelText(l.k)}</small>`);
     // 說明在竿子後面、餌清單前面（不要塞在最底下）
     const tipAt = lure.indexOf('fpHintBox');
     const baitAt = lure.indexOf('<h4>假魚</h4>');
     expect(tipAt).toBeGreaterThan(0);
     expect(tipAt).toBeLessThan(baitAt);
+    // 看著已掛上的：沒有掛上鈕；說明有名稱
+    expect(lure).not.toContain('data-equip');
+    expect(lure).toContain('fpHintLbl');
+    expect(lure).toContain('fpHintName');
+    // 點別的餌只換說明：peek 有 .peek、出現「掛上」；已掛上的仍是 .on
+    const peek = fishGearBodyHtml({ ...base, rod: 'lure', peek: 'popper' });
+    expect(peek).toContain('data-item="minnow" class="fpPick on"');
+    expect(peek).toContain('data-item="popper" class="fpPick peek"');
+    expect(peek).toContain('data-equip="popper"');
+    expect(peek).toContain(`掛上${ITEM_NAME.popper}`);
+    expect(peek.indexOf('fpHintBox')).toBeLessThan(peek.indexOf('data-equip="popper"'));
     const float = fishGearBodyHtml({ ...base, rod: 'float' });
     expect([...float.matchAll(/<h5 class="fpSec"[^>]*>([^<]+)<\/h5>/g)].map(m => m[1])).toEqual(['天然餌']);
   });

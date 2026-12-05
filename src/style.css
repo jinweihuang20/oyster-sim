@@ -4700,10 +4700,15 @@ body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boat
 #fishPanel .fpPick b{font-size:14px}
 #fishPanel .fpPick small{font-size:11px;color:#5a6b7c}
 #fishPanel .fpPick.on{border-color:#2a5a86!important;background:#e3edf7!important;box-shadow:inset 0 0 0 1px #2a5a86!important}
+#fishPanel .fpPick.peek{border-color:#7a9bb8!important;background:#f0f5f9!important}
+#fishPanel .fpPick.empty{opacity:.45}
 #fishPanel .fpPick:disabled{opacity:.45}
-#fishPanel .fpHintBox{position:sticky;top:36px;z-index:1;margin:8px 0 0;padding:6px 0 8px;background:#f7fafd;border-bottom:1px solid #e3e9ef}
-#fishPanel .fpTip{margin:6px 0 0;font-size:12px;color:#2a5a86;font-weight:700}
-#fishPanel .fpHintBox .fpTip:first-of-type{margin-top:4px}
+/* 說明：跟白底餌格分開——深藍整框＋淡藍底＋「說明」標，sticky 時壓在清單上 */
+#fishPanel .fpHintBox{position:sticky;top:36px;z-index:3;margin:10px 0 8px;padding:10px 12px 12px;background:#e6eef6;border:2px solid #2a5a86;border-radius:12px;box-shadow:0 4px 14px rgba(29,43,58,.16)}
+#fishPanel .fpHintLbl{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:5px;background:#2a5a86;color:#fff;font-size:11px;font-weight:800;letter-spacing:.06em;line-height:1.45}
+#fishPanel .fpHintName{display:block;margin:0 0 4px;font-size:16px;font-weight:800;color:#1d2b3a;line-height:1.25}
+#fishPanel .fpMeta{margin:6px 0 0;font-size:12.5px;line-height:1.45;color:#3a4b5c;font-weight:600;font-variant-numeric:tabular-nums}
+#fishPanel .fpUse{display:block;width:100%;margin:8px 0 0;padding:9px 12px!important;min-height:42px!important;border-radius:10px!important;border:1.5px solid #2a5a86!important;background:#2a5a86!important;color:#fff!important;font-size:14px;font-weight:800;box-shadow:none!important}
 #fishPanel .fpFoot{margin:8px 0 0;font-size:12px;color:#5a6b7c;font-variant-numeric:tabular-nums}
 #fishPanel .fpDex{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin-top:6px}
 #fishPanel .fpSp{display:flex;flex-direction:column;gap:1px;padding:6px 9px;border-radius:10px;background:#fff;border:1.5px solid #e1e8ef}
@@ -4846,12 +4851,13 @@ body.plazaBoating #fishHud{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 
 #rewardToasts .rwT{opacity:0;transform:translateY(-6px) scale(.96);transition:opacity .22s ease-out,transform .22s ease-out;font-variant-numeric:tabular-nums;text-shadow:none;filter:none;-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-font-smoothing:antialiased;white-space:nowrap}
 #rewardToasts .rwT.on{opacity:1;transform:none}
 #rewardToasts .rwT.out{opacity:0;transform:translateY(-4px);transition:opacity .35s ease-in,transform .35s ease-in}
-#rewardToasts .rwT.mine{display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 20px 8px;background:#142231;border:2px solid #ffd76a;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.4)}
-#rewardToasts .rwT.mine .rwLbl{color:#fff;font-size:15px;font-weight:800;letter-spacing:.04em}
-#rewardToasts .rwT.mine .rwAmt{color:#ffd76a;font-size:30px;font-weight:900;line-height:1.1}
-#rewardToasts .rwT.feed{padding:4px 12px;background:#142231;border:1px solid rgba(255,215,106,.55);border-radius:999px;color:#fff;font-size:13px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35)}
-#rewardToasts .rwT.feed .rwAmt{color:#ffd76a;font-weight:900}
-@media (max-height:500px){#rewardToasts .rwT.mine{padding:5px 16px 6px}#rewardToasts .rwT.mine .rwLbl{font-size:13px}#rewardToasts .rwT.mine .rwAmt{font-size:24px}#rewardToasts .rwT.feed{font-size:12px}}
+/* 自己的獎勵（釣到／賣魚等）：淺色細條＋同行小字，不擋海面 */
+#rewardToasts .rwT.mine{display:flex;flex-direction:row;align-items:baseline;justify-content:center;gap:8px;padding:5px 12px;background:#f7f4ec;border:1.5px solid #d6c49c;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.16)}
+#rewardToasts .rwT.mine .rwLbl{color:#1d2b3a;font-size:13px;font-weight:700;letter-spacing:.02em}
+#rewardToasts .rwT.mine .rwAmt{color:#c9a227;font-size:15px;font-weight:800;line-height:1.2}
+#rewardToasts .rwT.feed{padding:4px 12px;background:#f7f4ec;border:1px solid #d6c49c;border-radius:999px;color:#1d2b3a;font-size:12px;font-weight:700;box-shadow:0 1px 6px rgba(0,0,0,.12)}
+#rewardToasts .rwT.feed .rwAmt{color:#c9a227;font-weight:800}
+@media (max-height:500px){#rewardToasts .rwT.mine{padding:4px 10px}#rewardToasts .rwT.mine .rwLbl{font-size:12px}#rewardToasts .rwT.mine .rwAmt{font-size:14px}#rewardToasts .rwT.feed{font-size:11px}}
 
 /* ---------- 廣場／海上：不用毛玻璃（backdrop-filter） ----------
    3D 畫面上的毛玻璃很吃手機效能（會發燙），而且 iOS 上半透明＋模糊的提示框淡出時，
@@ -4926,8 +4932,11 @@ body.fishPanelOpen #boatUi>.boatBtn,body.fishPanelOpen #boatRackBar,body.fishPan
 .fhHint{display:block;margin-top:3px;font-size:12px;line-height:1.45;color:#1d2b3a;overflow-wrap:anywhere}
 .fhHint b{display:block;color:#2a5a86;font-weight:800}
 .fhHint>span{display:block;color:#3a4b5c}
+/* 換餌面板說明文字：跟外層 fpHintBox 同一塊，不再加框 */
+#fishPanel .fpHint.fhHint{margin:0;padding:0;border:0;background:none;font-size:13px;line-height:1.5}
+#fishPanel .fpHint.fhHint b{font-size:13.5px;margin-bottom:2px}
+#fishPanel .fpHint.fhHint>span{font-size:13px;color:#3a4b5c;font-weight:600}
 #fishPanel .fpPick small.fpTag{color:#2a5a86;font-weight:700}
-#fishPanel .fpHint{margin:0;padding:7px 10px;border-radius:10px;background:#fff;border:1.5px solid #dbe4ec;border-left:4px solid #2a5a86}
 .fdxHost .fdxHint{margin:0;padding:7px 10px;border-radius:10px;background:#fff;border:1.5px solid #dbe4ec;border-left:4px solid #2a5a86;color:#1d2b3a;font-size:13px;line-height:1.5;font-weight:700;overflow-wrap:anywhere}
 .fdxHost .fdxHint.fdxClue{font-weight:600;color:#3a4b5c}
 

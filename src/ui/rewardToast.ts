@@ -1,7 +1,7 @@
 /**
  * 獎勵提示（撈到漂流箱等）：獨立一條，不跟共用的 #toast 搶位子。
  * - 共用 #toast 只有一格，誰最後呼叫誰贏（有人進出廣場、撞船、其他提示都會把它蓋掉），而且上方小條是半透明＋毛玻璃，海面天空一霧就糊。
- * - 這裡：實心深底、無 backdrop-filter／無發光陰影、大字金額；自己的計時（不吃主迴圈 dt），約 2.8 秒後淡出。
+ * - 這裡：淺色細條、無 backdrop-filter／無發光陰影、同行小字金額；自己的計時（不吃主迴圈 dt），約 2.8 秒後淡出。
  */
 export type RewardKind = 'mine' | 'feed';
 export type RewardItem = { id: number; key: string; kind: RewardKind; label: string; amount: string; until: number };
@@ -39,7 +39,7 @@ function drop(id: number) {
   window.setTimeout(() => el.remove(), REWARD_SEC.fade * 1000 + 40);
 }
 
-/** 顯示一筆獎勵。kind=mine：自己拿到（大）；feed：別人拿到的公告（小一點） */
+/** 顯示一筆獎勵。kind=mine：自己拿到；feed：別人拿到的公告（膠囊） */
 export function rewardToast(label: string, amount: string, kind: RewardKind = 'mine', key = `${kind}:${label}:${amount}`, sec?: number) {
   if (typeof document === 'undefined') return;
   const h = ensureHost();
