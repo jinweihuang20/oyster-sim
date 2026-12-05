@@ -17,7 +17,9 @@ import { FISH_MOUSE_IDLE, fishMouseStep, type FishMouseEv, type FishMouseState }
 import { FISH, FishSM, ITEM_NAME, LURE_TIP, TROLL_LURES, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, driverMayCast, driverMustReel, TROLL_WAIT_TIP, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
-import { makeFishMesh, FISH_TIER } from './fishModel';
+import { makeFishMesh, fishMaterial, FISH_TIER } from './fishModel';
+import { tackleGeometry } from '../../shop/tackleModel';
+import { lineTackleKey, lineTackleScale } from './lineTackle';
 import { HOIST_S, HOIST_HANG_S, HOIST_TIP_DROP, HOIST_CARD_U, fishLenM, fightCloseK, fightFishDepth, fightFishYaw, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistU, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth } from './fishHoist';
 import { makeFishFx, FX, type FishFx } from './fishFx';
 import { mountFishDex, fishDexMerge, fishSeenMerge, type FishDexView } from './fishDex';
@@ -102,14 +104,6 @@ const num = (v: unknown, d = 0) => { const n = Number(v); return Number.isFinite
 const dbgLast: Record<string, unknown> = {};
 const g = (o: any, k: string) => o?.[k] ?? o?.[k[0].toUpperCase() + k.slice(1)];
 const TIER: readonly string[] = FISH_TIER;
-/** 假魚在線頭的顏色／大小（米諾維持原本的銀白） */
-const LURE_LOOK: Record<LureKey, { c: number; s: number }> = {
-  minnow: { c: 0xd8e0e8, s: 0.75 }, jig: { c: 0xc4ccd6, s: 0.7 }, soft: { c: 0xd88a5a, s: 0.7 }, popper: { c: 0xf0e0a0, s: 0.8 },
-  stickbait: { c: 0xeef4fa, s: 0.9 }, trollskirt: { c: 0xe24a8a, s: 0.95 }, slowjig: { c: 0xf0c040, s: 0.85 }, egi: { c: 0xf07a2a, s: 0.85 },
-  vib: { c: 0x8fb4dc, s: 0.75 }, tairubber: { c: 0xe0502a, s: 0.75 }, deepcrank: { c: 0xc8dc3a, s: 0.8 }, squidjig: { c: 0xff8ab8, s: 0.8 },
-  glowjig: { c: 0x9af0c8, s: 0.85 }, flyfish: { c: 0x5a8ad0, s: 0.95 }, sunjig: { c: 0xf0c430, s: 0.85 },
-};
-
 type HoldFish = { sp: string; name: string; tier: number; kg: number; val: number };
 const normFish = (o: any): HoldFish | null => o ? { sp: String(g(o, 'sp') ?? ''), name: String(g(o, 'name') ?? ''), tier: num(g(o, 'tier')), kg: num(g(o, 'kg')), val: num(g(o, 'val')) } : null;
 
@@ -198,7 +192,14 @@ const _aim = new THREE.Vector3();
 function lineAim() { return gfx && gfx.g.visible ? _aim.set(gfx.pos[3], gfx.pos[4], gfx.pos[5]) : null; }
 const poseIn: FishPoseIn = { phase: 'off', power: 0, reel: false, tension: 0, lure: false, twitch: 0, jerk: 0 };
 let ffx: FishFx | null = null, bubbleT = 0, inkT = 0, fightX = 0, fightZ = 0;
-let gfx: { g: THREE.Group; line: THREE.Line; pos: Float32Array; bob: THREE.Mesh; bobMat: THREE.MeshBasicMaterial; shadow: THREE.Mesh; shMat: THREE.MeshBasicMaterial } | null = null;
+let gfx: {
+  g: THREE.Group; line: THREE.Line; pos: Float32Array; bob: THREE.Mesh;
+  /** 垂釣浮標球（自有；假魚幾何來自 tackle 快取不能 dispose） */
+  floatGeo: THREE.SphereGeometry; floatMat: THREE.MeshBasicMaterial;
+  /** 目前線頭模型 key；空字串＝浮標 */
+  bobKey: string;
+  shadow: THREE.Mesh; shMat: THREE.MeshBasicMaterial;
+} | null = null;
 const _tip = new THREE.Vector3(), _end = new THREE.Vector3(), _dir = new THREE.Vector3();
 /** 拋竿弧線：放手點、落點、鬆線計時（落水後線慢慢鬆成懸垂）、放開拋竿的時間 */
 const _rel = new THREE.Vector3(), _land = new THREE.Vector3();
@@ -317,7 +318,11 @@ export function closeFish() {
   document.body.classList.remove('plazaFishing', 'fishPanelOpen', 'fishFight');
   clearFishToastTop();
   ffx?.dispose(); ffx = null;
-  if (gfx) { gfx.g.removeFromParent(); gfx.line.geometry.dispose(); (gfx.line.material as THREE.Material).dispose(); gfx.bob.geometry.dispose(); gfx.bobMat.dispose(); gfx.shadow.geometry.dispose(); gfx.shMat.dispose(); gfx = null; }
+  if (gfx) {
+    gfx.g.removeFromParent(); gfx.line.geometry.dispose(); (gfx.line.material as THREE.Material).dispose();
+    gfx.floatGeo.dispose(); gfx.floatMat.dispose();
+    gfx.shadow.geometry.dispose(); gfx.shMat.dispose(); gfx = null;
+  }
   dexView?.stop(); dexView = null;
   dropRod(); catchT = 0; dropFishMesh();
   fpVm?.dispose(); fpVm = null; fpLive = false;
@@ -365,14 +370,42 @@ function buildGfx(parent: THREE.Object3D) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const line = new THREE.Line(geo, makeFishLineMat());
   line.frustumCulled = false;
-  const bobMat = new THREE.MeshBasicMaterial({ color: 0xe8432e });
-  const bob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), bobMat);
+  const floatGeo = new THREE.SphereGeometry(0.09, 6, 4);
+  const floatMat = new THREE.MeshBasicMaterial({ color: 0xe8432e });
+  const bob = new THREE.Mesh(floatGeo, floatMat);
+  bob.rotation.order = 'YXZ';
   const shMat = new THREE.MeshBasicMaterial({ color: 0x0a1a28, transparent: true, opacity: 0, depthWrite: false });
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10), shMat);
   shadow.rotation.x = -Math.PI / 2; shadow.scale.set(0.55, 1.4, 1);
   g.add(line, bob, shadow); parent.add(g);
   ffx = makeFishFx(parent);
-  gfx = { g, line, pos, bob, bobMat, shadow, shMat };
+  gfx = { g, line, pos, bob, floatGeo, floatMat, bobKey: '', shadow, shMat };
+}
+
+/** 線頭換成目前假魚模型（或垂釣浮標）；幾何來自快取，換餌才換 */
+function applyLineBob(item: ItemKey) {
+  if (!gfx) return;
+  const key = lineTackleKey(sm.gear, item) ?? '';
+  if (key === gfx.bobKey) return;
+  gfx.bobKey = key;
+  if (!key) {
+    gfx.bob.geometry = gfx.floatGeo;
+    gfx.bob.material = gfx.floatMat;
+    gfx.bob.rotation.set(0, 0, 0);
+    gfx.bob.scale.setScalar(1);
+    return;
+  }
+  const geo = tackleGeometry(key);
+  if (!geo) {
+    gfx.bobKey = '';
+    gfx.bob.geometry = gfx.floatGeo;
+    gfx.bob.material = gfx.floatMat;
+    gfx.bob.scale.setScalar(1);
+    return;
+  }
+  gfx.bob.geometry = geo;
+  gfx.bob.material = fishMaterial();
+  gfx.bob.scale.setScalar(lineTackleScale(key));
 }
 
 // ---------------- 伺服器 ----------------
@@ -858,7 +891,8 @@ function drawGfx(dt: number) {
       const rs = remoteReelSide(reelS, true, sm.lure.dist);
       lpx += Math.cos(ah) * rs; lpz -= Math.sin(ah) * rs;
       _end.set(lpx, wy - d * 0.5, lpz);
-      bobOn = d < 0.25;
+      // 假魚模型一直掛在線頭（含沉在水下）；以前只在近水面才畫球
+      bobOn = true;
       if (sm.lure.follow) shTarget = 0.38;
       // 船拖裙尾假餌：拖釣或快收時，假魚後面拉出一條氣泡
       if (sm.item === 'trollskirt' && ffx) {
@@ -952,11 +986,17 @@ function drawGfx(dt: number) {
   (gfx.line.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
   gfx.bob.visible = bobOn && lineOn;
   if (gfx.bob.visible) {
+    applyLineBob(sm.item);
     gfx.bob.position.copy(_end);
-    const lure = sm.gear === 'lure';
-    const look = lure && isLure(sm.item) ? LURE_LOOK[sm.item] : null;
-    gfx.bobMat.color.setHex(look ? look.c : 0xe8432e);
-    gfx.bob.scale.setScalar(look ? look.s : 1);
+    if (gfx.bobKey) {
+      // 頭朝拋竿方向（模型 +x）；收線／抽竿時微微俯仰、左右甩
+      const h = aimH();
+      const swim = reelHeld ? 1 : 0.25;
+      gfx.bob.rotation.y = h + Math.PI / 2;
+      gfx.bob.rotation.x = reelHeld ? -0.2 : -0.06 + Math.sin(t * 2.4) * 0.04;
+      gfx.bob.rotation.z = Math.sin(t * (reelHeld ? 9 : 2.2) + jerkN) * 0.22 * swim;
+      if (isLure(sm.item)) gfx.bob.scale.setScalar(lineTackleScale(sm.item));
+    }
   }
   shadowA += (shTarget - shadowA) * Math.min(1, dt * 3);
   gfx.shMat.opacity = shadowA;
