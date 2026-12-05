@@ -1,26 +1,70 @@
 /**
- * 釣線線頭要顯示的假魚／浮標：路亞用雜貨店同一套 tackleModel；垂釣維持浮標球。
- * 純資料（不碰 three），方便測試。
+ * 釣線線頭要顯示的假魚／餌／浮標：路亞用水裡的假魚模型；垂釣水面用浮標；
+ * 還沒拋竿時（待機／蓄力）餌或假魚從竿尖自然垂落。純資料（不碰 three），方便測試。
+ *
+ * 長度：依市售常見規格（公分）換算；世界 1 單位＝1 公尺。
+ * 再乘 TACKLE_VIEW_X（可視倍率）——純 1:1 在岸邊／船上十幾公尺外幾乎看不見。
  */
+import { TACKLE_KEYS, type TackleKey } from '../../shop/tackleModel';
 import { isLure, type Gear, type ItemKey, type LureKey } from './fishLogic';
 
-/** 假魚在線頭的相對大小（乘上 LINE_TACKLE_M 才是世界尺度） */
-export const LURE_LINE_SIZE: Record<LureKey, number> = {
-  minnow: 0.75, jig: 0.7, soft: 0.7, popper: 0.8,
-  stickbait: 0.9, trollskirt: 0.95, slowjig: 0.85, egi: 0.85,
-  vib: 0.75, tairubber: 0.75, deepcrank: 0.8, squidjig: 0.8,
-  glowjig: 0.85, flyfish: 0.95, sunjig: 0.85,
+/**
+ * 市售常見體長（公分）。來源摘要：
+ * - 米諾 7–12（入門常 9）／鐵板魚型 6–7／軟蟲 3–4"（約 8–10）／波趴 9–12
+ * - 大鉛筆／GT stickbait 16–22／船拖裙尾整體約 15–20／慢搖鐵板 150–200g 約 10–12
+ * - 大號木蝦 3.5# 約 10.5–13.5／VIB 約 6.5／深潛胖子約 7–8／飛魚假餌約 14–18
+ * - 夜光／日光大物鐵板取偏長約 12–15／鯛魚頭＋裙約 8–12／小透抽軟餌約 10–12
+ * - 餌：蚵肉塊約 3–4、蝦約 5–8、沙蟲整條約 10–15、魷魚條約 8–10、整尾鯖約 20–25
+ */
+export const TACKLE_REAL_CM: Record<TackleKey, number> = {
+  oyster: 4, shrimp: 6, worm: 12, squid: 9, mackerel: 22,
+  minnow: 9, jig: 7, soft: 10, popper: 11,
+  stickbait: 18, trollskirt: 20, slowjig: 12, egi: 12,
+  vib: 7, tairubber: 10, deepcrank: 7.5, squidjig: 11,
+  glowjig: 14, flyfish: 16, sunjig: 14,
 };
 
-/** tackleGeometry 最長邊＝1；線頭世界長度約這個數（公尺） */
-export const LINE_TACKLE_M = 0.22;
+/** 實長→畫面：約 2.8 倍，比例照真實、遠一點還認得出 */
+export const TACKLE_VIEW_X = 2.8;
 
-/** 線頭要用哪一個釣具模型；垂釣／沒假魚＝null（畫浮標） */
+/** 還沒拋竿：餌／假魚掛在竿尖下多遠（公尺） */
+export const HANG_DROP_M = 0.45;
+
+/** 線頭在水裡要用哪一個假魚模型；垂釣／沒假魚＝null（畫浮標） */
 export function lineTackleKey(gear: Gear, item: ItemKey): LureKey | null {
   return gear === 'lure' && isLure(item) ? item : null;
 }
 
-/** 線頭假魚世界縮放（最長邊公尺） */
+/** 待機垂落：餌或假魚只要雜貨店有模型就掛 */
+export function hangTackleKey(item: ItemKey): TackleKey | null {
+  return (TACKLE_KEYS as readonly string[]).includes(item) ? (item as TackleKey) : null;
+}
+
+/** 實長 cm → 世界縮放（公尺；模型最長邊＝1） */
+export function tackleLenM(item: TackleKey): number {
+  return (TACKLE_REAL_CM[item] / 100) * TACKLE_VIEW_X;
+}
+
+/** 線頭假魚世界縮放 */
 export function lineTackleScale(item: LureKey): number {
-  return (LURE_LINE_SIZE[item] ?? 0.8) * LINE_TACKLE_M;
+  return tackleLenM(item);
+}
+
+/** 垂落／線頭餌或假魚的世界縮放 */
+export function hangTackleScale(item: ItemKey): number {
+  const k = hangTackleKey(item);
+  return k ? tackleLenM(k) : 0.08 * TACKLE_VIEW_X;
+}
+
+/**
+ * 竿尖自然垂落的線頭位置：往下 HANG_DROP_M，左右輕晃；蓄力越滿晃越大。
+ * out 可重用，回傳同一個物件。
+ */
+export function hangLineEnd(tipX: number, tipY: number, tipZ: number, time: number, chargePower: number, out: { x: number; y: number; z: number }) {
+  const p = Math.max(0, Math.min(1, chargePower));
+  const sway = 0.018 + p * 0.055;
+  out.x = tipX + Math.sin(time * 1.55) * sway;
+  out.y = tipY - HANG_DROP_M;
+  out.z = tipZ + Math.cos(time * 1.2) * sway * 0.72;
+  return out;
 }

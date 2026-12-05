@@ -19,7 +19,7 @@ import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
 import { makeFishMesh, fishMaterial, FISH_TIER } from './fishModel';
 import { tackleGeometry } from '../../shop/tackleModel';
-import { lineTackleKey, lineTackleScale } from './lineTackle';
+import { hangLineEnd, hangTackleKey, hangTackleScale, lineTackleKey, lineTackleScale } from './lineTackle';
 import { HOIST_S, HOIST_HANG_S, HOIST_TIP_DROP, HOIST_CARD_U, fishLenM, fightCloseK, fightFishDepth, fightFishYaw, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistU, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth } from './fishHoist';
 import { makeFishFx, FX, type FishFx } from './fishFx';
 import { mountFishDex, fishDexMerge, fishSeenMerge, type FishDexView } from './fishDex';
@@ -382,12 +382,13 @@ function buildGfx(parent: THREE.Object3D) {
   gfx = { g, line, pos, bob, floatGeo, floatMat, bobKey: '', shadow, shMat };
 }
 
-/** 線頭換成目前假魚模型（或垂釣浮標）；幾何來自快取，換餌才換 */
-function applyLineBob(item: ItemKey) {
+/** 線頭換成目前餌／假魚模型（或垂釣浮標）；hang＝還沒拋竿垂落。幾何來自快取，換餌才換 */
+function applyLineBob(item: ItemKey, hang = false) {
   if (!gfx) return;
-  const key = lineTackleKey(sm.gear, item) ?? '';
-  if (key === gfx.bobKey) return;
-  gfx.bobKey = key;
+  const key = (hang ? hangTackleKey(item) : lineTackleKey(sm.gear, item)) ?? '';
+  const want = hang ? `h:${key}` : key;
+  if (want === gfx.bobKey) return;
+  gfx.bobKey = want;
   if (!key) {
     gfx.bob.geometry = gfx.floatGeo;
     gfx.bob.material = gfx.floatMat;
@@ -405,7 +406,7 @@ function applyLineBob(item: ItemKey) {
   }
   gfx.bob.geometry = geo;
   gfx.bob.material = fishMaterial();
-  gfx.bob.scale.setScalar(lineTackleScale(key));
+  gfx.bob.scale.setScalar(hang ? hangTackleScale(item) : isLure(key) ? lineTackleScale(key) : hangTackleScale(item));
 }
 
 // ---------------- 伺服器 ----------------
@@ -861,7 +862,7 @@ function drawGfx(dt: number) {
   const p = gfx.pos;
   // 線的另一頭
   const wy = PB.waterY + 0.04;
-  let lineOn = true, bobOn = false, shTarget = 0;
+  let lineOn = true, bobOn = false, hangBob = false, shTarget = 0;
   lineOpt.wy = wy; lineOpt.k = 1;
   if (lw.on && ph !== 'fly') _land.set(lw.x, wy, lw.z); else _land.set(castX, wy, castZ);
   if (ph === 'fly') {
@@ -964,6 +965,11 @@ function drawGfx(dt: number) {
     }
     fishMesh.visible = true;
     if (catchT <= 0) { dropFishMesh(); catchT = 0; }
+  } else if (ph === 'idle' || ph === 'charge' || ph === 'cast') {
+    // 還沒拋出去：線＋餌／假魚從竿尖自然垂落（蓄力時晃大一點）
+    hangLineEnd(_tip.x, _tip.y, _tip.z, t, ph === 'charge' ? sm.power : 0, _end);
+    _land.copy(_end); _rel.copy(_tip);
+    bobOn = true; hangBob = true;
   } else lineOn = false;
   // 拋物線碰到水面：濺水花＋聲音（剛好落在落點那一幀）
   if (flying && ph !== 'fly') {
@@ -975,27 +981,37 @@ function drawGfx(dt: number) {
     // 靜止時線往下垂多少：浮標鬆、假魚收線時拉直、拉魚越緊越直、掛魚在竿尖＝直的
     const L = Math.hypot(_end.x - _tip.x, _end.z - _tip.z);
     let sag = 0;
-    if (ph === 'wait' || ph === 'nibble' || ph === 'sink' || ph === 'hook') {
+    if (hangBob) sag = 0.03 + (ph === 'charge' ? sm.power * 0.04 : 0);
+    else if (ph === 'wait' || ph === 'nibble' || ph === 'sink' || ph === 'hook') {
       sag = sm.gear === 'float' || !sm.lure ? Math.min(0.8, 0.12 + 0.025 * L) : reelHeld ? Math.min(0.25, 0.04 + 0.006 * L) : Math.min(0.55, 0.08 + 0.015 * L);
       if (ph === 'sink' || ph === 'hook') sag *= 0.4;
     } else if ((ph === 'fight' || ph === 'land') && sm.fight) sag = Math.min(0.4, (0.03 + 0.008 * L) * (1 - Math.min(1, sm.fight.ten)));
     lineOpt.sag = sag;
-    lineOpt.settle = ph === 'fly' ? 0 : ph === 'wait' || ph === 'nibble' || ph === 'sink' || ph === 'hook' ? settleT / CAST_SETTLE_S : 1;
+    lineOpt.settle = ph === 'fly' ? 0 : hangBob ? 1 : ph === 'wait' || ph === 'nibble' || ph === 'sink' || ph === 'hook' ? settleT / CAST_SETTLE_S : 1;
     castLine(p, CAST_LINE_SEGS, _tip, _rel, _land, _end, lineOpt);
   } else { for (let i = 0; i < p.length; i += 3) { p[i] = _tip.x; p[i + 1] = _tip.y; p[i + 2] = _tip.z; } }
   (gfx.line.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
   gfx.bob.visible = bobOn && lineOn;
   if (gfx.bob.visible) {
-    applyLineBob(sm.item);
+    applyLineBob(sm.item, hangBob);
     gfx.bob.position.copy(_end);
     if (gfx.bobKey) {
-      // 頭朝拋竿方向（模型 +x）；收線／抽竿時微微俯仰、左右甩
-      const h = aimH();
-      const swim = reelHeld ? 1 : 0.25;
-      gfx.bob.rotation.y = h + Math.PI / 2;
-      gfx.bob.rotation.x = reelHeld ? -0.2 : -0.06 + Math.sin(t * 2.4) * 0.04;
-      gfx.bob.rotation.z = Math.sin(t * (reelHeld ? 9 : 2.2) + jerkN) * 0.22 * swim;
-      if (isLure(sm.item)) gfx.bob.scale.setScalar(lineTackleScale(sm.item));
+      if (hangBob) {
+        // 頭朝上掛著（模型 +x → 世界 +y），輕輕轉、左右晃
+        const amp = ph === 'charge' ? 0.14 + sm.power * 0.12 : 0.1;
+        gfx.bob.rotation.y = Math.sin(t * 0.95) * 0.4;
+        gfx.bob.rotation.x = Math.sin(t * 1.35) * amp * 0.5;
+        gfx.bob.rotation.z = -Math.PI / 2 + Math.sin(t * 1.65) * amp;
+        gfx.bob.scale.setScalar(hangTackleScale(sm.item));
+      } else {
+        // 頭朝拋竿方向（模型 +x）；收線／抽竿時微微俯仰、左右甩
+        const h = aimH();
+        const swim = reelHeld ? 1 : 0.25;
+        gfx.bob.rotation.y = h + Math.PI / 2;
+        gfx.bob.rotation.x = reelHeld ? -0.2 : -0.06 + Math.sin(t * 2.4) * 0.04;
+        gfx.bob.rotation.z = Math.sin(t * (reelHeld ? 9 : 2.2) + jerkN) * 0.22 * swim;
+        if (isLure(sm.item)) gfx.bob.scale.setScalar(lineTackleScale(sm.item));
+      }
     }
   }
   shadowA += (shTarget - shadowA) * Math.min(1, dt * 3);
