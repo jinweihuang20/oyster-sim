@@ -335,71 +335,6 @@ function eqTileHtml(s: Slot) {
   const extra = isNoneId(e.id) ? '，目前不穿' : `：${e.n}`;
   return `<button type="button" class="eqTile${on ? ' on' : ''}${isNoneId(e.id) ? ' empty' : ''}" data-slot="${s}" aria-label="${n}${extra}">${inner}</button>`;
 }
-const SVG_SHED = `<svg class="eqShed" viewBox="0 0 300 400" preserveAspectRatio="none" aria-hidden="true"><defs>
-<pattern id="eqStCorr" width="12" height="40" patternUnits="userSpaceOnUse">
-<rect width="12" height="40" fill="#514940"/>
-<rect width="4.2" height="40" fill="#635c52"/>
-<rect x="4.2" width="2.2" height="40" fill="#3a3530"/>
-<rect x="6.4" width="5.6" height="40" fill="#575047"/>
-<path d="M1.1 0V40" stroke="#7a7368" stroke-width=".55" opacity=".45"/>
-<path d="M10.6 0V40" stroke="#2c2824" stroke-width=".5" opacity=".35"/>
-</pattern>
-<pattern id="eqStGrain" width="64" height="64" patternUnits="userSpaceOnUse">
-<filter id="eqStGn" x="0" y="0" width="100%" height="100%">
-<feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="4"/>
-<feColorMatrix type="matrix" values="0 0 0 0 .18  0 0 0 0 .16  0 0 0 0 .13  0 0 0 .55 0"/>
-</filter>
-<rect width="64" height="64" filter="url(#eqStGn)"/>
-</pattern>
-<pattern id="eqStFloor" width="300" height="20" patternUnits="userSpaceOnUse">
-<rect width="300" height="10" fill="#9a7d50"/>
-<rect y="10" width="300" height="10" fill="#8b7046"/>
-<path d="M0 9.65H300" stroke="#5a4428" stroke-width=".85"/>
-<path d="M0 19.65H300" stroke="#5a4428" stroke-width=".85"/>
-<path d="M96 0V10M214 0V10" stroke="#6a5030" stroke-width=".7" opacity=".5"/>
-<path d="M38 10V20M168 10V20M272 10V20" stroke="#6a5030" stroke-width=".7" opacity=".5"/>
-</pattern>
-<pattern id="eqStFlGrain" width="80" height="28" patternUnits="userSpaceOnUse">
-<filter id="eqStFg" x="0" y="0" width="100%" height="100%">
-<feTurbulence type="fractalNoise" baseFrequency=".03 .55" numOctaves="2" seed="7"/>
-<feColorMatrix type="matrix" values="0 0 0 0 .42  0 0 0 0 .3  0 0 0 0 .14  0 0 0 .32 0"/>
-</filter>
-<rect width="80" height="28" filter="url(#eqStFg)"/>
-</pattern>
-<linearGradient id="eqStTop" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" stop-color="#f2e4c4" stop-opacity=".2"/>
-<stop offset=".28" stop-color="#d8c8a4" stop-opacity=".06"/>
-<stop offset="1" stop-color="#000" stop-opacity="0"/>
-</linearGradient>
-<radialGradient id="eqStSpot" cx="50%" cy="40%" r="50%">
-<stop offset="0" stop-color="#fff6d8" stop-opacity=".4"/>
-<stop offset=".42" stop-color="#e8d2a4" stop-opacity=".12"/>
-<stop offset="1" stop-color="#000" stop-opacity="0"/>
-</radialGradient>
-<radialGradient id="eqStVig" cx="50%" cy="46%" r="74%">
-<stop offset=".52" stop-color="#000" stop-opacity="0"/>
-<stop offset="1" stop-color="#1a1612" stop-opacity=".5"/>
-</radialGradient>
-<radialGradient id="eqStShade" cx="50%" cy="50%" r="50%">
-<stop offset="0" stop-color="#000" stop-opacity=".4"/>
-<stop offset="1" stop-color="#000" stop-opacity="0"/>
-</radialGradient>
-</defs>
-<rect width="300" height="324" fill="url(#eqStCorr)"/>
-<rect width="300" height="324" fill="url(#eqStGrain)" opacity=".42"/>
-<path d="M0 118H300" stroke="#2a2622" stroke-width="1" opacity=".22"/>
-<path d="M0 214H300" stroke="#2a2622" stroke-width="1" opacity=".22"/>
-<rect width="300" height="20" fill="#3c352e"/>
-<rect y="16" width="300" height="6" fill="#2a241f"/>
-<path d="M0 20H300" stroke="#1e1a16" stroke-width="1.5"/>
-<rect y="322" width="300" height="78" fill="url(#eqStFloor)"/>
-<rect y="322" width="300" height="78" fill="url(#eqStFlGrain)" opacity=".5"/>
-<path d="M0 322H300" stroke="#2a2218" stroke-width="3"/>
-<ellipse cx="150" cy="356" rx="66" ry="12" fill="url(#eqStShade)"/>
-<rect width="300" height="324" fill="url(#eqStTop)"/>
-<rect width="300" height="400" fill="url(#eqStSpot)"/>
-<rect width="300" height="400" fill="url(#eqStVig)"/>
-</svg>`;
 export function eqStats(): string[] {
   const f = fxAll(), pc = (v: number) => Math.round(v * 100), out: string[] = [];
   if (f.pearl > 1.0001) out.push(`珍珠率|+${pc(f.pearl - 1)}%`);
@@ -497,6 +432,19 @@ function applyPreview() {
   if (fig.firstElementChild) refreshEqPreview(currentOutfit());
   else D.syncEqPreview(fig, currentOutfit());
 }
+/** 直式手機：人物固定在上，只捲下方 .eqMain；其他裝置維持整頁 scrollIntoView */
+function revealEqPick(sel: '.eqList' | '.eqInfo') {
+  const el = $('eqBody').querySelector(sel);
+  if (!el) return;
+  const main = $('eqBody').querySelector<HTMLElement>('.eqMain');
+  const portraitPhone = typeof matchMedia === 'function' && matchMedia('(orientation: portrait) and (pointer: coarse)').matches;
+  if (main && portraitPhone) {
+    const er = el.getBoundingClientRect(), mr = main.getBoundingClientRect();
+    main.scrollTo({ top: Math.max(0, main.scrollTop + (er.top - mr.top) - 8), behavior: 'smooth' });
+    return;
+  }
+  el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
 let pickGuard = 0;
 function pickSlot(s: Slot) {
   const now = performance.now();
@@ -506,8 +454,8 @@ function pickSlot(s: Slot) {
   if (D.getEqPick() !== s || !eqListOpen) { D.setEqPick(s); eqListOpen = true; }
   else { D.setEqPick(null); eqListOpen = false; }
   paintPickPane();
-  if (eqListOpen) $('eqBody').querySelector('.eqList')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  else if (D.getEqPick()) $('eqBody').querySelector('.eqInfo')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (eqListOpen) revealEqPick('.eqList');
+  else if (D.getEqPick()) revealEqPick('.eqInfo');
 }
 function wearFromList(id: string) {
   const e = EQUIP.find(x => x.id === id);
@@ -547,7 +495,7 @@ function onEquipClick(ev: Event) {
   if (t.closest('.eqInfoGo')) {
     eqListOpen = true;
     paintPickPane();
-    $('eqBody').querySelector('.eqList')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    revealEqPick('.eqList');
     return;
   }
   const setItem = t.closest('button[data-eqset]');
@@ -574,12 +522,14 @@ export function renderEquip() {
   const pick = D.getEqPick();
   if (!pick) eqListOpen = false;
   const hits = SLOTS.map(([s, n]) => `<button type="button" class="eqHit" data-slot="${s}" aria-label="${n}"></button>`).join('');
+  // 人物在上、清單在 .eqMain（直式手機固定上半看換裝、下半捲列表）
   $('eqBody').innerHTML =
+    `<div class="eqStage"><div class="eqCol l">${EQ_LEFT.map(eqTileHtml).join('')}</div><div class="eqFigW" id="eqFigW"></div><div class="eqCol r">${EQ_RIGHT.map(eqTileHtml).join('')}</div>${hits}</div>` +
     `<div class="eqBoard">${boardInnerHtml()}</div>` +
-    `<div class="eqStage">${SVG_SHED}<div class="eqCol l">${EQ_LEFT.map(eqTileHtml).join('')}</div><div class="eqFigW" id="eqFigW"></div><div class="eqCol r">${EQ_RIGHT.map(eqTileHtml).join('')}</div>${hits}</div>` +
-    `<div id="eqPickPane">${pickPaneHtml()}</div>` +
+    `<div class="eqMain"><div id="eqPickPane">${pickPaneHtml()}</div>` +
     `<div class="eqSecT">套裝收集</div><div class="eqSets">${setsInnerHtml()}</div>` +
-    `<div id="eqShareOut"></div><p class="eqHint">分享到 Discord 有機會拿神秘好禮</p><div class="eqDock"><button id="eqShare"><i class="ic ic-send"></i>分享穿搭</button><button id="eqShop"><i class="ic ic-shop"></i>去服飾店</button></div>`;
+    `<div id="eqShareOut"></div><p class="eqHint">分享到 Discord 有機會拿神秘好禮</p></div>` +
+    `<div class="eqDock"><button id="eqShare"><i class="ic ic-send"></i>分享穿搭</button><button id="eqShop"><i class="ic ic-shop"></i>去服飾店</button></div>`;
   D.syncEqPreview($('eqFigW'), currentOutfit());
   ensureEquipBound();
   hydrateEquipThumbs($('eqBody'));
@@ -665,11 +615,10 @@ export async function shareOutfit() {
   g.font = 'bold 48px sans-serif'; g.fillText(D.myName(), W / 2, 220);
   g.font = '32px sans-serif'; g.fillStyle = '#c8d8e8'; g.fillText('#' + D.statsId.slice(0, 4).toUpperCase() + ' 的今日穿搭', W / 2, 258);
   const stageH = 970, stageW = Math.round(stageH * 3 / 4), sx = Math.round((W - stageW) / 2), sy = 280;
-  const shed = new Image();
-  shed.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SVG_SHED.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '));
-  await new Promise<void>(r => { shed.onload = () => r(); shed.onerror = () => r(); });
-  g.drawImage(shed, sx, sy, stageW, stageH);
-  const figX = sx + stageW * 0.20, figY = sy + stageH * 0.03, figW = stageW * 0.60, figH = stageH * 0.92;
+  // 跟裝備預覽／雜貨店紙卡同一套米色底
+  g.fillStyle = '#fbf7ee'; g.fillRect(sx, sy, stageW, stageH);
+  g.strokeStyle = '#e2d3a8'; g.lineWidth = 4; g.strokeRect(sx + 2, sy + 2, stageW - 4, stageH - 4);
+  const figX = sx + stageW * 0.20, figY = sy + stageH * 0.02, figW = stageW * 0.60, figH = stageH * 0.96;
   const snap = snapshotEqPreview(currentOutfit(), Math.round(figW), Math.round(figH));
   if (snap) g.drawImage(snap, figX, figY, figW, figH);
   g.fillStyle = '#c8d8e8'; g.font = '30px sans-serif'; g.fillText('https://jinweihuang20.github.io/oyster-sim/', W / 2, H - 62);

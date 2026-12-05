@@ -71,16 +71,15 @@ function unbindFigDrag() {
   drag = null;
 }
 
-/** 全身入鏡：畫面中人物偏下，腳靠近地墊陰影 */
+/** 全身入鏡：視線略壓低讓人物上移，腳／鞋留邊不被裁切（抬 lookAt 反而會把腳裁掉） */
 function frameCamera(aspect: number) {
   if (!camera) return;
   camera.fov = 30;
   camera.aspect = Math.max(0.3, aspect);
-  // 對準略高讓人偏下靠陰影；略拉遠避免腳被裁切
-  camera.position.set(0, 1.0, 3.75);
+  camera.position.set(0, 0.98, 4.05);
   camera.near = 0.4;
   camera.far = 40;
-  camera.lookAt(0, 1.02, 0);
+  camera.lookAt(0, 0.94, 0);
   camera.updateProjectionMatrix();
 }
 
