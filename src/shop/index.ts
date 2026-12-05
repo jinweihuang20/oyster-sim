@@ -1,6 +1,10 @@
 export { checkCode, REDEEM_MESSAGES } from './redeem';
 export type { RedeemCodeDef } from './redeemCodes';
-export { applyOutfitToRig, clearOutfitDetails, headTopLift } from './equipVisual';
+export {
+  applyOutfitToRig, clearOutfitDetails, headTopLift, setRigPlayerTag,
+  syncLoyaltyBackTattoo, syncIrezumiHalfTattoo, syncSpecialTattoos,
+  LOYALTY_TATTOO_TAG, IREZUMI_HALF_TAG, SPECIAL_TATTOO_TAGS,
+} from './equipVisual';
 export { syncEqPreview, refreshEqPreview, stopEqPreview } from './equipPreview';
 export { openClothTryPreview, closeClothTryPreview } from './tryPreview';
 export { ODD } from './oddities';

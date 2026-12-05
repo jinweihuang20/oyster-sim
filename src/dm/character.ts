@@ -205,14 +205,22 @@ export function makePlayerAvatar(
 }
 
 const _hangDir = new THREE.Vector3();
+const _hangNext = new THREE.Vector3();
 const _hangX = new THREE.Vector3();
 const _hangZ = new THREE.Vector3();
 const _hangMat = new THREE.Matrix4();
 const _hangQ = new THREE.Quaternion();
-const _hangQAlt = new THREE.Quaternion();
 
-/** 臂段沿 +Y；固定 restLen，只跟方向（廣場不持槍垂臂／擺臂用） */
-function placePlazaArmSeg(seg: THREE.Group, ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+/**
+ * 臂段沿 +Y；扭轉由「本段方向 × 相鄰段方向」的關節平面決定（肩–肘–腕唯一），
+ * 再用上一幀選法線正負與四元數雙重覆蓋，避免右拉／近垂直時上臂整圈轉。
+ */
+function placePlazaArmSeg(
+  seg: THREE.Group,
+  ax: number, ay: number, az: number,
+  bx: number, by: number, bz: number,
+  nextX: number, nextY: number, nextZ: number,
+) {
   if (!seg) return;
   const base = (seg.userData.restLen as number) || 0.26;
   _hangDir.set(bx - ax, by - ay, bz - az);
@@ -225,29 +233,27 @@ function placePlazaArmSeg(seg: THREE.Group, ax: number, ay: number, az: number, 
   }
   _hangDir.multiplyScalar(1 / raw);
   seg.position.set(ax + _hangDir.x * base * 0.5, ay + _hangDir.y * base * 0.5, az + _hangDir.z * base * 0.5);
-  // 勿用 setFromUnitVectors(+Y→臂)：近垂直時扭轉會跳，第三人稱看自己上臂像過度旋轉
-  // local +Y＝臂向；+X 鎖向軀幹右側投影；再跟上一幀選較近的扭轉（拉魚揚竿時上臂近垂直特別容易跳）
-  _hangX.set(1, 0, 0);
-  _hangX.addScaledVector(_hangDir, -_hangX.dot(_hangDir));
-  if (_hangX.lengthSq() < 1e-8) {
-    _hangX.set(0, 0, 1);
-    _hangX.addScaledVector(_hangDir, -_hangX.dot(_hangDir));
+  _hangNext.set(nextX, nextY, nextZ);
+  if (_hangNext.lengthSq() < 1e-8) _hangNext.set(0, 0, 1); else _hangNext.normalize();
+  // 關節平面法線；手臂近打直時退回軀幹右側／上一幀
+  _hangZ.crossVectors(_hangDir, _hangNext);
+  if (_hangZ.lengthSq() < 1e-8) {
+    _hangZ.set(1, 0, 0);
+    _hangZ.addScaledVector(_hangDir, -_hangZ.dot(_hangDir));
+    if (_hangZ.lengthSq() < 1e-8) _hangZ.set(0, 0, 1).addScaledVector(_hangDir, -_hangDir.z);
   }
-  _hangX.normalize();
-  _hangZ.crossVectors(_hangX, _hangDir).normalize();
-  _hangX.crossVectors(_hangDir, _hangZ).normalize();
-  _hangMat.makeBasis(_hangX, _hangDir, _hangZ);
-  _hangQ.setFromRotationMatrix(_hangMat);
+  _hangZ.normalize();
   const prev = seg.userData.armQ as THREE.Quaternion | undefined;
   if (prev) {
-    // 同臂向另一種扭轉（±X±Z）；四元數還有雙重覆蓋
-    _hangX.negate(); _hangZ.negate();
-    _hangMat.makeBasis(_hangX, _hangDir, _hangZ);
-    _hangQAlt.setFromRotationMatrix(_hangMat);
-    _hangX.negate(); _hangZ.negate();
-    if (prev.angleTo(_hangQAlt) < prev.angleTo(_hangQ)) _hangQ.copy(_hangQAlt);
-    if (_hangQ.dot(prev) < 0) _hangQ.set(-_hangQ.x, -_hangQ.y, -_hangQ.z, -_hangQ.w);
+    // 上一幀的局部 +Z（平面法線）決定這一幀法線要不要翻
+    _hangX.set(0, 0, 1).applyQuaternion(prev);
+    if (_hangX.dot(_hangZ) < 0) _hangZ.negate();
   }
+  _hangX.crossVectors(_hangDir, _hangZ).normalize();
+  _hangZ.crossVectors(_hangX, _hangDir).normalize();
+  _hangMat.makeBasis(_hangX, _hangDir, _hangZ);
+  _hangQ.setFromRotationMatrix(_hangMat);
+  if (prev && _hangQ.dot(prev) < 0) _hangQ.set(-_hangQ.x, -_hangQ.y, -_hangQ.z, -_hangQ.w);
   seg.quaternion.copy(_hangQ);
   if (!seg.userData.armQ) seg.userData.armQ = new THREE.Quaternion();
   (seg.userData.armQ as THREE.Quaternion).copy(_hangQ);
@@ -265,10 +271,11 @@ export function placePlazaArmChain(
   _hangDir.set(elx - shx, ely - shy, elz - shz);
   if (_hangDir.lengthSq() < 1e-8) _hangDir.set(0, -1, 0); else _hangDir.normalize();
   const e2x = shx + _hangDir.x * uLen, e2y = shy + _hangDir.y * uLen, e2z = shz + _hangDir.z * uLen;
-  placePlazaArmSeg(upper, shx, shy, shz, e2x, e2y, e2z);
-  _hangDir.set(wrx - e2x, wry - e2y, wrz - e2z);
-  if (_hangDir.lengthSq() < 1e-8) _hangDir.set(0, -1, 0); else _hangDir.normalize();
-  placePlazaArmSeg(lower, e2x, e2y, e2z, e2x + _hangDir.x * lLen, e2y + _hangDir.y * lLen, e2z + _hangDir.z * lLen);
+  _hangNext.set(wrx - e2x, wry - e2y, wrz - e2z);
+  if (_hangNext.lengthSq() < 1e-8) _hangNext.set(0, -1, 0); else _hangNext.normalize();
+  // 上臂扭轉看肘→腕；前臂扭轉看肩→肘（同一關節平面）
+  placePlazaArmSeg(upper, shx, shy, shz, e2x, e2y, e2z, _hangNext.x, _hangNext.y, _hangNext.z);
+  placePlazaArmSeg(lower, e2x, e2y, e2z, e2x + _hangNext.x * lLen, e2y + _hangNext.y * lLen, e2z + _hangNext.z * lLen, _hangDir.x, _hangDir.y, _hangDir.z);
 }
 
 /** 廣場：藏槍架，臂自然下垂（sit＝坐姿略前伸） */

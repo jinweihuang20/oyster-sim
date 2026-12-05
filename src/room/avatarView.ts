@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyOutfitToRig, normalizeOutfitIds, outfitKey } from '../shop/equipVisual';
+import { applyOutfitToRig, normalizeOutfitIds, outfitKey, setRigPlayerTag } from '../shop/equipVisual';
 import { pickAmaLook, amaShirtHex, dressPlazaAma, applyAmaAppearance } from '../plaza/amaLook';
 import {
   makePlayerAvatar, posePlazaHangArms, posePlazaWalkSwingArms, posePlazaWalkCycle, plazaGaitRate, posePlazaJump,
@@ -91,6 +91,7 @@ export function createRoomAvatarView(scene: THREE.Scene, selfPid: () => string) 
       applyOutfitToRig(rig, normalizeOutfitIds({
         hair: b.hair, head: b.head, hand: b.hand, body: b.body, legs: b.legs, feet: b.feet,
       }));
+      setRigPlayerTag(rig, b.tag);
     }
     root.add(rig.outer);
     const tag = makeWorldLabel(b.isNpc ? b.nick : `${b.nick}${b.tag ? ' #' + b.tag : ''}`, 'name', { worldH: 0.28, nameTone: b.isNpc ? 'npc' : 'player' });
@@ -120,6 +121,7 @@ export function createRoomAvatarView(scene: THREE.Scene, selfPid: () => string) 
     if (!b.isNpc) {
       const next = normalizeOutfitIds({ hair: b.hair, head: b.head, hand: b.hand, body: b.body, legs: b.legs, feet: b.feet });
       if (r.rig.outfitKey !== outfitKey(next)) applyOutfitToRig(r.rig, next);
+      setRigPlayerTag(r.rig, b.tag);
     }
     const label = b.isNpc ? `${b.nick}${b.seated && b.meat ? '・' + b.meat + ' 顆' : ''}` : `${b.nick}${b.tag ? ' #' + b.tag : ''}${b.meat ? '・' + b.meat + ' 顆' : ''}`;
     r.tag.setText(label);

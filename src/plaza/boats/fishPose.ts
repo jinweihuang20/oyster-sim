@@ -92,10 +92,10 @@ export function steerPose(s: number, k = 1) {
 }
 /** 這個姿勢能不能左右拉：拉魚（搏鬥）或收線中（等待時按住收線） */
 export const steerablePhase = (inp: { phase: FishPhase; reel: boolean }) => inp.phase === 'fight' || (inp.phase === 'wait' && inp.reel);
-/** 蓄力：側後方舉竿（滿力約 96°），不要舉到腦後垂直以免穿頭 */
-export const CHARGE = { pitch0: 1.12, pitch: 0.55, lean: 0.22, brace: 0.4 } as const;
-/** 往前甩：從側後甩到前下方；幅度收斂、路徑偏右肩外側 */
-export const CAST_SWING = { from: 1.67, to: 0.12, bend: 0.48 } as const;
+/** 蓄力：側後方大開弓（滿力約 109°），握把在右耳後上方；竿尖偏右不穿頭 */
+export const CHARGE = { pitch0: 1.28, pitch: 0.62, lean: 0.4, brace: 0.72 } as const;
+/** 往前甩：從側後高點砸到前下方；大弧、竿身彈彎明顯 */
+export const CAST_SWING = { from: 1.9, to: 0.06, bend: 0.62 } as const;
 export const JERK_AMP = { pitch: 0.78, hy: 0.14, hz: 0.1, lean: 0.13, bend: 0.3, side: -0.04 };
 
 export function newFishPose(): FishPoseSt {
@@ -129,22 +129,41 @@ export function fightTarget(k: number, t: number, hookT: number, out: FishPoseTg
 export function fishPoseTarget(inp: FishPoseIn, castT: number, t: number, hookT = -1): FishPoseTg {
   switch (inp.phase) {
     case 'charge': {
-      // 蓄力：竿在右肩外側後方（手偏右、略高），不要舉過頭頂中線
+      // 蓄力開弓：從持竿附近平滑拉到右耳後上方（e＝0 勿跳，否則手臂會先轉一圈）
       const p = Math.max(0, Math.min(1, inp.power));
-      return T(CHARGE.pitch0 + CHARGE.pitch * p, 0.3, 0.12 + 0.12 * p, -0.04 + 0.08 * p, 0.06 + CHARGE.lean * p, -0.05 - 0.12 * p, 0.32, CHARGE.brace * p);
+      const e = p * p * (3 - 2 * p);
+      return T(
+        0.8 + (CHARGE.pitch0 + CHARGE.pitch - 0.8) * e,
+        0.16 + 0.2 * e,
+        0.04 + 0.48 * e,
+        -0.24 + 0.42 * e,
+        0.04 + CHARGE.lean * e,
+        -0.04 - 0.24 * e,
+        0.14 + 0.3 * e,
+        CHARGE.brace * e,
+      );
     }
     case 'cast': {
       if (castT >= 0 && castT < CAST_FLICK) {
-        // 往前甩：手從右肩外往前下揮（路徑偏右，不穿頭），身體微往前
+        // 豪邁往前砸：從右耳後開弓收成正前方（side／hx 快速歸中，不要甩成右斜前）
         const u = castT / CAST_FLICK, e = 1 - (1 - u) * (1 - u) * (1 - u);
-        return T(CAST_SWING.from - (CAST_SWING.from - CAST_SWING.to) * e, 0.28, 0.22 - 0.2 * e, -0.08 - 0.28 * e, 0.12 - 0.26 * e, CAST_SWING.bend * Math.sin(Math.PI * u), 0.26, 0.4);
+        return T(
+          CAST_SWING.from - (CAST_SWING.from - CAST_SWING.to) * e,
+          0.32 - 0.16 * e,
+          0.52 - 0.48 * e,
+          0.18 - 0.58 * e,
+          0.22 - 0.52 * e,
+          CAST_SWING.bend * Math.sin(Math.PI * u),
+          0.4 * (1 - e),
+          0.65,
+        );
       }
       if (castT >= CAST_FLICK && castT < CAST_FLICK + CAST_FOLLOW) {
-        // 順勢：竿子停在前下方一下再抬回等魚高度，身體慢慢站直
+        // 順勢：竿尖朝前壓過水平再抬回等魚高度，身體慢慢站直
         const u = (castT - CAST_FLICK) / CAST_FOLLOW, e = u * u * (3 - 2 * u);
-        return T(CAST_SWING.to + (0.38 - CAST_SWING.to) * e, 0.22, 0.02 + 0.02 * e, -0.36 + 0.08 * e, -0.14 + 0.1 * e, 0.1, 0.18, 0.35 * (1 - e));
+        return T(CAST_SWING.to + (0.4 - CAST_SWING.to) * e, 0.16, 0.02 + 0.02 * e, -0.4 + 0.1 * e, -0.22 + 0.16 * e, 0.12, 0.1 - 0.02 * e, 0.45 * (1 - e));
       }
-      return T(0.38, 0.18, 0.04, -0.32, -0.06, 0.1, 0.14);
+      return T(0.4, 0.16, 0.04, -0.32, -0.06, 0.1, 0.1);
     }
     case 'wait': {
       const tw = inp.twitch > 0 ? Math.sin(t * 38) * 0.06 * inp.twitch : 0;
@@ -205,7 +224,7 @@ export function stepFishPose(st: FishPoseSt, inp: FishPoseIn, dt: number) {
   }
   const flick = inp.phase === 'cast' && st.castT >= 0 && st.castT < CAST_FLICK + CAST_FOLLOW;
   const yank = st.hookT >= 0;
-  const k = flick ? 1 : 1 - Math.exp(-dt * (yank ? 22 : jerking ? 28 : inp.phase === 'charge' ? 7 : inp.phase === 'fight' ? 11 : 9));
+  const k = flick ? 1 : 1 - Math.exp(-dt * (yank ? 22 : jerking ? 28 : inp.phase === 'charge' ? 10 : inp.phase === 'fight' ? 11 : 9));
   st.brace += (tg.brace - st.brace) * (1 - Math.exp(-dt * 6));
   if (st.brace < 0.002 && tg.brace === 0) st.brace = 0;
   st.pitch += (tg.pitch - st.pitch) * k;
@@ -291,6 +310,7 @@ function clampReach(side: number, v: THREE.Vector3) {
  * 以前是「先猜手肘、再用固定長度」，手會跟竿子對不上（差到 0.1～0.45 m）。
  */
 function armTo(rig: PlayerRig, side: number, hx: number, hy: number, hz: number, bendOut: number, pull = 0) {
+  const upper = side < 0 ? rig.upperL : rig.upperR, lower = side < 0 ? rig.lowerL : rig.lowerR;
   const sx = side * ARM.sx, sy = ARM.sy, sz = 0, u = ARM.u, l = ARM.l;
   _t.set(hx - sx, hy - sy, hz - sz);
   let d = _t.length();
@@ -298,13 +318,23 @@ function armTo(rig: PlayerRig, side: number, hx: number, hy: number, hz: number,
   _n.copy(_t).multiplyScalar(1 / d);
   d = Math.max(Math.abs(u - l) + 0.02, Math.min(u + l - 1e-4, d));
   const a = (u * u - l * l + d * d) / (2 * d), h = Math.sqrt(Math.max(0, u * u - a * a));
-  // 手肘方向：往外、往下、稍微往後（去掉沿手臂的分量）；往肩上拉的時候手肘往內夾、往後
+  // 手肘方向：往外、往下、稍微往後；往肩上拉時往內夾、往後
   _p.set(side * (0.5 + bendOut * 4) * (1 - 0.7 * pull), -1, 0.35 + 1.1 * pull);
   _p.addScaledVector(_n, -_p.dot(_n));
   if (_p.lengthSq() < 1e-6) _p.set(0, 0, 1).addScaledVector(_n, -_n.z);
   _p.normalize();
-  const ex = sx + _n.x * a + _p.x * h, ey = sy + _n.y * a + _p.y * h, ez = sz + _n.z * a + _p.z * h;
-  placePlazaArmChain(side < 0 ? rig.upperL : rig.upperR, side < 0 ? rig.lowerL : rig.lowerR, sx, sy, sz, ex, ey, ez, sx + _n.x * d, sy + _n.y * d, sz + _n.z * d);
+  // 跟上一幀手肘同側，避免開弓瞬間繞肩轉一圈
+  const prev = upper.userData.elbow as THREE.Vector3 | undefined;
+  let ex = sx + _n.x * a + _p.x * h, ey = sy + _n.y * a + _p.y * h, ez = sz + _n.z * a + _p.z * h;
+  if (prev) {
+    const fx = sx + _n.x * a - _p.x * h, fy = sy + _n.y * a - _p.y * h, fz = sz + _n.z * a - _p.z * h;
+    const d0 = (ex - prev.x) ** 2 + (ey - prev.y) ** 2 + (ez - prev.z) ** 2;
+    const d1 = (fx - prev.x) ** 2 + (fy - prev.y) ** 2 + (fz - prev.z) ** 2;
+    if (d1 < d0) { ex = fx; ey = fy; ez = fz; }
+  }
+  if (!upper.userData.elbow) upper.userData.elbow = new THREE.Vector3();
+  (upper.userData.elbow as THREE.Vector3).set(ex, ey, ez);
+  placePlazaArmChain(upper, lower, sx, sy, sz, ex, ey, ez, sx + _n.x * d, sy + _n.y * d, sz + _n.z * d);
 }
 
 /** 雙手和竿子的解（torso 座標）：dir＝竿子方向、grip＝右手（握把）、handL＝左手（null＝沒握竿，垂在旁邊） */
@@ -390,8 +420,11 @@ export function solveFishHands(st: FishPoseSt, inp: FishPoseIn, rod: Rod, out: F
   }
   clampReach(1, g);
   if (out.leftOnRod) out.handL!.copy(g).add(_hl);
-  else if (casting) out.handL!.set(-0.16, -0.04, -0.2); // 路亞甩竿：左手身前偏低待命
-  else out.handL!.set(-0.2, -0.12, -0.2);
+  else if (casting) {
+    // 左手收到肚子前：跟 brace 走，一進蓄力不要瞬間跳過去
+    const k = Math.min(1, st.brace / 0.45);
+    out.handL!.set(-0.2 + 0.16 * k, -0.12 + 0.04 * k, -0.2 - 0.02 * k);
+  } else out.handL!.set(-0.2, -0.12, -0.2);
   return out;
 }
 
@@ -417,12 +450,21 @@ export function applyFishPose(rig: PlayerRig, st: FishPoseSt, rod: Rod, inp: Fis
   rod.g.quaternion.copy(H.quat);
   rod.g.position.copy(H.grip).addScaledVector(H.dir, -grip);
   rod.g.updateMatrix();
-  // 拋竿時手肘多往外，避免上臂／竿子貼進頭與胸口
-  const castOut = inp.phase === 'charge' || inp.phase === 'cast' ? 0.22 : 0.08;
+  // 拋竿：手肘外展跟 brace 爬升，避免一進蓄力肘平面翻面轉一圈
+  const casting = inp.phase === 'charge' || inp.phase === 'cast';
+  const castK = casting ? Math.min(1, st.brace / 0.5) : 0;
+  const castOut = 0.08 + 0.3 * castK;
   armTo(rig, 1, H.grip.x, H.grip.y, H.grip.z, castOut, H.pull);
-  armTo(rig, -1, H.handL!.x, H.handL!.y, H.handL!.z, castOut * 0.55, H.pull);
+  armTo(rig, -1, H.handL!.x, H.handL!.y, H.handL!.z, 0.08 - 0.02 * castK, H.pull);
   rig.torso.rotation.x = baseLean + st.lean;
-  rig.torso.rotation.y = -0.12 - 0.1 * st.brace + sp.twist;
+  // 蓄力胸口往右扭開弓（跟 brace）；往前甩時扭轉收回，竿才會朝正前
+  let yaw = -0.12 - 0.1 * st.brace + sp.twist;
+  if (inp.phase === 'charge') yaw -= (0.28 + 0.12 * st.brace) * castK;
+  else if (inp.phase === 'cast' && st.castT >= 0 && st.castT < CAST_FLICK) {
+    const u = st.castT / CAST_FLICK, e = 1 - (1 - u) * (1 - u) * (1 - u);
+    yaw = THREE.MathUtils.lerp(yaw - (0.28 + 0.12 * st.brace), 0, e);
+  } else if (inp.phase === 'cast') yaw = THREE.MathUtils.lerp(yaw, 0, 0.7);
+  rig.torso.rotation.y = yaw;
   // 側傾：只在拉魚左右拉時改（走路擺動自己管 z）；剛回正時還原一次
   if (st.steer !== 0) { rig.torso.rotation.z = sp.roll; st.rollW = true; }
   else if (st.rollW) { rig.torso.rotation.z = 0; st.rollW = false; }
@@ -432,8 +474,8 @@ export function applyFishPose(rig: PlayerRig, st: FishPoseSt, rod: Rod, inp: Fis
 }
 
 /**
- * 腳站穩：左腳往前跨、右腳往後撐、膝蓋微彎、重心放低（拉魚、秀漁獲）。沒在站穩就不碰腳（走路／坐姿自己管）；
- * 剛收掉時還原一次。
+ * 腳站穩：前弓箭步（左前右後、膝蓋微彎、重心放低）。左右拉只轉身體，腳姿不動。
+ * 沒在站穩就不碰腳（走路／坐姿自己管）；剛收掉時還原一次。
  */
 function braceLegs(rig: PlayerRig, st: FishPoseSt) {
   const b = st.brace;

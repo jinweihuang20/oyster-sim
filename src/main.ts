@@ -40,7 +40,7 @@ import { initFood, openFood, openFoodStall, renderFoodStall, rollShuck, rollScoo
 import { foodStallSpawn, PLAZA_LAMP_XZ } from './plaza/layout';
 import { plazaDockSpawn } from './plaza/dockSpawn';
 import {
-  checkCode, REDEEM_MESSAGES, type RedeemCodeDef, applyOutfitToRig, headTopLift,
+  checkCode, REDEEM_MESSAGES, type RedeemCodeDef, applyOutfitToRig, headTopLift, setRigPlayerTag,
   syncEqPreview, refreshEqPreview, stopEqPreview, ODD,
   type Slot, type Fx, type Eq, SLOTS, EQUIP, SETS,
   initMeds, initMedsUi, MEDS, medT, medM, medA, tickMeds, drawMeds, useMed, renderMedList, renderMedShop,
@@ -6953,6 +6953,7 @@ const refreshTag = () => Social.me().then(m => {
   if (m) myTag = m.tag;
   if (m?.podium) achSetPodium(m.podium);
   if (m?.fish) achSetFish(m.fish);
+  if (plazaMe && myTag) setRigPlayerTag(plazaMe, myTag);
   $('pidVal').textContent = pidText() || (m === null && !myTag ? '暫時連不上伺服器' : '讀取中…');
   ($('pidCopy') as HTMLButtonElement).style.display = myTag ? '' : 'none';
   syncAdminBtn(myTag);
@@ -8422,6 +8423,7 @@ function ensurePlazaMe(): PlayerRig {
     hair: equipNow('hair').id, head: equipNow('head').id, hand: equipNow('hand').id,
     body: equipNow('body').id, legs: equipNow('legs').id, feet: equipNow('feet').id,
   });
+  setRigPlayerTag(plazaMe, myTag || Social.myTag());
   posePlazaHangArms(plazaMe);
   plazaMe.outer.visible = false;
   plazaMe.outer.userData.skipTpOcclude = true; // 本機 avatar 不淡化
@@ -8461,7 +8463,11 @@ function applyOutfit3() {
     hair: equipNow('hair').id, head: equipNow('head').id, hand: equipNow('hand').id,
     body: equipNow('body').id, legs: equipNow('legs').id, feet: equipNow('feet').id,
   };
-  if (plazaMe) { applyOutfitToRig(plazaMe, outfit); invalidateLocalAvatarCache(); }
+  if (plazaMe) {
+    applyOutfitToRig(plazaMe, outfit);
+    setRigPlayerTag(plazaMe, myTag || Social.myTag());
+    invalidateLocalAvatarCache();
+  }
   refreshEqPreview(outfit);
   if (isPlazaActive()) void plazaPushOutfit();
 }

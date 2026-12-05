@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { FISH_FP_KEY, loadFishFp, saveFishFp, fpPitchFromTp, fpPitchFromBoat, FP_PITCH, fpRodPose, fpSteerFrom3p, newFpSteer, fpGripSpot, makeFpViewmodel, FP_VM_LAYER, fpArmGeo, newFpFight, stepFpFight, type FpRodPose } from './fishFp';
-import { newFishPose, stepFishPose, CAST_FLICK, CHARGE } from './fishPose';
+import { newFishPose, stepFishPose, CAST_FLICK, CHARGE, ARM } from './fishPose';
 import { makeRod } from './fishRod';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, m }; };
@@ -137,7 +137,8 @@ describe('拋竿動作加大', () => {
     const st = newFishPose();
     const inp = (o: object) => ({ phase: 'hold', power: 0, reel: false, tension: 0, lure: true, twitch: 0, ...o }) as Parameters<typeof stepFishPose>[1];
     for (let i = 0; i < 90; i++) stepFishPose(st, inp({ phase: 'charge', power: 1 }), 1 / 60);
-    expect(st.pitch).toBeGreaterThan(1.5); expect(st.lean).toBeGreaterThan(0.2); expect(st.brace).toBeGreaterThan(0.3);
+    expect(st.pitch).toBeGreaterThan(1.7); expect(st.lean).toBeGreaterThan(0.3); expect(st.brace).toBeGreaterThan(0.5);
+    expect(st.hy).toBeGreaterThan(ARM.sy); expect(st.hz).toBeGreaterThan(0.08);
     let maxB = 0, t = 0, reach = -1, minP = 9;
     for (let i = 0; i < 40; i++) { stepFishPose(st, inp({ phase: 'cast' }), 1 / 60); t += 1 / 60; maxB = Math.max(maxB, st.bend); if (reach < 0 && st.pitch < 0.4) reach = t; minP = Math.min(minP, st.pitch); }
     expect(maxB).toBeGreaterThan(0.4);

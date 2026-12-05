@@ -1853,6 +1853,142 @@ function addUnderwear(rig: PlayerRig) {
   lift(add(g, G('und-wb', () => rbox(0.435, 0.024, 0.27)), wb, [0, -0.112, 0]));
 }
 
+/** 特殊刺青玩家：#5636、#89631 → 背後「精忠報國」＋胸前「我愛阿婆」 */
+export const LOYALTY_TATTOO_TAG = '5636';
+export const IREZUMI_HALF_TAG = '89631'; // 舊名保留；現在跟 5636 同一套文字刺青
+export const SPECIAL_TATTOO_TAGS = [LOYALTY_TATTOO_TAG, IREZUMI_HALF_TAG] as const;
+const TATTOO_BACK = 'tattooJingzhong';
+const TATTOO_CHEST = 'tattooAipo';
+const IREZUMI_PREFIX = 'irezumiHalf'; // 清掉舊半甲殘件
+
+function normPlayerTag(tag: string | null | undefined) {
+  return String(tag ?? '').replace(/^#/, '').trim();
+}
+
+function rigPlayerTag(rig: PlayerRig) {
+  return normPlayerTag((rig.outer?.userData?.playerTag ?? rig.torso?.userData?.playerTag) as string | undefined);
+}
+
+function hasSpecialTattoo(tag: string) {
+  return (SPECIAL_TATTOO_TAGS as readonly string[]).includes(tag);
+}
+
+function disposeMeshDeep(o: THREE.Object3D) {
+  o.traverse(c => {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry?.dispose();
+    const mat = m.material as THREE.Material | THREE.Material[];
+    for (const x of Array.isArray(mat) ? mat : [mat]) {
+      const mm = x as THREE.MeshBasicMaterial;
+      mm.map?.dispose();
+      x.dispose();
+    }
+  });
+}
+
+function clearNamed(parent: THREE.Object3D | undefined, name: string) {
+  if (!parent) return;
+  const old = parent.getObjectByName(name);
+  if (!old) return;
+  disposeMeshDeep(old);
+  parent.remove(old);
+}
+
+function clearPrefixed(parent: THREE.Object3D | undefined, prefix: string) {
+  if (!parent) return;
+  for (const c of [...parent.children]) {
+    if (c.name.startsWith(prefix)) { disposeMeshDeep(c); parent.remove(c); }
+  }
+}
+
+function clearOldIrezumi(rig: PlayerRig) {
+  clearPrefixed(rig.torso, IREZUMI_PREFIX);
+  for (const arm of [rig.upperL, rig.upperR, rig.lowerL, rig.lowerR]) clearPrefixed(arm, IREZUMI_PREFIX);
+  clearNamed(rig.torso, 'loyaltyTattoo'); // 舊胸前／背後單片
+}
+
+function inkPlane(
+  name: string,
+  w: number, h: number,
+  paint: (g: CanvasRenderingContext2D, W: number, H: number) => void,
+  pos: [number, number, number],
+  yaw = 0,
+) {
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(w * 900);
+  cv.height = Math.round(h * 900);
+  const g = cv.getContext('2d')!;
+  g.clearRect(0, 0, cv.width, cv.height);
+  paint(g, cv.width, cv.height);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  mesh.name = name;
+  mesh.userData[NO_MERGE] = true;
+  mesh.position.set(pos[0], pos[1], pos[2]);
+  mesh.rotation.y = yaw;
+  return mesh;
+}
+
+/** #5636／#89631：背後精忠報國＋胸前我愛阿婆 */
+export function syncLoyaltyBackTattoo(rig: PlayerRig) {
+  if (!rig?.torso) return;
+  clearOldIrezumi(rig);
+  clearNamed(rig.torso, TATTOO_BACK);
+  clearNamed(rig.torso, TATTOO_CHEST);
+  if (!hasSpecialTattoo(rigPlayerTag(rig))) return;
+
+  const font = '"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif';
+  // 軀幹約 0.38×0.48：字略小、字距略開，平面不超出身體
+  // 背後直排「精忠報國」
+  rig.torso.add(inkPlane(TATTOO_BACK, 0.11, 0.28, (g, W, H) => {
+    g.fillStyle = '#14101c';
+    g.font = `bold ${Math.floor(W * 0.48)}px ${font}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const chars = ['精', '忠', '報', '國'];
+    for (let i = 0; i < chars.length; i++) g.fillText(chars[i]!, W / 2, H * (0.12 + i * 0.25));
+  }, [0, 0.13, 0.114]));
+
+  // 胸前「我愛阿婆」（逐字拉開字距）
+  rig.torso.add(inkPlane(TATTOO_CHEST, 0.26, 0.075, (g, W, H) => {
+    g.fillStyle = '#14101c';
+    g.font = `bold ${Math.floor(H * 0.5)}px ${font}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const chars = ['我', '愛', '阿', '婆'];
+    for (let i = 0; i < chars.length; i++) g.fillText(chars[i]!, W * (0.14 + i * 0.24), H / 2);
+  }, [0, 0.2, -0.114], Math.PI));
+}
+
+/** @deprecated 半甲已拿掉；保留空實作以免舊 import 炸 */
+export function syncIrezumiHalfTattoo(rig: PlayerRig) {
+  if (!rig?.torso) return;
+  clearOldIrezumi(rig);
+}
+
+/** 換裝後依 playerTag 同步特殊刺青 */
+export function syncSpecialTattoos(rig: PlayerRig) {
+  syncLoyaltyBackTattoo(rig);
+}
+
+/** @deprecated 用 syncSpecialTattoos */
+export const syncLoyaltyTattoos = syncSpecialTattoos;
+
+/** 記住玩家號碼並同步特殊刺青（本機／遠端換裝後都要叫） */
+export function setRigPlayerTag(rig: PlayerRig, tag: string | null | undefined) {
+  const t = normPlayerTag(tag);
+  if (rig.outer) rig.outer.userData.playerTag = t;
+  if (rig.torso) rig.torso.userData.playerTag = t;
+  syncSpecialTattoos(rig);
+}
+
 /**
  * 把五件裝備套到 PlayerRig（廣場遠端／本機 plazaMe／可選死鬥）。
  * 需 rig 建好時帶 outfitMats／hatG（makePlayerAvatar 已建）。
@@ -1930,5 +2066,7 @@ function applyOutfitToRigImpl(rig: PlayerRig, raw: Partial<OutfitIds> | null | u
   cropShinForRolled(rig, legs.id === 'lg_rolled' && body.id !== 'bd_bikini');
   rig.outfitKey = outfitKey(o);
   rebuildAvatarMerged(rig);
+  // 換裝／合併後重掛特殊刺青（合併會動 torso／臂段子物件）
+  syncSpecialTattoos(rig);
   return o;
 }

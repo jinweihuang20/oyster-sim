@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rboxEnv, rcyl } from '../core/geo';
-import { applyOutfitToRig, normalizeOutfitIds, outfitKey, headTopLift, setOutfitDetailVisible } from '../shop/equipVisual';
+import { applyOutfitToRig, normalizeOutfitIds, outfitKey, headTopLift, setOutfitDetailVisible, setRigPlayerTag } from '../shop/equipVisual';
 import { makePet, petRidesHead, petWorldScale, tickPetAnim } from '../shop/pets';
 import { seatedGroundPetSpot, REMOTE_SEATED_BOWL, REMOTE_SEATED_BASIN } from '../shop/petSeat';
 import { playApoPunch, apoHitSeconds } from '../shop/apoFx';
@@ -2373,6 +2373,7 @@ function hashPid(pid: string) {
         applyOutfitToRig(rig, normalizeOutfitIds({
           hair: p.hair, head: p.head, hand: p.hand, body: p.body, legs: p.legs, feet: p.feet,
         }));
+        setRigPlayerTag(rig, p.tag);
       }
       root.add(rig.outer);
       rig.outer.userData.skipTpOcclude = true; // 遠端角色不參與鏡頭透視淡化
@@ -2478,7 +2479,10 @@ function hashPid(pid: string) {
     if (r.seated && !isLeisurePile(r.pileId)) syncRemoteMeats(r);
     if (p.nick && p.nick !== r.nick) r.nick = p.nick;
     if (p.isNpc != null) r.isNpc = !!p.isNpc;
-    if (!r.isNpc && p.tag) r.numTag = String(p.tag).replace(/^#/, '');
+    if (!r.isNpc && p.tag) {
+      r.numTag = String(p.tag).replace(/^#/, '');
+      if ((r.rig.outer.userData.playerTag as string) !== r.numTag) setRigPlayerTag(r.rig, r.numTag);
+    }
     {
       const label = r.isNpc ? r.nick : plazaDisplayName(r.nick, r.numTag);
       r.tag.setText(r.seated && !isLeisurePile(r.pileId) ? `${label} · ${r.count}` : label);

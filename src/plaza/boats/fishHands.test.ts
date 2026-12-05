@@ -96,6 +96,24 @@ describe('第三人稱：左右拉雙手一直握在竿上', () => {
   });
 });
 
+describe('拋竿啟動：右上臂不整圈轉', () => {
+  it('持竿→蓄力前半秒，右上臂相鄰幀角度 < 75°', () => {
+    const rig = mk(), rod = makeRod('lure'), st = newFishPose();
+    const hold = inp({ phase: 'hold', lure: true, reel: false, tension: 0 });
+    for (let k = 0; k < 60; k++) { stepFishPose(st, hold, dt); applyFishPose(rig, st, rod, hold); }
+    let prev = (rig as any).upperR.quaternion.clone() as THREE.Quaternion, maxA = 0;
+    const charge = inp({ phase: 'charge', power: 0, lure: true, reel: false, tension: 0 });
+    for (let k = 0; k < 40; k++) {
+      charge.power = Math.min(1, k / 50);
+      stepFishPose(st, charge, dt); applyFishPose(rig, st, rod, charge);
+      maxA = Math.max(maxA, prev.angleTo((rig as any).upperR.quaternion));
+      prev.copy((rig as any).upperR.quaternion);
+    }
+    expect(maxA * 57.3).toBeLessThan(75);
+    rod.dispose();
+  });
+});
+
 describe('拉魚收線：右上臂扭轉不跳', () => {
   it('中魚按住收線兩秒，右上臂相鄰幀角度 < 90°（以前近垂直時會整圈轉）', () => {
     for (const g of ['lure', 'float'] as const) {
@@ -126,7 +144,14 @@ describe('拋竿：竿身不穿頭、路徑偏右肩外側', () => {
       const charge = inp({ phase: 'charge', power: 1, lure: g === 'lure', reel: false, tension: 0 });
       for (let k = 0; k < 90; k++) stepFishPose(st, charge, dt);
       applyFishPose(rig, st, rod, charge); rod.g.updateMatrix();
-      expect(hand(rig.lowerR).x, `${g} 蓄力握把偏右`).toBeGreaterThan(0.16);
+      const gripR = hand(rig.lowerR);
+      expect(gripR.x, `${g} 蓄力握把偏右`).toBeGreaterThan(0.2);
+      // 開弓：握把在右耳後上方（高於肩、偏後），下臂上勾不是垂著
+      expect(gripR.y, `${g} 蓄力握把高於肩`).toBeGreaterThan(ARM.sy + 0.08);
+      expect(gripR.z, `${g} 蓄力握把在身後`).toBeGreaterThan(0.05);
+      expect(gripR.y, `${g} 蓄力下臂末端高於肘`).toBeGreaterThan(rig.upperR.position.y);
+      expect(st.lean, `${g} 蓄力後仰`).toBeGreaterThan(0.28);
+      expect(st.brace, `${g} 蓄力腳開`).toBeGreaterThan(0.45);
       for (let n = 2; n <= 36; n++) {
         const q = new THREE.Vector3(0, n * 0.05, 0).applyMatrix4(rod.g.matrix);
         expect(hitsHead(q), `${g} 蓄力竿穿頭 @${(n * 0.05).toFixed(2)}`).toBe(false);
