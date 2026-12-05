@@ -1956,15 +1956,17 @@ export function syncLoyaltyBackTattoo(rig: PlayerRig) {
     for (let i = 0; i < chars.length; i++) g.fillText(chars[i]!, W / 2, H * (0.12 + i * 0.25));
   }, [0, 0.13, 0.114]));
 
-  // 胸前「我愛阿婆」（逐字拉開字距）
-  rig.torso.add(inkPlane(TATTOO_CHEST, 0.26, 0.075, (g, W, H) => {
+  // 胸前「我愛阿婆」：放胸口下方（y≈0.05），避開裸体 X 胸貼（y≈0.22）
+  const chest = inkPlane(TATTOO_CHEST, 0.26, 0.075, (g, W, H) => {
     g.fillStyle = '#14101c';
     g.font = `bold ${Math.floor(H * 0.5)}px ${font}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const chars = ['我', '愛', '阿', '婆'];
     for (let i = 0; i < chars.length; i++) g.fillText(chars[i]!, W * (0.14 + i * 0.24), H / 2);
-  }, [0, 0.2, -0.114], Math.PI));
+  }, [0, 0.05, -0.116], Math.PI);
+  chest.renderOrder = 4;
+  rig.torso.add(chest);
 }
 
 /** @deprecated 半甲已拿掉；保留空實作以免舊 import 炸 */
