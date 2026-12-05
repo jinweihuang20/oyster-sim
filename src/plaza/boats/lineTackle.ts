@@ -5,7 +5,7 @@
  * 長度：依市售常見規格（公分）換算；世界 1 單位＝1 公尺。
  * 再乘 TACKLE_VIEW_X（可視倍率）——純 1:1 在岸邊／船上十幾公尺外幾乎看不見。
  */
-import { TACKLE_KEYS, type TackleKey } from '../../shop/tackleModel';
+import { TACKLE_KEYS, tackleGeometry, type TackleKey } from '../../shop/tackleModel';
 import { isLure, type Gear, type ItemKey, type LureKey } from './fishLogic';
 
 /**
@@ -67,4 +67,18 @@ export function hangLineEnd(tipX: number, tipY: number, tipZ: number, time: numb
   out.y = tipY - HANG_DROP_M;
   out.z = tipZ + Math.cos(time * 1.2) * sway * 0.72;
   return out;
+}
+
+/**
+ * 線眼在置中縮放後的模型座標（頭朝 +x）。
+ * 多數綁在頭端；VIB 綁背上；深潛胖胖餌綁舌板線環。
+ */
+export function tackleTieLocal(item: TackleKey): { x: number; y: number; z: number } {
+  const g = tackleGeometry(item);
+  if (!g) return { x: 0.4, y: 0.02, z: 0 };
+  if (!g.boundingBox) g.computeBoundingBox();
+  const bb = g.boundingBox!;
+  if (item === 'vib') return { x: bb.max.x * 0.2, y: bb.max.y * 0.88, z: 0 };
+  if (item === 'deepcrank') return { x: bb.max.x * 0.78, y: bb.min.y * 0.35, z: 0 };
+  return { x: bb.max.x * 0.9, y: Math.min(Math.max(bb.max.y * 0.12, 0), 0.08), z: 0 };
 }

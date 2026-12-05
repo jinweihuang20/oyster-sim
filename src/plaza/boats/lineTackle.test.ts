@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FISH, LURE_KEYS, isLure } from './fishLogic';
-import { HANG_DROP_M, TACKLE_REAL_CM, TACKLE_VIEW_X, hangLineEnd, hangTackleKey, hangTackleScale, lineTackleKey, lineTackleScale, tackleLenM } from './lineTackle';
+import { HANG_DROP_M, TACKLE_REAL_CM, TACKLE_VIEW_X, hangLineEnd, hangTackleKey, hangTackleScale, lineTackleKey, lineTackleScale, tackleLenM, tackleTieLocal } from './lineTackle';
 import { TACKLE_KEYS, tackleGeometry } from '../../shop/tackleModel';
+import * as THREE from 'three';
 
 describe('線頭假魚模型', () => {
   it('路亞用假魚 key；垂釣水面用浮標（null）', () => {
@@ -53,5 +54,23 @@ describe('拋竿前垂落', () => {
     const b = hangLineEnd(1, 3, 2, Math.PI / 2, 0, { x: 0, y: 0, z: 0 });
     const c = hangLineEnd(1, 3, 2, Math.PI / 2, 1, { x: 0, y: 0, z: 0 });
     expect(Math.abs(c.x - 1)).toBeGreaterThan(Math.abs(b.x - 1));
+  });
+});
+
+describe('線眼綁點', () => {
+  it('多數在頭端 +x；VIB 偏上；垂落時線眼在上、身子在下', () => {
+    for (const k of TACKLE_KEYS) {
+      const tie = tackleTieLocal(k);
+      expect(Number.isFinite(tie.x), k).toBe(true);
+      if (k !== 'vib') expect(tie.x, k).toBeGreaterThan(0.15);
+    }
+    expect(tackleTieLocal('vib').y).toBeGreaterThan(tackleTieLocal('minnow').y);
+
+    // roll = +π/2：局部 +x → 世界 +y；中心應在線頭下方
+    const tie = tackleTieLocal('minnow');
+    const off = new THREE.Vector3(tie.x, tie.y, tie.z).multiplyScalar(0.2);
+    off.applyEuler(new THREE.Euler(0, 0, Math.PI / 2, 'YXZ'));
+    expect(off.y).toBeGreaterThan(0.05);
+    expect(off.y).toBeGreaterThan(Math.abs(off.x));
   });
 });
