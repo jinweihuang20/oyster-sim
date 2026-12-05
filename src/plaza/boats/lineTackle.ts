@@ -24,8 +24,8 @@ export const TACKLE_REAL_CM: Record<TackleKey, number> = {
   glowjig: 14, flyfish: 16, sunjig: 14,
 };
 
-/** 實長→畫面：約 2.8 倍，比例照真實、遠一點還認得出 */
-export const TACKLE_VIEW_X = 2.8;
+/** 實長→畫面：約 1.8 倍，比例照真實；2.8 偏大，純 1:1 又太遠看不見 */
+export const TACKLE_VIEW_X = 1.8;
 
 /** 還沒拋竿：餌／假魚掛在竿尖下多遠（公尺） */
 export const HANG_DROP_M = 0.45;

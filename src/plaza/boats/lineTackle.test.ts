@@ -31,10 +31,10 @@ describe('實長換算', () => {
     expect(tackleLenM('jig')).toBeLessThan(tackleLenM('glowjig'));
   });
 
-  it('米諾約 9cm×2.8 ≈ 0.252 m', () => {
+  it('米諾約 9cm×1.8 ≈ 0.162 m', () => {
     expect(TACKLE_REAL_CM.minnow).toBe(9);
-    expect(TACKLE_VIEW_X).toBe(2.8);
-    expect(tackleLenM('minnow')).toBeCloseTo(0.252, 5);
+    expect(TACKLE_VIEW_X).toBe(1.8);
+    expect(tackleLenM('minnow')).toBeCloseTo(0.162, 5);
   });
 });
 
