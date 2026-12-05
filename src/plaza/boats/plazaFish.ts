@@ -20,6 +20,7 @@ import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, 
 import { makeFishMesh, fishMaterial, FISH_TIER } from './fishModel';
 import { tackleGeometry } from '../../shop/tackleModel';
 import { hangLineEnd, hangTackleKey, hangTackleScale, lineTackleKey, lineTackleScale, tackleTieLocal } from './lineTackle';
+import { encodeTackleTn } from './fishTackleSync';
 import { HOIST_S, HOIST_HANG_S, HOIST_TIP_DROP, HOIST_CARD_U, fishLenM, fightCloseK, fightFishDepth, fightFishYaw, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistU, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth } from './fishHoist';
 import { makeFishFx, FX, type FishFx } from './fishFx';
 import { mountFishDex, fishDexMerge, fishSeenMerge, type FishDexView } from './fishDex';
@@ -1473,8 +1474,10 @@ export function fishSyncFill(out: FishSyncMsg) {
   const d = (ph === 'fight' || ph === 'land') && sm.fight ? Math.min(44, Math.max(1.5, fightM())) : ph === 'fly' || ph === 'cast' ? castDst : lw.on ? lineNow() : sm.lure ? sm.lure.dist : castDst;
   // 甩竿一放開就送落點距離（別人畫面的線頭才會跟自己一樣飛到同一個地方）
   out.cd = sm.lineOut || ph === 'fight' || ph === 'land' || ph === 'cast' || ph === 'fly' ? Math.round(d * 2) / 2 : 0;
-  // 拉魚＝張力；路亞等待／捲線＝抽竿計數（別人看到抽竿動作；伺服器 tn 照樣夾 0～1，不用改）
-  out.tn = poseIn.phase === 'fight' ? Math.round(poseIn.tension * 4) / 4 : poseIn.phase === 'wait' && poseIn.lure ? jerkTn(jerkN) : 0;
+  // 拉魚＝張力；路亞等待／捲線有抽竿＝抽竿計數；其餘把餌種編進 tn（別人線頭模型；不用改伺服器）
+  out.tn = poseIn.phase === 'fight' ? Math.round(poseIn.tension * 4) / 4
+    : poseIn.lure && poseIn.phase === 'wait' && jerkN > 0 ? jerkTn(jerkN)
+    : encodeTackleTn(sm.item);
   const show = poseIn.phase === 'show';
   out.sp = show ? catchSp : ''; out.kg = show ? catchKg : 0;
   return out;

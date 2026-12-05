@@ -8,6 +8,7 @@ import { placePlazaArmChain, type PlayerRig } from '../../dm/character';
 import type { Rod } from './fishRod';
 import { ROD_GRIP } from './fishRod';
 import { jerkSt } from './fishSync';
+import { isTackleTn } from './fishTackleSync';
 
 export type FishPhase = 'off' | 'hold' | 'charge' | 'cast' | 'wait' | 'fight' | 'show';
 export type FishPoseIn = {
@@ -263,9 +264,10 @@ export function fishPoseDecodeInto(code: number, out: FishPoseIn, tension = 0.5)
  * 0.1～0.9 輪流（0＝還沒抽過）；舊版客戶端在等待時不看 tn，不受影響。
  */
 export const jerkTn = (n: number) => (n > 0 ? ((n - 1) % 9 + 1) / 10 : 0);
-/** 收到別人的 FishSync：前後都是路亞等待／捲線、tn 換了（不是 0）＝對方抽了一下竿 */
+/** 收到別人的 FishSync：前後都是路亞等待／捲線、tn 換了（不是餌種編碼）＝對方抽了一下竿 */
 export function jerkFromSync(prevSt: number, prevTn: number, st: number, tn: number) {
-  return jerkSt(prevSt) && jerkSt(st) && tn > 0 && Math.abs(tn - prevTn) > 0.04;
+  if (!jerkSt(prevSt) || !jerkSt(st) || !(tn > 0) || isTackleTn(tn)) return false;
+  return Math.abs(tn - prevTn) > 0.04;
 }
 
 const _dir = new THREE.Vector3(), _b = new THREE.Vector3(), _x = new THREE.Vector3(), _z = new THREE.Vector3(), _m = new THREE.Matrix4(), _hl = new THREE.Vector3();

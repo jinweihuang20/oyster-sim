@@ -1,7 +1,9 @@
 /**
  * 釣魚動作同步（給別人看）：純資料＋判斷，不碰 three／DOM，方便測試。
  * 只在狀態變了才送：姿勢代碼換了、線長差 1 m、張力差 0.25、甲板上走動／轉身、拋竿方向換了；最快 0.35 秒一次，在釣的時候 2 秒保底。
+ * 餌／假魚編在 tn（fishTackleSync.ts），不用改伺服器。
  */
+import { isTackleTn } from './fishTackleSync';
 
 export type FishSyncMsg = {
   /** 姿勢代碼（fishPose.ts）：0 沒在釣、1 持竿、2 蓄力、3 甩竿、4 等待、5 拉魚、6 捲線、7 秀漁獲；+16 路亞竿；拉魚／捲線時 +32＝往左拉、+64＝往右拉 */
@@ -53,6 +55,7 @@ export function fishSyncChanged(last: FishSyncMsg, cur: FishSyncMsg) {
   return Math.abs(last.cd - cur.cd) >= FISH_SYNC.cdStep
     || ((cur.st & 15) === 5 && Math.abs(last.tn - cur.tn) >= FISH_SYNC.tnStep)
     || (jerkSt(cur.st) && last.tn !== cur.tn)
+    || (isTackleTn(cur.tn) && Math.round(last.tn * 100) !== Math.round(cur.tn * 100))
     || (cur.boat && Math.hypot(last.dx - cur.dx, last.dz - cur.dz) > FISH_SYNC.posStep)
     || angD(last.yaw, cur.yaw) > FISH_SYNC.yawStep
     || angD(last.ch, cur.ch) > FISH_SYNC.chStep;

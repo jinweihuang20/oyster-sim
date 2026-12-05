@@ -32,13 +32,15 @@ import {
 } from './boatAutopilot';
 import type { RadarPlayer } from './rackRadar';
 import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishApNeedsTrollSpeed, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow } from './plazaFish';
-import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT } from './fishLogic';
+import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT, isLure, keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP, type ItemKey } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
 import { newFishPose, stepFishPose, applyFishPose, fishPoseDecodeInto, rodTipWorld, jerkFromSync, fishingBusySt, type FishPoseSt, type FishPoseIn } from './fishPose';
 import { FISH_SYNC, newFishSync, copyFishSync, fishSyncDue, fishSyncLost, fishBadgeOf, fishLineOut, fishLineEnd, remoteFightSide, remoteReelSide, type FishSyncMsg } from './fishSync';
-import { keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP } from './fishLogic';
-import { makeFishMesh } from './fishModel';
+import { makeFishMesh, fishMaterial } from './fishModel';
+import { tackleGeometry } from '../../shop/tackleModel';
+import { hangLineEnd, hangTackleScale, lineTackleScale, tackleTieLocal } from './lineTackle';
+import { decodeTackleTn } from './fishTackleSync';
 import { openFishTrophy, closeFishTrophy } from './fishTrophy';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
@@ -1296,6 +1298,10 @@ type Fisher = { rigRef?: PlayerRig;
   st: number; stT: number; ch: number; cd: number; cdS: number; tn: number; tnS: number; sp: string; kg: number;
   /** 看到對方抽竿幾下（路亞等待時 tn 換了） */
   jerkN: number;
+  /** 對方餌／假魚（從 tn 解碼；舊客戶端沒送就空） */
+  tackle: ItemKey | '';
+  /** 線頭 mesh 目前用的 key（浮標／銀球／h:餌） */
+  bobKey: string;
   at: number; moving: boolean; ph: number; boatH: number; splT: number;
   pose: FishPoseSt; inp: FishPoseIn; rod: Rod | null; line: THREE.LineSegments | null; bob: THREE.Mesh | null; fish: THREE.Mesh | null; fishSp: string;
   /** 秀漁獲：魚從最後拉魚的線頭水面（lfx, lfz；lfT＝最後一次拉魚的時間）吊到竿尖，之後掛著晃 */
@@ -1304,6 +1310,7 @@ type Fisher = { rigRef?: PlayerRig;
 };
 const fishers = new Map<string, Fisher>();
 const _ft = new THREE.Vector3(), _fAim = new THREE.Vector3(), _fe = { x: 0, z: 0 }, _fly = { x: 0, y: 0, z: 0 }, _fm = { x: 0, y: 0, z: 0 }, _fc = { x: 0, y: 0, z: 0 };
+const _fEnd = new THREE.Vector3(), _fTie = new THREE.Vector3();
 let fisherLineMat: THREE.LineBasicMaterial | null = null, fisherBobGeo: THREE.SphereGeometry | null = null, fisherFloatMat: THREE.MeshLambertMaterial | null = null, fisherLureMat: THREE.MeshLambertMaterial | null = null, frameDt = 0.016;
 /** 舊版客戶端（只有船上、沒有線長）：當成拋 7 m */
 function onFishPose(e: { connId: string; dx: number; dz: number; yaw: number; st: number }) {
@@ -1318,7 +1325,7 @@ function onFishSync(e: FishSyncMsg & { connId: string }) {
   if (!f) {
     const nf: Fisher = {
       c: e.connId, boat: e.boat, seenT: t, postT: t, x: p.x, z: p.z, yaw: e.yaw, tx: p.x, tz: p.z, tyaw: e.yaw,
-      st: 0, stT: t, ch: e.ch, cd: e.cd, cdS: e.cd, tn: e.tn, tnS: e.tn, sp: '', kg: 0, jerkN: 0,
+      st: 0, stT: t, ch: e.ch, cd: e.cd, cdS: e.cd, tn: e.tn, tnS: e.tn, sp: '', kg: 0, jerkN: 0, tackle: '', bobKey: '',
       at: t, moving: false, ph: 0, boatH: 0, splT: 0,
       pose: newFishPose(), inp: { phase: 'off', power: 0, reel: false, tension: 0, lure: false, twitch: 0, jerk: 0 }, rod: null, line: null, bob: null, fish: null, fishSp: '',
       hoist: newHoist(), lfx: 0, lfz: 0, lfT: -1e9, hangT: 0, hangYaw: 0,
@@ -1330,6 +1337,7 @@ function onFishSync(e: FishSyncMsg & { connId: string }) {
   }
   // 對方抽竿：tn 在路亞等待／捲線時是抽竿計數，換了就抽一下
   if (jerkFromSync(f.st, f.tn, e.st, e.tn)) f.jerkN++;
+  const synced = decodeTackleTn(e.tn); if (synced) f.tackle = synced;
   if (f.st !== e.st) {
     // 剛甩竿：線從竿尖飛出去（顯示的線長從 1 m 長到實際距離）
     if ((e.st & 15) === 3 || ((f.st & 15) !== 3 && fishLineOut(e.st) && !fishLineOut(f.st))) f.cdS = 1;
@@ -1360,19 +1368,21 @@ function poseFisher(f: Fisher, rig: PlayerRig, dt: number, hidden: boolean) {
   let aim: THREE.Vector3 | null = null;
   if (f.line && f.line.visible) { const la = (f.line.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array; aim = _fAim.set(la[3], la[4], la[5]); }
   applyFishPose(rig, f.pose, f.rod, inp, 0, aim, dt);
-  // 線＋浮標／假魚：拋多遠、往哪拋就落在哪
-  // 線在水裡、或正在甩竿（知道落點了）：線頭跟自己畫面一樣飛出去
-  const lineOn = !hidden && (fishLineOut(f.st) || ((f.st & 15) === 3 && f.cd > 0));
-  const show = !hidden && (f.st & 15) === 7 && !!f.sp;
+  // 線＋浮標／假魚：拋多遠、往哪拋就落在哪；持竿／蓄力也垂一小段（跟自己畫面一樣）
+  const phase = f.st & 15;
+  const hangOn = phase === 1 || phase === 2;
+  const lineOn = !hidden && (fishLineOut(f.st) || (phase === 3 && f.cd > 0) || hangOn);
+  const show = !hidden && phase === 7 && !!f.sp;
   if ((lineOn || show) && !f.line && D) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     f.line = new THREE.LineSegments(g, fisherLineMat ??= makeFishLineMat()); f.line.frustumCulled = false; D.scene.add(f.line);
   }
   if (lineOn && !f.bob && D) {
     f.bob = new THREE.Mesh(fisherBobGeo ??= new THREE.SphereGeometry(0.07, 8, 6), fisherFloatMat ??= new THREE.MeshLambertMaterial({ color: 0xe8432e }));
+    f.bob.rotation.order = 'YXZ';
     D.scene.add(f.bob);
   }
-  if (f.bob) f.bob.visible = lineOn && (f.st & 15) !== 5;
+  if (f.bob) f.bob.visible = lineOn && phase !== 5;
   updateFisherCatch(f, show, rig);
   if (!f.line) return;
   f.line.visible = lineOn || show;
@@ -1398,14 +1408,18 @@ function poseFisher(f: Fisher, rig: PlayerRig, dt: number, hidden: boolean) {
       arr[3] = _ft.x; arr[4] = _ft.y - HOIST_TIP_DROP; arr[5] = _ft.z;
       if (f.fish) { f.fish.position.set(_ft.x + Math.sin(t * 3.1) * 0.04, _ft.y - HOIST_TIP_DROP - L * 0.5, _ft.z); f.fish.rotation.set(0, f.hangYaw + f.hangT * 1.6, Math.PI / 2 + Math.sin(t * 7) * 0.12); }
     }
+  } else if (hangOn) {
+    hangLineEnd(_ft.x, _ft.y, _ft.z, t, phase === 2 ? chargePower(t - f.stT) : 0, _fly);
+    arr[3] = _fly.x; arr[4] = _fly.y; arr[5] = _fly.z;
+    if (f.bob?.visible) placeFisherBob(f, true, f.boat ? f.boatH + f.ch : f.ch, _fEnd.set(_fly.x, _fly.y, _fly.z));
   } else {
     // 甩竿中：落點＝送來的拋竿距離（線頭沿拋物線飛過去）；之後線長跟著收線慢慢變
-    if ((f.st & 15) === 3 && f.cd > 0) f.cdS = f.cd;
+    if (phase === 3 && f.cd > 0) f.cdS = f.cd;
     else f.cdS += (f.cd - f.cdS) * (1 - Math.exp(-3 * dt));
     const heading = f.boat ? f.boatH + f.ch : f.ch;
     fishLineEnd(rig.outer.position.x, rig.outer.position.z, heading, Math.max(0.8, f.cdS), _fe);
     let ex = _fe.x, ez = _fe.z;
-    if ((f.st & 15) === 5) {
+    if (phase === 5) {
       // 拉魚：魚左右衝、偶爾濺水花；路亞往左右拉＝魚在另一邊衝（跟對方自己畫面一樣），線頭平順偏過去
       const side = remoteFightSide(f.pose.steer, (f.st & 16) !== 0, Math.sin(t * 1.3 + f.stT), f.tnS);
       ex += Math.cos(heading) * side; ez -= Math.sin(heading) * side;
@@ -1414,27 +1428,68 @@ function poseFisher(f: Fisher, rig: PlayerRig, dt: number, hidden: boolean) {
       if (f.splT <= 0) { f.splT = 1.0 + Math.random() * 0.5; splash(ex, ez, 0.12 + 0.22 * f.tnS); }
       // 記住最後拉魚的水面點：釣上來時魚從這裡破水被吊起來
       f.lfx = ex; f.lfz = ez; f.lfT = t;
-    } else if ((f.st & 15) === 6 || (f.st & 15) === 4) {
+    } else if (phase === 6 || phase === 4) {
       // 收線左右帶竿：假魚跟著竿子輕輕偏過去（比拉魚的 2.2 m 小很多，看起來是在控線不是在搏鬥）；放開收線就跟著慢慢回正
       const side = remoteReelSide(f.pose.steer, (f.st & 16) !== 0, f.cdS);
       ex += Math.cos(heading) * side; ez -= Math.sin(heading) * side;
     }
     let wy = PB.waterY + 0.03 + Math.sin(t * 2.2 + f.stT) * 0.015;
-    if ((f.st & 15) === 3) {
+    if (phase === 3) {
       // 甩竿：線頭跟自己畫面一樣，竿子甩到放手點才出去，沿拋物線飛到落點（飛行時間看拋多遠）
       castFlyPoint(_ft.x, _ft.y, _ft.z, ex, PB.waterY + 0.04, ez, (t - f.stT - CAST_RELEASE_S) / castFlyDur(f.cd), _fly);
       ex = _fly.x; wy = _fly.y; ez = _fly.z;
     }
     arr[3] = ex; arr[4] = wy; arr[5] = ez;
-    if (f.bob?.visible) {
-      f.bob.position.set(ex, wy, ez);
-      const lure = (f.st & 16) !== 0;
-      const m = lure ? (fisherLureMat ??= new THREE.MeshLambertMaterial({ color: 0xd8e0e8 })) : fisherFloatMat!;
-      if (f.bob.material !== m) f.bob.material = m;
-      f.bob.scale.setScalar(lure ? 0.75 : 1);
-    }
+    if (f.bob?.visible) placeFisherBob(f, false, heading, _fEnd.set(ex, wy, ez));
   }
   a.needsUpdate = true;
+}
+
+/** 別人線頭：有同步到的餌／假魚就掛模型，否則浮標／銀球；線接線眼 */
+function placeFisherBob(f: Fisher, hang: boolean, heading: number, end: THREE.Vector3) {
+  const bob = f.bob; if (!bob) return;
+  const item = f.tackle;
+  const key = item || '';
+  const want = key ? (hang ? `h:${key}` : key) : ((f.st & 16) ? 'lureball' : 'float');
+  if (want !== f.bobKey) {
+    f.bobKey = want;
+    if (key) {
+      const geo = tackleGeometry(key);
+      if (geo) {
+        bob.geometry = geo;
+        bob.material = fishMaterial();
+      } else { f.bobKey = ''; }
+    }
+    if (!f.bobKey || f.bobKey === 'lureball' || f.bobKey === 'float') {
+      f.bobKey = (f.st & 16) ? 'lureball' : 'float';
+      bob.geometry = fisherBobGeo ??= new THREE.SphereGeometry(0.07, 8, 6);
+      bob.material = f.bobKey === 'lureball'
+        ? (fisherLureMat ??= new THREE.MeshLambertMaterial({ color: 0xd8e0e8 }))
+        : (fisherFloatMat ??= new THREE.MeshLambertMaterial({ color: 0xe8432e }));
+      bob.scale.setScalar(f.bobKey === 'lureball' ? 0.75 : 1);
+      bob.rotation.set(0, 0, 0);
+      bob.position.copy(end);
+      return;
+    }
+  }
+  if (key && f.bobKey && f.bobKey !== 'lureball' && f.bobKey !== 'float') {
+    if (hang) {
+      bob.rotation.y = Math.sin(t * 0.95) * 0.4;
+      bob.rotation.x = Math.sin(t * 1.35) * 0.05;
+      bob.rotation.z = Math.PI / 2 + Math.sin(t * 1.65) * 0.1;
+      bob.scale.setScalar(hangTackleScale(key));
+    } else {
+      const fly = (f.st & 15) === 3;
+      bob.rotation.y = fly ? heading + Math.PI / 2 : heading - Math.PI / 2;
+      bob.rotation.x = -0.06 + Math.sin(t * 2.4) * 0.04;
+      bob.rotation.z = Math.sin(t * 2.2 + f.stT) * 0.08;
+      bob.scale.setScalar(isLure(key) ? lineTackleScale(key) : hangTackleScale(key));
+    }
+    const tie = tackleTieLocal(key);
+    _fTie.set(tie.x, tie.y, tie.z).multiplyScalar(bob.scale.x);
+    _fTie.applyEuler(bob.rotation);
+    bob.position.copy(end).sub(_fTie);
+  } else bob.position.copy(end);
 }
 /**
  * 秀漁獲的魚（魚種模型共用、材質共用；換魚種才換幾何）。

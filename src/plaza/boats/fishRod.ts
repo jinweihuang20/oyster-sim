@@ -44,10 +44,10 @@ export function rodBendAngle(y: number, L: number, bend: number, rigid = ROD_RIG
 }
 
 /**
- * 釣魚線材質：細細一條（半透明深灰藍，看起來比實心線細），海面、天空前面都還看得到。
+ * 釣魚線材質：細細一條（半透明淺灰藍，像透明母線；太深會像黑線）。
  * 本機每人一份（closeFish 會 dispose）；別人的線共用一份。
  */
-export const FISH_LINE = { color: 0x1a232d, opacity: 0.6 };
+export const FISH_LINE = { color: 0xb8c4d0, opacity: 0.55 };
 export function makeFishLineMat() {
   return new THREE.LineBasicMaterial({ color: FISH_LINE.color, transparent: true, opacity: FISH_LINE.opacity, depthWrite: false });
 }
