@@ -31,6 +31,9 @@ describe('蚵仔品種表', () => {
       expect(k.desc.length).toBeGreaterThan(8);
     }
   });
+  it('圖鑑裡的蚵是剝出來的肉：名字、說明、反應句都不寫殼和藤壺', () => {
+    for (const k of OY_KINDS) for (const w of ['殼', '藤壺']) expect((k.name + k.desc + k.line).includes(w), `${k.name}：${w}`).toBe(false);
+  });
   it('圖鑑排序：普通 → 少見 → 稀有 → 傳說，同級照表的順序', () => {
     const o = oyDexOrder();
     for (let i = 1; i < o.length; i++) expect(o[i].tier).toBeGreaterThanOrEqual(o[i - 1].tier);

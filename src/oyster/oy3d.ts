@@ -1,10 +1,11 @@
 /**
- * 蚵仔圖鑑的 3D：共用一個離屏 WebGLRenderer（要用才開、關圖鑑就 release），畫到 2D canvas／縮圖 dataURL。
+ * 蚵仔圖鑑的 3D（剝出來的蚵仔肉，模型在 oyMeat.ts）：共用一個離屏 WebGLRenderer（要用才開、關圖鑑就 release），畫到 2D canvas／縮圖 dataURL。
  * 檢視器只跟著手指拖曳轉，放開就停（不自己轉、沒在動就不重畫）。
  */
 import * as THREE from 'three';
 import { OY_BY_ID } from './oyKinds';
-import { oyGeometry, oyMaterials, oySilMaterials, disposeOyGeometries } from './oyModel';
+import { oySilMaterials } from './oyModel';
+import { oyMeatGeometry, oyMeatMaterials, disposeMeatGeometries } from './oyMeat';
 
 let R3: THREE.WebGLRenderer | null = null;
 let scene: THREE.Scene | null = null;
@@ -40,14 +41,14 @@ function ensure(w: number, h: number) {
 /** 畫一顆（yaw 繞直立軸、pitch 俯角）；sil＝還沒收集的剪影；fill＝佔畫面比例（小蚵畫小一點） */
 function shoot(id: string, w: number, h: number, yaw: number, pitch: number, sil: boolean, fill = 1) {
   const k = OY_BY_ID[id]; if (!k) throw new Error('no oyster');
-  const geo = oyGeometry(id); if (!geo) throw new Error('no oyster');
+  const geo = oyMeatGeometry(id); if (!geo) throw new Error('no oyster');
   const { R, S, C, M } = ensure(w, h);
-  M.geometry = geo; M.material = sil ? oySilMaterials() : oyMaterials(k.model.mat);
+  M.geometry = geo; M.material = sil ? oySilMaterials() : oyMeatMaterials(k.meat.mat);
   M.rotation.set(0, yaw, 0);
   C.aspect = w / h;
   const half = Math.min((C.fov * Math.PI) / 360, Math.atan(Math.tan((C.fov * Math.PI) / 360) * C.aspect));
   const r = geo.boundingSphere!.radius;
-  const d = (r * 1.04) / Math.sin(half) / Math.max(0.1, fill * (k.model.view ?? 1));
+  const d = (r * 1.04) / Math.sin(half) / Math.max(0.1, fill * (k.meat.view ?? 1));
   C.position.set(0, Math.sin(pitch) * d, Math.cos(pitch) * d); C.lookAt(0, 0, 0);
   C.near = Math.max(0.01, d - 2); C.far = d + 2; C.updateProjectionMatrix();
   R.setClearColor(0x000000, 0); R.clear();
@@ -134,6 +135,6 @@ export function releaseOy3d() {
   if (!R3) return;
   try { R3.dispose(); R3.forceContextLoss(); } catch { /* */ }
   R3 = null; scene = null; cam = null; mesh = null; glLost = false;
-  disposeOyGeometries();
+  disposeMeatGeometries();
 }
 export const oy3dDbg = () => ({ live: !!R3, thumbs: thumbs.size });

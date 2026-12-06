@@ -12,15 +12,15 @@
 import * as THREE from 'three';
 import { OY_BY_ID, type OyFace, type OyModelSpec, type OyShape } from './oyKinds';
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 const _c = new THREE.Color(), _c2 = new THREE.Color();
-function mix(a: number, b: number, k: number) { _c.setHex(a); _c2.setHex(b); _c.lerp(_c2, Math.max(0, Math.min(1, k))); return _c.getHex(); }
-function hash(a: number, b: number, c = 0) { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+export function mix(a: number, b: number, k: number) { _c.setHex(a); _c2.setHex(b); _c.lerp(_c2, Math.max(0, Math.min(1, k))); return _c.getHex(); }
+export function hash(a: number, b: number, c = 0) { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const TAU = Math.PI * 2;
 
 /** 兩組三角形（殼／配件）；可套一個變換矩陣（第二顆殼、打開的上蓋用） */
-class Buf {
+export class Buf {
   pos: number[][] = [[], []]; col: number[][] = [[], []];
   g = 0; xf: THREE.Matrix4 | null = null;
   private v = new THREE.Vector3();
@@ -44,7 +44,7 @@ const TAIWAN: [number, number][] = [
   [120.62, 22.3], [120.4, 22.5], [120.28, 22.62], [120.15, 22.9], [120.08, 23.1], [120.12, 23.45], [120.2, 23.8],
   [120.32, 24.08], [120.5, 24.35], [120.7, 24.6], [120.9, 24.8], [121.05, 25.03], [121.25, 25.13], [121.42, 25.22],
 ];
-function outline(shape: OyShape): [number, number][] {
+export function outline(shape: OyShape): [number, number][] {
   const out: [number, number][] = [];
   const N = 480;
   if (shape === 'taiwan') {
@@ -73,7 +73,7 @@ function outline(shape: OyShape): [number, number][] {
   return out;
 }
 /** 輪廓 → 以外框中心為原點、每個角度的半徑（射線打輪廓，取最遠交點） */
-function radiusTable(pts: [number, number][], K: number): { R: Float64Array; cx: number; cz: number } {
+export function radiusTable(pts: [number, number][], K: number): { R: Float64Array; cx: number; cz: number } {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -97,7 +97,7 @@ function radiusTable(pts: [number, number][], K: number): { R: Float64Array; cx:
 }
 
 // ---------- 殼面 ----------
-type Shell = {
+export type Shell = {
   /** 角度 → 輪廓半徑 */
   rAt: (a: number) => number;
   seam: (a: number) => number;
@@ -145,12 +145,12 @@ function makeShell(sp: OyModelSpec): Shell {
 }
 
 type Surf = 'top' | 'inner';
-type Ctx = { b: Buf; sh: Shell; sp: OyModelSpec; lo: boolean;
+export type Ctx = { b: Buf; sh: Shell; sp: OyModelSpec; lo: boolean;
   /** 臉的上方（XZ 平面上的方向）與右方 */
   up: [number, number]; right: [number, number] };
 
 /** 殼面上一點（x,z）→ 位置與法線 */
-function surfAt(sh: Shell, x: number, z: number, which: Surf): { p: V3; n: V3 } {
+export function surfAt(sh: Shell, x: number, z: number, which: Surf): { p: V3; n: V3 } {
   const f = (xx: number, zz: number) => {
     const a = Math.atan2(zz, xx), r = Math.hypot(xx, zz), u = clamp(r / sh.rAt(a), 0, 0.985);
     return which === 'top' ? sh.top(u, a) : sh.inner(u, a);
@@ -237,7 +237,7 @@ function buildValves(c: Ctx, opts: { openTop?: boolean } = {}) {
 }
 
 // ---------- 小幾何 ----------
-function cone(b: Buf, p: V3, n: V3, r0: number, r1: number, h: number, colA: number, colB: number, top: number, seg = 8) {
+export function cone(b: Buf, p: V3, n: V3, r0: number, r1: number, h: number, colA: number, colB: number, top: number, seg = 8) {
   const N = new THREE.Vector3(...n).normalize();
   const T = new THREE.Vector3(1, 0, 0); if (Math.abs(N.x) > 0.9) T.set(0, 0, 1);
   const U = new THREE.Vector3().crossVectors(N, T).normalize(); T.crossVectors(U, N).normalize();
@@ -249,7 +249,7 @@ function cone(b: Buf, p: V3, n: V3, r0: number, r1: number, h: number, colA: num
     b.tri(at(r1, a0, h), at(r1, a1, h), c, top);
   }
 }
-function blob(b: Buf, p: V3, rx: number, ry: number, rz: number, col: (k: number) => number, detail = 1) {
+export function blob(b: Buf, p: V3, rx: number, ry: number, rz: number, col: (k: number) => number, detail = 1) {
   const g = new THREE.IcosahedronGeometry(1, detail);
   const a = g.attributes.position;
   for (let i = 0; i < a.count; i += 3) {
@@ -259,7 +259,7 @@ function blob(b: Buf, p: V3, rx: number, ry: number, rz: number, col: (k: number
   g.dispose();
 }
 /** 管子（沿 3D 點），截面 6 邊 */
-function tube(b: Buf, pts: V3[], rad: (t: number) => number, col: (k: number) => number, seg = 6) {
+export function tube(b: Buf, pts: V3[], rad: (t: number) => number, col: (k: number) => number, seg = 6) {
   const V = pts.map(p => new THREE.Vector3(...p));
   const rings: V3[][] = [];
   let prevN = new THREE.Vector3(0, 1, 0);
@@ -281,7 +281,7 @@ function tube(b: Buf, pts: V3[], rad: (t: number) => number, col: (k: number) =>
 }
 
 // ---------- 五官（畫在殼面上、微微凸起） ----------
-function face(c: Ctx, cx: number, cz: number, sc: number, which: Surf) {
+export function face(c: Ctx, cx: number, cz: number, sc: number, which: Surf) {
   const { b, sh } = c;
   const toW = (fx: number, fy: number) => [cx + (fx * c.right[0] + fy * c.up[0]) * sc, cz + (fx * c.right[1] + fy * c.up[1]) * sc] as [number, number];
   const on = (fx: number, fy: number, lift: number): V3 => { const [x, z] = toW(fx, fy); const s = surfAt(sh, x, z, which); return [s.p[0] + s.n[0] * lift, s.p[1] + s.n[1] * lift, s.p[2] + s.n[2] * lift]; };
