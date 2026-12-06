@@ -89,8 +89,18 @@ let nextWave: SurgeNext | null = null;
 export const getNextWave = () => nextWave;
 export const setNextWave = (n: SurgeNext | null) => { nextWave = n; };
 
-/** 開始畫面：HTTP /s/plaza/fish-surge/next 的內容 */
-export type SurgeNextInfo = { next: SurgeNext | null; slots: { hm: string; kind: SurgeKind | 0 }[] };
+/** 開始畫面：HTTP /s/plaza/fish-surge/next 的內容。active／startAt／endAt 是後來加的，舊伺服器沒有。 */
+export type SurgeNextInfo = {
+  next: SurgeNext | null;
+  slots: { hm: string; kind: SurgeKind | 0 }[];
+  /** 目前有魚群（預告中或進行中）；舊伺服器沒這個欄位＝false */
+  active?: boolean;
+  kind?: SurgeKind | 0;
+  startAt?: number;
+  endAt?: number;
+  left?: number;
+  max?: number;
+};
 export function normNextInfo(o: unknown): SurgeNextInfo | null {
   if (!o || typeof o !== 'object') return null;
   const nx = normNext(g(o, 'nextAt'), g(o, 'nextKind'));
@@ -106,10 +116,47 @@ export function normNextInfo(o: unknown): SurgeNextInfo | null {
     }
     slots.sort((a, b) => a.hm.localeCompare(b.hm));
   }
-  return { next: nx, slots };
+  const ck = num(g(o, 'kind'), 0);
+  return {
+    next: nx, slots,
+    active: !!g(o, 'active'),
+    kind: ck === 1 || ck === 2 || ck === 3 ? ck : 0,
+    startAt: num(g(o, 'startAt')),
+    endAt: num(g(o, 'endAt')),
+    left: g(o, 'left') == null ? undefined : num(g(o, 'left')),
+    max: g(o, 'max') == null ? undefined : num(g(o, 'max')),
+  };
 }
-/** 釣魚卡副標第一行：種類知道就「下一波 22:00 巨物出沒」，不知道寫「下一波魚群 20:40」；沒有下一波＝空字串（畫面改回「直達廣場碼頭」） */
+/** 正在發生／快到了的副標：head 一定顯示，remain 是「・剩12分」或「・快結束」（窄螢幕可拿掉）。沒有進行中＝null（舊伺服器也是）。 */
+export function startCardLiveParts(info: SurgeNextInfo | null, now: number): { head: string; remain: string } | null {
+  if (!info?.active) return null;
+  const kind = info.kind;
+  if (kind !== 1 && kind !== 2 && kind !== 3) return null;
+  const name = SURGE_KIND_NAME[kind];
+  const startAt = info.startAt ?? 0;
+  const endAt = info.endAt ?? 0;
+  if (startAt > now) return { head: `魚群快來了・${name}`, remain: '' };
+  if (endAt <= now || (info.left != null && info.left <= 0)) return null;
+  const mins = Math.floor((endAt - now) / 60_000);
+  return { head: `魚群來了！${name}`, remain: mins >= 1 ? `・剩${mins}分` : '・快結束' };
+}
+/** 下一次該重抓的時間（預告變進行中、剩不到 1 分鐘、結束）；沒有＝0 */
+export function startCardRefreshAt(info: SurgeNextInfo | null, now: number): number {
+  if (!info?.active) return 0;
+  const startAt = info.startAt ?? 0, endAt = info.endAt ?? 0;
+  const pts: number[] = [];
+  if (startAt > now) pts.push(startAt);
+  else {
+    const almost = endAt - 60_000;
+    if (almost > now) pts.push(almost);
+    if (endAt > now) pts.push(endAt);
+  }
+  return pts.length ? Math.min(...pts) : 0;
+}
+/** 釣魚卡副標第一行：魚群進行中／預告中優先；否則種類知道就「下一波 22:00 巨物出沒」，不知道寫「下一波魚群 20:40」；沒有下一波＝空字串（畫面改回「直達廣場碼頭」） */
 export function startCardNextText(info: SurgeNextInfo | null, now: number): string {
+  const live = startCardLiveParts(info, now);
+  if (live) return live.head + live.remain;
   if (!info?.next || info.next.at <= now) return '';
   return info.next.kind ? `下一波 ${fmtWhen(info.next.at, now)} ${SURGE_KIND_NAME[info.next.kind]}` : `下一波魚群 ${fmtWhen(info.next.at, now)}`;
 }

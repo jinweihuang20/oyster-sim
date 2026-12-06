@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HubConnectionState } from '@microsoft/signalr';
-import { normNext, fmtHm, fmtWhen, nextStripText, nextInfoText, normNextInfo, startCardNextText, startCardSlotsText, surgeEndMsg, normSurge, NEXT_STRIP_MS, type SurgeState } from './fishSurge';
+import { normNext, fmtHm, fmtWhen, nextStripText, nextInfoText, normNextInfo, startCardLiveParts, startCardNextText, startCardRefreshAt, startCardSlotsText, surgeEndMsg, normSurge, NEXT_STRIP_MS, type SurgeState } from './fishSurge';
 import { fetchSurgeNoteText } from './surgeNote';
 import { makeBoatNet } from './boatNet';
 
@@ -105,6 +105,80 @@ describe('開始畫面釣魚卡副標：HTTP /s/plaza/fish-surge/next', () => {
   it('副標文字沒有表情符號', () => {
     expect(EMOJI.test(startCardNextText(normNextInfo(body({ nextAt: L(22, 0), nextKind: 3 })), L(19, 0)))).toBe(false);
     expect(EMOJI.test(startCardSlotsText(normNextInfo(body())))).toBe(false);
+    const live = startCardNextText(normNextInfo(body({ active: true, kind: 2, startAt: L(19, 59), endAt: L(20, 12) })), L(20, 0));
+    expect(live).toBe('魚群來了！大魚覓食・剩12分');
+    expect(EMOJI.test(live)).toBe(false);
+    expect(EMOJI.test('魚群快來了・巨物出沒')).toBe(false);
+  });
+});
+
+describe('開始畫面釣魚卡副標：魚群正在發生', () => {
+  const body = (o: Record<string, unknown> = {}) => ({
+    now: 1, nextAt: L(22, 0), nextKind: 3, tz: 'Asia/Taipei',
+    goldenSlots: [{ time: '22:00', kind: 3, at: L(22, 0) }, { time: '20:00', kind: 2, at: L(20, 0) }], ...o,
+  });
+  const text = (o: Record<string, unknown>, now: number) => startCardNextText(normNextInfo(body(o)), now);
+
+  it('進行中：「魚群來了！大魚覓食・剩12分」；不到 1 分鐘改「快結束」；三種魚群同一句式', () => {
+    const now = L(20, 0);
+    expect(text({ active: true, kind: 2, startAt: L(19, 59), endAt: L(20, 12) }, now)).toBe('魚群來了！大魚覓食・剩12分');
+    expect(text({ active: true, kind: 1, startAt: L(19, 59), endAt: now + 5 * MIN }, now)).toBe('魚群來了！小魚群・剩5分');
+    expect(text({ active: true, kind: 3, startAt: L(19, 59), endAt: now + 8 * MIN }, now)).toBe('魚群來了！巨物出沒・剩8分');
+    expect(text({ active: true, kind: 2, startAt: now - 1000, endAt: now + 11 * MIN + 59_000 }, now)).toBe('魚群來了！大魚覓食・剩11分');
+    expect(text({ active: true, kind: 2, startAt: now - 1000, endAt: now + 59_999 }, now)).toBe('魚群來了！大魚覓食・快結束');
+    expect(text({ active: true, kind: 3, startAt: now - 1000, endAt: now + 1 }, now)).toBe('魚群來了！巨物出沒・快結束');
+  });
+
+  it('預告中：「魚群快來了・大魚覓食」，不寫剩幾分', () => {
+    const now = L(19, 59);
+    expect(text({ active: true, kind: 2, startAt: L(20, 0), endAt: L(20, 8) }, now)).toBe('魚群快來了・大魚覓食');
+    expect(text({ active: true, kind: 1, startAt: L(20, 0), endAt: L(20, 8) }, now)).toBe('魚群快來了・小魚群');
+    expect(text({ active: true, kind: 3, startAt: L(20, 0), endAt: L(20, 8) }, now)).toBe('魚群快來了・巨物出沒');
+  });
+
+  it('結束、庫存釣完、active 為假：改回下一波文字', () => {
+    const now = L(20, 10);
+    expect(text({ active: true, kind: 2, startAt: L(20, 0), endAt: L(20, 8) }, now)).toBe('下一波 22:00 巨物出沒');
+    expect(text({ active: true, kind: 2, startAt: L(20, 0), endAt: L(20, 20), left: 0 }, now)).toBe('下一波 22:00 巨物出沒');
+    expect(text({ active: false, kind: 2, startAt: L(20, 0), endAt: L(20, 20) }, now)).toBe('下一波 22:00 巨物出沒');
+  });
+
+  it('舊伺服器沒有 active 欄位：仍顯示下一波，不把進行中的字寫上去', () => {
+    expect(startCardNextText(normNextInfo(body()), L(19, 0))).toBe('下一波 22:00 巨物出沒');
+    expect(startCardLiveParts(normNextInfo(body()), L(19, 0))).toBeNull();
+    expect(startCardLiveParts(normNextInfo(body({ active: true, kind: 2, startAt: L(20, 0), endAt: L(20, 8) })), L(19, 0))).toEqual({ head: '魚群快來了・大魚覓食', remain: '' });
+  });
+
+  it('窄螢幕可拿掉 remain：進行中拆成 head＋「・剩12分／・快結束」，預告沒有 remain', () => {
+    const now = L(20, 0);
+    expect(startCardLiveParts(normNextInfo(body({ active: true, kind: 2, startAt: L(19, 59), endAt: L(20, 12) })), now)).toEqual({ head: '魚群來了！大魚覓食', remain: '・剩12分' });
+    expect(startCardLiveParts(normNextInfo(body({ active: true, kind: 3, startAt: now - 1000, endAt: now + 30_000 })), now)).toEqual({ head: '魚群來了！巨物出沒', remain: '・快結束' });
+    expect(startCardLiveParts(normNextInfo(body({ active: true, kind: 1, startAt: L(20, 1), endAt: L(20, 9) })), now)).toEqual({ head: '魚群快來了・小魚群', remain: '' });
+    // 最長的完整一句在 10px 字級下遠小於 360px，單行放得下
+    expect('魚群來了！巨物出沒・剩12分'.length).toBeLessThanOrEqual(16);
+  });
+
+  it('到開始、剩不到 1 分鐘、結束時會排出重抓時間；舊伺服器沒有', () => {
+    const now = L(19, 59);
+    expect(startCardRefreshAt(normNextInfo(body({ active: true, kind: 2, startAt: L(20, 0), endAt: L(20, 8) })), now)).toBe(L(20, 0));
+    expect(startCardRefreshAt(normNextInfo(body({ active: true, kind: 2, startAt: L(19, 59), endAt: L(20, 12) })), L(20, 0))).toBe(L(20, 11));
+    expect(startCardRefreshAt(normNextInfo(body({ active: true, kind: 2, startAt: L(19, 59), endAt: L(20, 8) })), L(20, 7, 6) + 30_000)).toBe(L(20, 8));
+    expect(startCardRefreshAt(normNextInfo(body()), L(19, 0))).toBe(0);
+  });
+
+  it('HTTP 回傳進行中時，fetch 組成進行中的字；舊伺服器／沒有欄位仍是下一波', async () => {
+    const json = (o: unknown, ok = true) => (async () => ({ ok, json: async () => o })) as unknown as typeof fetch;
+    expect(await fetchSurgeNoteText('x', json(body({ active: true, kind: 2, startAt: L(19, 59), endAt: L(20, 12) })), L(20, 0))).toEqual({
+      next: '魚群來了！大魚覓食・剩12分',
+      slots: '每天 20:00 大魚覓食・22:00 巨物出沒',
+      head: '魚群來了！大魚覓食',
+      remain: '・剩12分',
+      refreshAt: L(20, 11),
+    });
+    expect(await fetchSurgeNoteText('x', json(body()), L(19, 0))).toEqual({
+      next: '下一波 22:00 巨物出沒',
+      slots: '每天 20:00 大魚覓食・22:00 巨物出沒',
+    });
   });
 });
 

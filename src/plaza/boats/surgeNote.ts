@@ -1,10 +1,12 @@
 /**
- * 開始畫面「釣魚」卡副標：有下一波就寫「下一波 22:00 巨物出沒」（種類不知道則「下一波魚群 20:40」），
+ * 開始畫面「釣魚」卡副標：魚群正在發生就寫「魚群來了！大魚覓食・剩12分」（預告中「魚群快來了・大魚覓食」），
+ * 沒有進行中才寫下一波「下一波 22:00 巨物出沒」（種類不知道則「下一波魚群 20:40」）。
  * 夠寬再加第二行「每天 20:00 大魚覓食・22:00 巨物出沒」；窄螢幕寧願拿掉第二行，也不把 HH:mm 拆開。
+ * 第一行若仍擠不下，拿掉「・剩12分／・快結束」，留下「魚群來了！大魚覓食」。
  * 資料來自公開唯讀的 GET /s/plaza/fish-surge/next；時段文字從伺服器的 goldenSlots 組，不寫死；時間顯示裝置本地 HH:mm。
- * 舊伺服器（404）、連不上、格式不對、沒有下一波：副標回到「直達廣場碼頭」。
+ * 舊伺服器（沒有 active 欄位、404）、連不上、格式不對、沒有下一波：副標回到下一波或「直達廣場碼頭」。
  */
-import { normNextInfo, startCardNextText, startCardSlotsText } from './fishSurge';
+import { normNextInfo, startCardLiveParts, startCardNextText, startCardRefreshAt, startCardSlotsText } from './fishSurge';
 
 const SUB_ID = 'oFishSub';
 const FALLBACK = '直達廣場碼頭';
@@ -17,7 +19,7 @@ function apiBase() {
   return import.meta.env.DEV ? 'http://127.0.0.1:8787/s' : 'https://game-status.gwtech.org/s';
 }
 
-export type SurgeNoteParts = { next: string; slots: string };
+export type SurgeNoteParts = { next: string; slots: string; head?: string; remain?: string; refreshAt?: number };
 
 /** 把「明天 01:05」「12/9 20:00」「22:00」包成不換行，避免時間從中間被拆開 */
 const TIME_RE = /(明天\s+\d{1,2}:\d{2}|\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}|\d{1,2}:\d{2})/g;
@@ -44,12 +46,22 @@ function fitSlots(el: HTMLElement) {
   if (s.scrollWidth > s.clientWidth + 1) s.hidden = true;
 }
 
+/** 第一行擠不下就拿掉「・剩12分／・快結束」，版面位置不變 */
+function fitRemain(el: HTMLElement) {
+  const rem = el.querySelector('.fsRemain') as HTMLElement | null;
+  const next = el.querySelector('.fsNext') as HTMLElement | null;
+  if (!rem || !next) return;
+  rem.hidden = false;
+  if (!next.clientWidth) return;
+  if (next.scrollWidth > next.clientWidth + 1) rem.hidden = true;
+}
+
 function bindResize() {
   if (resizeBound || typeof window === 'undefined') return;
   resizeBound = true;
   window.addEventListener('resize', () => {
     const el = document.getElementById(SUB_ID);
-    if (el) fitSlots(el);
+    if (el) { fitSlots(el); fitRemain(el); }
   });
 }
 
@@ -59,7 +71,17 @@ function paint(parts: SurgeNoteParts) {
   el.replaceChildren();
   const next = document.createElement('span');
   next.className = 'fsNext';
-  appendWithNowrapTimes(next, parts.next || FALLBACK);
+  if (parts.head) {
+    appendWithNowrapTimes(next, parts.head);
+    if (parts.remain) {
+      const rem = document.createElement('span');
+      rem.className = 'fsRemain';
+      rem.textContent = parts.remain;
+      next.append(rem);
+    }
+  } else {
+    appendWithNowrapTimes(next, parts.next || FALLBACK);
+  }
   el.append(next);
   if (parts.slots) {
     const slots = document.createElement('span');
@@ -75,7 +97,7 @@ function paint(parts: SurgeNoteParts) {
     el.append(slots);
   }
   bindResize();
-  const run = () => fitSlots(el);
+  const run = () => { fitSlots(el); fitRemain(el); };
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
   else run();
 }
@@ -87,17 +109,33 @@ export async function fetchSurgeNoteText(base = apiBase(), fetchImpl: typeof fet
     const r = await fetchImpl(`${base}/plaza/fish-surge/next`, { mode: 'cors', cache: 'no-store' });
     if (!r.ok) return empty;
     const info = normNextInfo(await r.json());
-    return { next: startCardNextText(info, now), slots: startCardSlotsText(info) };
+    const live = startCardLiveParts(info, now);
+    const parts: SurgeNoteParts = { next: startCardNextText(info, now), slots: startCardSlotsText(info) };
+    if (live) { parts.head = live.head; parts.remain = live.remain; }
+    const refreshAt = startCardRefreshAt(info, now);
+    if (refreshAt) parts.refreshAt = refreshAt;
+    return parts;
   } catch { return empty; }
 }
 
-/** 抓一次並畫到釣魚卡副標（20 秒內不重抓，除非 force）。失敗＝「直達廣場碼頭」。 */
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleRefresh(when: number | undefined, base: string) {
+  if (refreshTimer !== undefined) { clearTimeout(refreshTimer); refreshTimer = undefined; }
+  if (!when) return;
+  const wait = when - Date.now();
+  if (wait <= 0) return;
+  refreshTimer = setTimeout(() => { refreshTimer = undefined; void refreshSurgeNote(true, base); }, Math.min(wait + 50, 2_000_000_000));
+}
+
+/** 抓一次並畫到釣魚卡副標（20 秒內不重抓，除非 force）。失敗＝「直達廣場碼頭」。進行中會在開始／剩不到 1 分鐘／結束時再抓一次。 */
 export async function refreshSurgeNote(force = false, base = apiBase()) {
   if (busy || typeof document === 'undefined') return;
   if (!force && at && Date.now() - at < REFRESH_MS) return;
   busy = true;
   try {
-    paint(await fetchSurgeNoteText(base));
+    const parts = await fetchSurgeNoteText(base);
+    paint(parts);
+    scheduleRefresh(parts.refreshAt, base);
     at = Date.now();
   } finally { busy = false; }
 }
