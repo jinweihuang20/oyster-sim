@@ -144,8 +144,8 @@ describe('魚群湧現限定魚', () => {
       expect(rq.hint).not.toContain(FISH_SPECIES.find(s => s.id === id)!.name);
     }
   });
-  it('客戶端版本 4：伺服器只給 v>=4 的客戶端湧現限定魚', () => {
-    expect(FISH_CLIENT_V).toBe(4);
+  it('客戶端版本 ≥4：伺服器只給 v>=4 的客戶端湧現限定魚', () => {
+    expect(FISH_CLIENT_V).toBeGreaterThanOrEqual(4);
     const p = ['/workspace/gss-fish-surge/StatsServer/Plaza/PlazaWorld.FishReq.cs', '/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.FishReq.cs'].find(f => existsSync(f));
     if (!p) return;
     const src = readFileSync(p, 'utf8');

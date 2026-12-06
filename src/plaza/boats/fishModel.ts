@@ -1235,15 +1235,60 @@ export function fishPhotoMaterial(id: string): THREE.MeshBasicMaterial | null {
   return m;
 }
 
-/** 秀漁獲／圖鑑以外的 3D 場景：3D 魚或照片平面；認不得的 id 回 null，不會丟例外 */
-export function makeFishMesh(id: string): THREE.Mesh | null {
+/**
+ * 金色異色：同一個魚模型，頂點色整組換成金色（靜態，沒有任何持續動畫）。
+ * 亮度保留（原本偏亮的地方＝亮金、偏暗的眼睛／背＝深琥珀），所以輪廓、腹背層次、眼睛都還在，不會變成一坨黃。
+ */
+const GOLD_DARK = [0.36, 0.22, 0.02], GOLD_LIGHT = [1.0, 0.84, 0.30];
+export function goldTintColors(src: ArrayLike<number>, out: Float32Array = new Float32Array(src.length)): Float32Array {
+  for (let i = 0; i + 2 < src.length; i += 3) {
+    // 亮度（0～1）：重一點的綠色權重；壓一下對比，讓暗色魚（黑鯛、鮪）金色也夠亮
+    const l = Math.min(1, Math.max(0, Math.pow(0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2], 0.7)));
+    for (let c = 0; c < 3; c++) out[i + c] = GOLD_DARK[c] + (GOLD_LIGHT[c] - GOLD_DARK[c]) * l;
+  }
+  return out;
+}
+const goldCache = new Map<string, THREE.BufferGeometry>();
+/** 金色版的幾何（同一種魚只做一次；照片魚沒有頂點色，走 goldPhotoMaterial） */
+export function goldFishGeometry(id: string): THREE.BufferGeometry | null {
+  if (isPhotoFish(id)) return null;
+  let g = goldCache.get(id); if (g) return g;
+  const src = fishGeometry(id) ?? (id ? fishGeometry(FISH_FALLBACK_MODEL) : null);
+  if (!src) return null;
+  g = src.clone();
+  const col = g.getAttribute('color') as THREE.BufferAttribute | undefined;
+  if (col && col.itemSize >= 3) {
+    const n = col.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = col.getX(i); a[i * 3 + 1] = col.getY(i); a[i * 3 + 2] = col.getZ(i); }
+    g.setAttribute('color', new THREE.BufferAttribute(goldTintColors(a), 3));
+  }
+  goldCache.set(id, g);
+  return g;
+}
+/** 照片魚的金色：同一張圖乘上金色（靜態色調） */
+const goldPhotoMats = new Map<string, THREE.MeshBasicMaterial>();
+export function goldPhotoMaterial(id: string): THREE.MeshBasicMaterial | null {
+  const base = fishPhotoMaterial(id);
+  if (!base) return null;
+  let m = goldPhotoMats.get(id); if (m) return m;
+  m = base.clone(); m.color.setHex(0xffd24a);
+  goldPhotoMats.set(id, m);
+  // 圖還沒載入完：載入後把同一張貼圖接上來
+  let tries = 0;
+  const sync = () => { if (base.map) { m!.map = base.map; m!.needsUpdate = true; } else if (++tries < 600) requestAnimationFrame(sync); };
+  if (typeof requestAnimationFrame === 'function') sync(); else m.map = base.map;
+  return m;
+}
+
+/** 秀漁獲／圖鑑以外的 3D 場景：3D 魚或照片平面；認不得的 id 回 null，不會丟例外。gold＝金色異色（金色幾何／色調，靜態） */
+export function makeFishMesh(id: string, gold = false): THREE.Mesh | null {
   if (isPhotoFish(id)) {
-    const geo = photoFishGeometry(id), mat = fishPhotoMaterial(id);
+    const geo = photoFishGeometry(id), mat = gold ? goldPhotoMaterial(id) : fishPhotoMaterial(id);
     if (!geo || !mat) return null;
     return new THREE.Mesh(geo, mat);
   }
   // 不認得的魚（伺服器比這版客戶端新）：用一般魚的樣子代替，不要整條不見
-  const geo = fishGeometry(id) ?? (id ? fishGeometry(FISH_FALLBACK_MODEL) : null);
+  const geo = (gold ? goldFishGeometry(id) : null) ?? fishGeometry(id) ?? (id ? fishGeometry(FISH_FALLBACK_MODEL) : null);
   if (!geo) return null;
   return new THREE.Mesh(geo, fishMaterial());
 }
@@ -1257,6 +1302,10 @@ export function fishGeometry(id: string) {
 export function disposeFishGeometries() {
   for (const g of cache.values()) g.dispose();
   cache.clear();
+  for (const g of goldCache.values()) g.dispose();
+  goldCache.clear();
+  for (const m of goldPhotoMats.values()) m.dispose();
+  goldPhotoMats.clear();
   mat?.dispose(); mat = null;
   silMat?.dispose(); silMat = null;
   for (const m of photoMats.values()) m.dispose();

@@ -18,6 +18,7 @@ import { FISH, FishSM, ITEM_NAME, LURE_TIP, TROLL_LURES, castAimYaw, isLure, isS
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
 import { makeFishMesh, fishMaterial, FISH_TIER } from './fishModel';
+import { goldRecord, goldNamePrefix, fishBigText, GOLD_LABEL } from './fishGold';
 import { tackleGeometry } from '../../shop/tackleModel';
 import { hangLineEnd, hangTackleKey, hangTackleScale, lineTackleKey, lineTackleScale, tackleTieLocal } from './lineTackle';
 import { encodeTackleTn } from './fishTackleSync';
@@ -106,8 +107,9 @@ const num = (v: unknown, d = 0) => { const n = Number(v); return Number.isFinite
 const dbgLast: Record<string, unknown> = {};
 const g = (o: any, k: string) => o?.[k] ?? o?.[k[0].toUpperCase() + k.slice(1)];
 const TIER: readonly string[] = FISH_TIER;
-type HoldFish = { sp: string; name: string; tier: number; kg: number; val: number };
-const normFish = (o: any): HoldFish | null => o ? { sp: String(g(o, 'sp') ?? ''), name: String(g(o, 'name') ?? ''), tier: num(g(o, 'tier')), kg: num(g(o, 'kg')), val: num(g(o, 'val')) } : null;
+export type HoldFish = { sp: string; name: string; tier: number; kg: number; val: number; gold: boolean };
+/** 伺服器的一條魚。gold＝金色異色（舊伺服器沒有這個欄位＝false；val 已經是伺服器算好的最終賣價，金色 ×3，客戶端不自己算） */
+export const normFish = (o: any): HoldFish | null => o ? { sp: String(g(o, 'sp') ?? ''), name: String(g(o, 'name') ?? ''), tier: num(g(o, 'tier')), kg: num(g(o, 'kg')), val: num(g(o, 'val')), gold: g(o, 'gold') === true } : null;
 
 let C: FishCtx | null = null;
 const sm = new FishSM();
@@ -433,10 +435,12 @@ async function fetchState() {
   const ch = chDex || chSeen;
   if (panelOn && (panelTab !== 'dex' || ch)) renderPanel();
 }
-export function onFishBig(e: { connId: string; nick: string; name: string; kg: number; tier?: number }) {
+export function onFishBig(e: { connId: string; nick: string; name: string; kg: number; tier?: number; gold?: boolean }) {
   if (!C) return;
   const giant = num(e.tier) >= 3;
-  rewardToast(`${e.nick || '有人'} 釣到${giant ? '巨物' : '傳說魚'}：${e.name}`, `${e.kg.toFixed(1)} kg`, 'feed', `fishbig:${e.connId}:${e.kg}`, giant ? 6 : undefined);
+  // 金色：「XXX 釣到了金色的 絲鯊 123.4 公斤」；一般傳說魚／巨物照舊
+  const tx = fishBigText(e);
+  rewardToast(tx.label, tx.amount, 'feed', `fishbig:${e.connId}:${e.kg}`, giant || e.gold ? 6 : undefined, !!e.gold);
 }
 
 // ---------------- 進出釣魚模式 ----------------
@@ -577,8 +581,8 @@ async function castOnServer(n: NonNullable<ReturnType<FishCtx['net']>>, p: numbe
   }
   return r;
 }
-/** 客戶端釣魚版本：2＝認得 2026-11-30 新魚種（伺服器 FishCast2 才會給新魚）；3＝再加白天 10 種；4＝再加魚群湧現限定 3 種 */
-export const FISH_CLIENT_V = 4;
+/** 客戶端釣魚版本：2＝認得 2026-11-30 新魚種（伺服器 FishCast2 才會給新魚）；3＝再加白天 10 種；4＝再加魚群湧現限定 3 種；5＝認得金色異色（伺服器 FishGoldMinV＝5：版本 <5 的客戶端永遠不會中金色，舊伺服器不認得 5 也只是把牠當 ≥4 用，一樣沒有金色） */
+export const FISH_CLIENT_V = 5;
 const cast2 = { old: false };
 /** 拋竿：新伺服器用 FishCast2（帶版本）；舊伺服器沒有這個方法就退回 FishCast（之後都直接用舊的） */
 export async function fishCastV(n: Pick<BoatNet, 'fish'>, st: { old: boolean }, gear: Gear, item: ItemKey, p: number, h: number) {
@@ -613,7 +617,7 @@ async function doReel() {
   if (kind === 'hooked') {
     hooked = normFish(r.fish);
     // 中魚時伺服器就回了魚種：真的魚模型直接放進線頭的水裡（遠的時候沉在水下，拉近才浮上來翻騰）
-    if (hooked) ensureFishMesh(hooked.sp, hooked.kg);
+    if (hooked) ensureFishMesh(hooked.sp, hooked.kg, hooked.gold);
     try { navigator.vibrate?.(70); } catch { /* 不支援 */ }
     C.sfx('hit');
     // 駕駛中魚：自動舵機關掉，專心拉魚（乘客中魚不關）
@@ -633,7 +637,7 @@ async function doReel() {
     document.body.classList.add('fishFight');
     // 頭足類一上鉤就噴墨（位置在 drawGfx 拉扯那段算）
     inkT = hooked && isSquidSp(hooked.sp) ? 0 : 1e9;
-    toastTop(hooked && hooked.tier >= 3 ? '中魚！力道大得不得了……是巨物！穩住張力慢慢拉' : hooked && hooked.tier >= 2 ? '中魚！好重……是大傢伙！' : '中魚！按住「收線」，張力別到紅色' + (sm.fight?.lure ? '；魚往哪邊衝，搖桿就往反方向拉' : ''), 2.4);
+    toastTop(hooked?.gold ? `中魚！是${GOLD_LABEL}的！穩住張力慢慢拉` : hooked && hooked.tier >= 3 ? '中魚！力道大得不得了……是巨物！穩住張力慢慢拉' : hooked && hooked.tier >= 2 ? '中魚！好重……是大傢伙！' : '中魚！按住「收線」，張力別到紅色' + (sm.fight?.lure ? '；魚往哪邊衝，搖桿就往反方向拉' : ''), 2.4);
     return;
   }
   sm.reset();
@@ -669,12 +673,14 @@ async function endFight(kind: 'landed' | 'snap' | 'unhook') {
   // 魚從最後線頭那個水面點破水、沿線被吊到竿尖（不是直接出現在竿尖）
   showCatch(fish, fightX, fightZ);
   // 回放再錄到魚吊上來、掛在竿尖晃一下（約 2 秒）才收尾
-  recMeta = { sp: fish.sp, name: fish.name, kg: fish.kg, tier: fish.tier, player: '' };
+  recMeta = { sp: fish.sp, name: fish.name, kg: fish.kg, tier: fish.tier, player: '', gold: fish.gold };
   recEndT = t + REPLAY_TAIL_S;
   const d = dex.get(fish.sp);
   dex.set(fish.sp, { kg: Math.max(d?.kg ?? 0, fish.kg), n: (d?.n ?? 0) + 1 });
   fishDexMerge([{ sp: fish.sp, ...dex.get(fish.sp)! }]);
-  const tag = r.first ? '・新魚種' : r.record ? '・最大紀錄' : '';
+  // 金色另外記（首次日期、最重金色）；同一條也照一般釣獲算進圖鑑與最大紀錄
+  const gr = fish.gold ? goldRecord(fish.sp, fish.kg) : '';
+  const tag = gr === 'first' ? '・首條金色' : r.first ? '・新魚種' : r.record ? '・最大紀錄' : '';
   if (isSquidSp(fish.sp)) ffx?.inkPuff(fightX, PB.waterY + 0.05, fightZ, 1.2);
   const giant = fish.tier >= 3;
   const full = holdN >= FISH.holdMax;
@@ -683,8 +689,8 @@ async function endFight(kind: 'landed' | 'snap' | 'unhook') {
   cardTimer = setTimeout(() => {
     cardTimer = 0;
     C?.sfx('dock');
-    if (giant) toastTop(`釣到巨物：${fish.name}！`, 3);
-    rewardToast(`釣到${TIER[fish.tier] === '普通' ? '' : TIER[fish.tier] ?? ''} ${fish.name}${tag}`, `${fish.kg.toFixed(fish.kg < 10 ? 2 : 1)} kg・約 ${money(fish.val)}`, 'mine', `fish:${Date.now()}`, giant ? 6 : undefined);
+    if (giant) toastTop(`釣到${fish.gold ? `${GOLD_LABEL}的` : ''}巨物：${fish.name}！`, 3);
+    rewardToast(`釣到${TIER[fish.tier] === '普通' ? '' : TIER[fish.tier] ?? ''} ${goldNamePrefix(fish.gold)}${fish.name}${tag}`, `${fish.kg.toFixed(fish.kg < 10 ? 2 : 1)} kg・約 ${money(fish.val)}`, 'mine', `fish:${Date.now()}`, giant ? 6 : undefined, fish.gold);
     if (full) toast('魚獲滿了！回碼頭賣魚', '#ffd76a', 2);
     showCatchCard(fish);
   }, Math.round(HOIST_S * HOIST_CARD_U * 1000));
@@ -1242,7 +1248,7 @@ function startReplay() {
   document.body.append(el);
   document.body.classList.add('fishReplayOn');
   reelHeld = false; reelFeel?.release();
-  const f = makeFishMesh(c.meta.sp);
+  const f = makeFishMesh(c.meta.sp, !!c.meta.gold);
   if (f && gfx) { f.scale.setScalar(fishLenM(c.meta.kg)); f.visible = false; gfx.g.add(f); r.fish = f; }
   rpUi(r);
 }
@@ -1482,27 +1488,27 @@ function drawReplay(dt: number) {
 }
 
 // ---------------- 人物動作＋釣竿（在人物擺好姿勢之後才呼叫） ----------------
-let catchT = 0, catchSp = '', catchKg = 0;
+let catchT = 0, catchSp = '', catchKg = 0, catchGold = false;
 /**
  * 魚模型（一條）：拉扯中在線頭水裡 → 釣上來從水面吊到竿尖 → 掛著晃 → 收掉。
  * 魚種幾何／材質是共用快取（fishModel），這裡只 new 一個 Mesh、用完 removeFromParent，不會漏 GPU 記憶體。
  */
-let fishMesh: THREE.Mesh | null = null, fishMeshSp = '', fishLen = 0.4, fishYaw = 0, fishDep = 1;
+let fishMesh: THREE.Mesh | null = null, fishMeshSp = '', fishMeshGold = false, fishLen = 0.4, fishYaw = 0, fishDep = 1;
 let hangT = 0, hangYaw = 0, hoistDrip = false, cardTimer: ReturnType<typeof setTimeout> | 0 = 0;
 const hoist = newHoist();
 const _mouth = { x: 0, y: 0, z: 0 }, _ctr = { x: 0, y: 0, z: 0 };
-function ensureFishMesh(sp: string, kg: number) {
+function ensureFishMesh(sp: string, kg: number, gold = false) {
   if (!gfx || !sp) return false;
   fishLen = fishLenM(kg);
-  if (fishMesh && fishMeshSp === sp) { fishMesh.scale.setScalar(fishLen); return true; }
+  if (fishMesh && fishMeshSp === sp && fishMeshGold === gold) { fishMesh.scale.setScalar(fishLen); return true; }
   dropFishMesh();
-  const m = makeFishMesh(sp); if (!m) return false;
-  fishMesh = m; fishMeshSp = sp; fishDep = 1;
+  const m = makeFishMesh(sp, gold); if (!m) return false;
+  fishMesh = m; fishMeshSp = sp; fishMeshGold = gold; fishDep = 1;
   m.scale.setScalar(fishLen); m.visible = false;
   gfx.g.add(m);
   return true;
 }
-function dropFishMesh() { fishMesh?.removeFromParent(); fishMesh = null; fishMeshSp = ''; stopHoist(hoist); hoistDrip = false; }
+function dropFishMesh() { fishMesh?.removeFromParent(); fishMesh = null; fishMeshSp = ''; fishMeshGold = false; stopHoist(hoist); hoistDrip = false; }
 /** 魚跑掉：在魚的位置濺一下，模型收掉 */
 function escapeFish() {
   if (fishMesh?.visible && C) C.splash(fishMesh.position.x, fishMesh.position.z, 0.35);
@@ -1511,9 +1517,9 @@ function escapeFish() {
 /** 釣上來：從水面點 (wx, wz) 破水，吊到竿尖（沒給＝面前 1.8 m 的水面，測試用） */
 function showCatch(f: HoldFish, wx?: number, wz?: number) {
   if (!gfx) return;
-  catchSp = f.sp; catchKg = +f.kg.toFixed(2);
-  const had = !!fishMesh?.visible && fishMeshSp === f.sp;
-  if (!ensureFishMesh(f.sp, f.kg)) return;
+  catchSp = f.sp; catchKg = +f.kg.toFixed(2); catchGold = !!f.gold;
+  const had = !!fishMesh?.visible && fishMeshSp === f.sp && fishMeshGold === f.gold;
+  if (!ensureFishMesh(f.sp, f.kg, f.gold)) return;
   const o = origin(), fx = -Math.sin(castH), fz = -Math.cos(castH);
   const x = Number.isFinite(wx) ? wx! : o.x + fx * 1.8, z = Number.isFinite(wz) ? wz! : o.z + fz * 1.8;
   startHoist(hoist, x, PB.waterY + 0.02, z, had ? fishYaw : Math.atan2(fz, -fx));
@@ -1548,7 +1554,7 @@ function fillPoseIn() {
  * 每幀呼叫、填進既有物件，不配置。
  */
 export function fishSyncFill(out: FishSyncMsg) {
-  if (sm.phase === 'off') { out.st = 0; out.ch = 0; out.cd = 0; out.tn = 0; out.sp = ''; out.kg = 0; return out; }
+  if (sm.phase === 'off') { out.st = 0; out.ch = 0; out.cd = 0; out.tn = 0; out.sp = ''; out.kg = 0; out.gold = false; return out; }
   fillPoseIn();
   out.st = fishPoseCode(poseIn.phase, poseIn.reel, poseIn.lure, poseIn.steer);
   // 線頭的真實方向／距離（船在開也對：別人畫面線從人拉到同一個地方）；甩竿中＝拋竿方向、落點距離
@@ -1562,7 +1568,7 @@ export function fishSyncFill(out: FishSyncMsg) {
     : poseIn.lure && poseIn.phase === 'wait' && jerkN > 0 ? jerkTn(jerkN)
     : encodeTackleTn(sm.item);
   const show = poseIn.phase === 'show';
-  out.sp = show ? catchSp : ''; out.kg = show ? catchKg : 0;
+  out.sp = show ? catchSp : ''; out.kg = show ? catchKg : 0; out.gold = show && catchGold;
   return out;
 }
 /** 線上同步的姿勢代碼（0＝沒在釣） */
@@ -1766,7 +1772,7 @@ export const fishDbg = {
   /** 測試：放開拋竿（h＝方向；不給就用鏡頭方向） */
   release(h?: number) { releaseCast(h); return sm.phase; },
   /** 測試：假裝釣上一條魚（只看掛在竿上的樣子） */
-  fakeCatch(sp = 'kurodai', kg = 1.2) { showCatch({ sp, name: sp, tier: 0, kg, val: 0 }); return catchT; },
+  fakeCatch(sp = 'kurodai', kg = 1.2) { showCatch({ sp, name: sp, tier: 0, kg, val: 0, gold: false }); return catchT; },
   /** 測試：魚模型現在在哪（拉扯水裡／吊起／掛著） */
   fishMesh() { return fishMesh ? { sp: fishMeshSp, vis: fishMesh.visible, y: +fishMesh.position.y.toFixed(2), water: +PB.waterY.toFixed(2), hoist: hoist.on, u: +hoistU(hoist).toFixed(2), len: +fishLen.toFixed(2) } : null; },
   panel(tab: 'gear' | 'dex' = 'gear') { openPanel(tab); return 'ok'; },
@@ -1794,13 +1800,13 @@ export const fishDbg = {
   replay(on?: boolean) { if (on === true) startReplay(); else if (on === false) stopReplay(); return { clip: clip ? { n: clip.n, dur: +clip.dur.toFixed(2), sp: clip.meta.sp, bytes: clip.f.byteLength } : null, rec: { on: rec.on, n: rec.n, bytes: rec.buf.byteLength }, on: !!rp, t: rp ? +rp.play.t.toFixed(2) : null, speed: rp?.play.speed ?? null, orbit: rp ? { ...rp.orbit } : null, fish: !!rp?.fish?.parent, card: cardOn, focus: rp ? rp.focus.toArray().map(v => +v.toFixed(2)) : null, cam: rp && camRef ? camRef.position.toArray().map(v => +v.toFixed(2)) : null, me: C?.me()?.outer.getWorldPosition(new THREE.Vector3()).toArray().map(v => +v.toFixed(2)) ?? null, fishPos: rp?.fish ? rp.fish.position.toArray().map(v => +v.toFixed(2)) : null }; },
   /** 測試：假裝釣上來（接在 fakeFight 後面；不經伺服器） */
   fakeLand(sp = 'x', kg = 1.2) {
-    const f: HoldFish = { sp, name: sp, tier: 0, kg, val: 0 };
+    const f: HoldFish = { sp, name: sp, tier: 0, kg, val: 0, gold: false };
     document.body.classList.remove('fishFight'); sm.reset(); hooked = null;
     showCatch(f, fightX, fightZ);
     recMeta = { sp, name: sp, kg, tier: 0, player: '' }; recEndT = t + REPLAY_TAIL_S;
     showCatchCard(f);
     return 'ok';
   },
-  fakeFight(power = 0.6, ms = 10000, lure = true, sp = '') { const o0 = origin(); ox = o0.x; oz = o0.z; sm.phase = 'hook'; sm.gear = lure ? 'lure' : 'float'; fightD0 = castDst; sm.hooked(power, ms, fightD0); anchorNow(); fightWStart(fw, ancX - Math.sin(castH) * fightD0, ancZ - Math.cos(castH) * fightD0, ancX, ancZ, fightD0); runS = 0; recStart(rec); recEndT = -1; if (sp) { hooked = { sp, name: sp, tier: 0, kg: 1.2, val: 0 }; ensureFishMesh(sp, 1.2); } document.body.classList.add('fishFight'); return sm.phase; },
+  fakeFight(power = 0.6, ms = 10000, lure = true, sp = '') { const o0 = origin(); ox = o0.x; oz = o0.z; sm.phase = 'hook'; sm.gear = lure ? 'lure' : 'float'; fightD0 = castDst; sm.hooked(power, ms, fightD0); anchorNow(); fightWStart(fw, ancX - Math.sin(castH) * fightD0, ancZ - Math.cos(castH) * fightD0, ancX, ancZ, fightD0); runS = 0; recStart(rec); recEndT = -1; if (sp) { hooked = { sp, name: sp, tier: 0, kg: 1.2, val: 0, gold: false }; ensureFishMesh(sp, 1.2); } document.body.classList.add('fishFight'); return sm.phase; },
 };
 export type { BaitKey, LureKey };

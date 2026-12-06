@@ -10,7 +10,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { parseFishLb, fmtKg, type FishLb, type FishLbRow } from '../../meta/fishBoard';
 import { socialGet, socialId, socialTest } from '../../meta/social';
 import { PB } from './boatLogic';
-import { trophyList, onTrophyChange, trophyLines, trophyBoardObstacles, type TrophyBoard } from '../trophyBoards';
+import { trophyList, onTrophyChange, trophyLines, trophyBoardObstacles, trophyMyKey, type TrophyBoard } from '../trophyBoards';
+import { goldIsMine } from './fishGold';
 import { fishLenM } from './fishHoist';
 import { makeFishMesh, FISH_FALLBACK_MODEL } from './fishModel';
 
@@ -23,7 +24,8 @@ export const FISH_TROPHY_DOCK = {
   r: 0.78,
 } as const;
 
-export type TrophyCatch = { nick: string; sp: string; name: string; kg: number };
+/** gold＝掛的是我自己釣到的那條金色魚（排行榜不記金色，只有自己的板能對得上本機的金色紀錄；別人的板顯示一般色） */
+export type TrophyCatch = { nick: string; sp: string; name: string; kg: number; gold?: boolean };
 export type DockTrophyShow = { first: TrophyCatch | null; mine: { name: string; kg: number } | null };
 
 const catchOf = (r: FishLbRow | null | undefined): TrophyCatch | null => {
@@ -31,7 +33,8 @@ const catchOf = (r: FishLbRow | null | undefined): TrophyCatch | null => {
   const name = (r.name || '').trim(), sp = (r.sp || '').trim();
   const kg = Number(r.kg);
   if (!(Number.isFinite(kg) && kg > 0) && !name && !sp) return null;
-  return { nick: (r.nick || '').trim() || '剝蚵人', sp, name: name || '魚', kg: Number.isFinite(kg) && kg > 0 ? kg : 0 };
+  const kk = Number.isFinite(kg) && kg > 0 ? kg : 0;
+  return { nick: (r.nick || '').trim() || '剝蚵人', sp, name: name || '魚', kg: kk, ...(r.me && sp && goldIsMine(sp, kk) ? { gold: true } : {}) };
 };
 
 const samePerson = (first: FishLbRow, mine: FishLbRow | null) => {
@@ -215,7 +218,7 @@ function makeStand(pos: { x: number; z: number; yaw: number }, name: string): St
       setLines(lines);
       dropFish();
       if (!c) return;
-      const m = makeFishMesh(c.sp || FISH_FALLBACK_MODEL);
+      const m = makeFishMesh(c.sp || FISH_FALLBACK_MODEL, !!c.gold);
       if (!m) return;
       m.geometry.computeBoundingBox();
       const bb = m.geometry.boundingBox;
@@ -248,8 +251,8 @@ let offChange: (() => void) | null = null;
 let loadGen = 0;
 
 const catchOfBoard = (b: TrophyBoard): TrophyCatch | null =>
-  b.sp || b.name || b.kg > 0 ? { nick: b.nick, sp: b.sp, name: b.name || '魚', kg: b.kg } : null;
-const sigOf = (b: TrophyBoard) => `${b.sp}|${b.kg}|${b.nick}|${b.x}|${b.z}|${b.yaw}`;
+  b.sp || b.name || b.kg > 0 ? { nick: b.nick, sp: b.sp, name: b.name || '魚', kg: b.kg, ...(b.sp && b.k === trophyMyKey() && goldIsMine(b.sp, b.kg) ? { gold: true } : {}) } : null;
+const sigOf = (b: TrophyBoard) => `${b.sp}|${b.kg}|${b.nick}|${b.x}|${b.z}|${b.yaw}|${b.sp && b.k === trophyMyKey() && goldIsMine(b.sp, b.kg) ? 'g' : ''}`;
 
 /** 把玩家擺的展示板跟狀態對齊：新的蓋、撤掉的拆、魚或暱稱變了就換 */
 function syncPlaced() {

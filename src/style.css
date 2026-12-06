@@ -4805,6 +4805,13 @@ body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boat
 .fdxHost .fdxCard:active{background:#eef4fa}
 .fdxHost .fdxCard:focus-visible{outline:2px solid #2a5a86;outline-offset:1px}
 .fdxHost .fdxCard.t2{border-color:#e8d39a}
+/* 金色異色標記：沒釣到＝灰；釣到＝金色實心（靜態，沒有動畫） */
+.fdxHost .fdxGoldHead{margin-left:10px;color:#9a6f00;font-weight:800}
+.fdxHost .fdxGd{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:18px;height:18px;border-radius:50%;font-size:10px;font-weight:800;line-height:1;background:#e1e6eb;color:#8a97a4;border:1.5px solid #cdd5dd}
+.fdxHost .fdxCard .fdxGd{position:absolute;top:9px;right:12px;z-index:1}
+.fdxHost .fdxGd.on{background:#d9a81e;color:#fff;border-color:#a87c00}
+.fdxHost .fdxGoldStat{display:flex;align-items:center;gap:6px}
+.fdxHost .fdxGoldStat:not(.on){opacity:.6}
 .fdxHost .fdxCard b{font-size:14px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fdxHost .fdxCard small{font-size:11px;color:#5a6b7c;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fdxHost .fdxCard.no b{color:#6a7a8a}
@@ -4927,6 +4934,9 @@ body.fishReplayOn #fishCatchCard,body.fishReplayOn #fishBar,body.fishReplayOn #f
 #rewardToasts .rwT.mine .rwAmt{color:#c9a227;font-size:15px;font-weight:800;line-height:1.2}
 #rewardToasts .rwT.feed{padding:4px 12px;background:#f7f4ec;border:1px solid #d6c49c;border-radius:999px;color:#1d2b3a;font-size:12px;font-weight:700;box-shadow:0 1px 6px rgba(0,0,0,.12)}
 #rewardToasts .rwT.feed .rwAmt{color:#c9a227;font-weight:800}
+#rewardToasts .rwT.gold{background:#fff4cf;border-color:#c9a227}
+#rewardToasts .rwT.gold .rwLbl{color:#6b4a00}
+#rewardToasts .rwT.gold .rwAmt{color:#9a6f00}
 @media (max-height:500px){#rewardToasts .rwT.mine{padding:4px 10px}#rewardToasts .rwT.mine .rwLbl{font-size:12px}#rewardToasts .rwT.mine .rwAmt{font-size:14px}#rewardToasts .rwT.feed{font-size:11px}}
 
 /* ---------- 廣場／海上：不用毛玻璃（backdrop-filter） ----------

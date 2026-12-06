@@ -9,6 +9,7 @@ import { fishClue, fishSeenClue, fishRecItems, fishReqLine, FISH_REQ } from './f
 import { ITEM_NAME, type ItemKey } from './fishLogic';
 import { getNextWave, nextInfoText } from './fishSurge';
 import { directionOf, labelChips } from './baitCatalog';
+import { goldRows, goldProgressText, goldStatText, GOLD_LABEL } from './fishGold';
 
 export type FishDexRow = { kg: number; n: number };
 const LS_KEY = 'oysterFishDex1';
@@ -121,6 +122,7 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
     stopViewer?.(); stopViewer = null;
     cancelAnimationFrame(thumbJob);
     const m = load();
+    const gm = goldRows();
     if (detail) {
       const s = FISH_SPECIES.find(x => x.id === detail)!;
       const d = m.get(s.id);
@@ -132,7 +134,7 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
         <div class="fdxNav"><span class="fdxBack" role="button" tabindex="0">返回圖鑑</span><span class="fdxTier">${TIER[s.tier] ?? ''}</span></div>
         ${view}
         <h3 class="fdxName">${d ? esc(s.name) : '？？？'}</h3>
-        ${d ? `<p class="fdxStat">最大 ${kgS(d.kg)} kg・釣過 ${d.n} 條</p>${fishRecHtml(s.id)}<p class="fdxHint fdxClue">${esc(fishReqLine(s.id) ?? fishClue(s.id).replace('線索：', '出沒：'))}</p><p class="fdxDesc">${esc(FISH_DESC[s.id] ?? '')}</p>` : (FISH_REQ[s.id] && fishSeen(s.id) ? `<p class="fdxHint fdxClue">${esc(fishSeenClue(s.id))}</p>${fishDirHtml(s.id)}` : `<p class="fdxHint fdxClue">${esc(fishClue(s.id))}</p>`) + `<p class="fdxDesc">還沒釣過。釣到之後才看得到牠的樣子、介紹和能釣到牠的餌。</p>`}
+        ${d ? `<p class="fdxStat">最大 ${kgS(d.kg)} kg・釣過 ${d.n} 條</p><p class="fdxStat fdxGoldStat${gm.has(s.id) ? ' on' : ''}"><span class="fdxGd${gm.has(s.id) ? ' on' : ''}" aria-hidden="true">金</span>${esc(goldStatText(gm.get(s.id)))}</p>${fishRecHtml(s.id)}<p class="fdxHint fdxClue">${esc(fishReqLine(s.id) ?? fishClue(s.id).replace('線索：', '出沒：'))}</p><p class="fdxDesc">${esc(FISH_DESC[s.id] ?? '')}</p>` : (FISH_REQ[s.id] && fishSeen(s.id) ? `<p class="fdxHint fdxClue">${esc(fishSeenClue(s.id))}</p>${fishDirHtml(s.id)}` : `<p class="fdxHint fdxClue">${esc(fishClue(s.id))}</p>`) + `<p class="fdxDesc">還沒釣過。釣到之後才看得到牠的樣子、介紹和能釣到牠的餌。</p>`}
       </div>`;
       const back = host.querySelector<HTMLElement>('.fdxBack')!;
       const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); detail = null; opts.onOpenDetail?.(null); render(); restoreList(); };
@@ -145,13 +147,13 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
     }
     const got = FISH_SPECIES.filter(s => m.has(s.id)).length;
     const nw = nextInfoText(getNextWave(), Date.now());
-    host.innerHTML = `<p class="fdxHead">已經釣過 ${got}／${FISH_SPECIES.length} 種</p>${nw ? `<p class="fdxNext">${esc(nw)}</p>` : ''}<div class="fdxGrid">${fishDexOrder().map(s => {
+    host.innerHTML = `<p class="fdxHead">已經釣過 ${got}／${FISH_SPECIES.length} 種<span class="fdxGoldHead">${esc(goldProgressText(gm))}</span></p>${nw ? `<p class="fdxNext">${esc(nw)}</p>` : ''}<div class="fdxGrid">${fishDexOrder().map(s => {
       const d = m.get(s.id);
       const photo = FISH_PHOTO[s.id];
       const img = photo
         ? `<img class="fdxPhoto${d ? '' : ' sil'}" alt="" data-sp="${s.id}" data-sil="${d ? 0 : 1}" src="${esc(photo)}">`
         : `<img alt="" data-sp="${s.id}" data-sil="${d ? 0 : 1}">`;
-      return `<div class="fdxCard t${s.tier}${d ? '' : ' no'}" role="button" tabindex="0" data-sp="${s.id}"><span class="fdxTier">${TIER[s.tier] ?? ''}</span><span class="fdxImg">${img}</span><b>${d ? esc(s.name) : '？？？'}</b><small>${d ? `最大 ${kgS(d.kg)} kg・${d.n} 條` : '還沒釣過'}</small></div>`;
+      return `<div class="fdxCard t${s.tier}${d ? '' : ' no'}" role="button" tabindex="0" data-sp="${s.id}"><span class="fdxTier">${TIER[s.tier] ?? ''}</span><span class="fdxGd${gm.has(s.id) ? ' on' : ''}" role="img" aria-label="${GOLD_LABEL}${gm.has(s.id) ? '已釣到' : '還沒釣到'}">金</span><span class="fdxImg">${img}</span><b>${d ? esc(s.name) : '？？？'}</b><small>${d ? `最大 ${kgS(d.kg)} kg・${d.n} 條` : '還沒釣過'}</small></div>`;
     }).join('')}</div>`;
     host.querySelectorAll<HTMLElement>('.fdxCard').forEach(c => {
       const open = (e: Event) => { e.preventDefault(); e.stopPropagation(); saveList(); detail = c.dataset.sp!; opts.onOpenDetail?.(detail); render(); host.scrollTop = 0; const sc = listScroll?.el; if (sc && sc !== host) sc.scrollTop = 0; };

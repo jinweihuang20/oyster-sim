@@ -59,7 +59,7 @@ export function lerpAngle(a: number, b: number, u: number) {
   return a + d * u;
 }
 
-export type ReplayMeta = { sp: string; name: string; kg: number; tier: number; player: string };
+export type ReplayMeta = { sp: string; name: string; kg: number; tier: number; player: string; gold?: boolean };
 
 // ---------------- 錄影（環形緩衝） ----------------
 export type ReplayRec = {

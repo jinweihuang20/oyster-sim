@@ -19,6 +19,8 @@ export type FishSyncMsg = {
   tn: number;
   /** 秀漁獲：魚種、重量 */
   sp: string; kg: number;
+  /** 秀漁獲的這條是金色異色（純外觀；伺服器只在真的剛拉上來一條同魚種金色魚時才轉給別人；舊伺服器沒有＝沒有金色） */
+  gold?: boolean;
 };
 
 export const FISH_SYNC = {
@@ -41,7 +43,7 @@ export const FISH_SYNC = {
 
 export const newFishSync = (): FishSyncMsg => ({ st: 0, boat: false, dx: 0, dz: 0, yaw: 0, ch: 0, cd: 0, tn: 0, sp: '', kg: 0 });
 export function copyFishSync(from: FishSyncMsg, to: FishSyncMsg) {
-  to.st = from.st; to.boat = from.boat; to.dx = from.dx; to.dz = from.dz; to.yaw = from.yaw; to.ch = from.ch; to.cd = from.cd; to.tn = from.tn; to.sp = from.sp; to.kg = from.kg;
+  to.st = from.st; to.boat = from.boat; to.dx = from.dx; to.dz = from.dz; to.yaw = from.yaw; to.ch = from.ch; to.cd = from.cd; to.tn = from.tn; to.sp = from.sp; to.kg = from.kg; to.gold = from.gold;
   return to;
 }
 /** 路亞等待／捲線（tn 拿來送抽竿計數） */
@@ -50,7 +52,7 @@ const angD = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math
 
 /** 跟上次送出的比：有沒有「看得出來」的變化 */
 export function fishSyncChanged(last: FishSyncMsg, cur: FishSyncMsg) {
-  if (last.st !== cur.st || last.boat !== cur.boat || last.sp !== cur.sp) return true;
+  if (last.st !== cur.st || last.boat !== cur.boat || last.sp !== cur.sp || !!last.gold !== !!cur.gold) return true;
   if (cur.st === 0) return false;
   return Math.abs(last.cd - cur.cd) >= FISH_SYNC.cdStep
     || ((cur.st & 15) === 5 && Math.abs(last.tn - cur.tn) >= FISH_SYNC.tnStep)
@@ -97,6 +99,7 @@ export function normFishSync(x: any): (FishSyncMsg & { connId: string }) | null 
     dx: num(g(x, 'dx')), dz: num(g(x, 'dz')), yaw: num(g(x, 'yaw')), ch: num(g(x, 'ch')),
     cd: Math.max(0, Math.min(44, num(g(x, 'cd')))), tn: Math.max(0, Math.min(1, num(g(x, 'tn')))),
     sp: String(g(x, 'sp') ?? '').slice(0, 24), kg: Math.max(0, num(g(x, 'kg'))),
+    ...(g(x, 'gold') === true ? { gold: true } : {}),
   };
 }
 

@@ -137,14 +137,14 @@ describe('日光鐵板', () => {
   });
 });
 
-describe('拋竿版本 v=4', () => {
-  it('新伺服器：FishCast2 帶 v=4（魚群湧現限定魚）', async () => {
+describe('拋竿版本 v=5（金色異色）', () => {
+  it('新伺服器：FishCast2 帶 v=5（魚群湧現限定魚＋金色異色）', async () => {
     const calls: unknown[][] = [];
     const n = { fish: async (...a: unknown[]) => { calls.push(a); return { ok: true }; } };
     const st = { old: false };
-    expect(FISH_CLIENT_V).toBe(4);
+    expect(FISH_CLIENT_V).toBe(5);
     expect(await fishCastV(n as never, st, 'lure', 'sunjig', 0.5, 1)).toEqual({ ok: true });
-    expect(calls).toEqual([['FishCast2', 'lure', 'sunjig', 0.5, 1, 4]]);
+    expect(calls).toEqual([['FishCast2', 'lure', 'sunjig', 0.5, 1, 5]]);
     expect(st.old).toBe(false);
   });
 });

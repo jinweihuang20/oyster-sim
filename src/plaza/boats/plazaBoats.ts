@@ -1300,7 +1300,7 @@ function tickFishSync(dt: number) {
   } else if (syncCur.st && mode === 'walk') {
     const fy = fishFaceYaw();
     syncCur.boat = false; syncCur.dx = 0; syncCur.dz = 0; syncCur.yaw = +(fy ?? D?.me()?.outer.rotation.y ?? 0).toFixed(2);
-  } else { syncCur.st = 0; syncCur.boat = false; syncCur.dx = syncCur.dz = syncCur.yaw = syncCur.ch = syncCur.cd = syncCur.tn = syncCur.kg = 0; syncCur.sp = ''; }
+  } else { syncCur.st = 0; syncCur.boat = false; syncCur.dx = syncCur.dz = syncCur.yaw = syncCur.ch = syncCur.cd = syncCur.tn = syncCur.kg = 0; syncCur.sp = ''; syncCur.gold = false; }
   if (!net || localOnly || !fishSyncDue(syncLast, syncCur, syncSent, syncSince)) return;
   if (!net.fishSync(syncCur, onFishSyncLost)) return;
   copyFishSync(syncCur, syncLast); syncSince = 0;
@@ -1326,7 +1326,7 @@ type Fisher = { rigRef?: PlayerRig;
   /** 線頭 mesh 目前用的 key（浮標／銀球／h:餌） */
   bobKey: string;
   at: number; moving: boolean; ph: number; boatH: number; splT: number;
-  pose: FishPoseSt; inp: FishPoseIn; rod: Rod | null; line: THREE.LineSegments | null; bob: THREE.Mesh | null; fish: THREE.Mesh | null; fishSp: string;
+  pose: FishPoseSt; inp: FishPoseIn; rod: Rod | null; line: THREE.LineSegments | null; bob: THREE.Mesh | null; fish: THREE.Mesh | null; fishSp: string; fishGold: boolean; gold: boolean;
   /** 秀漁獲：魚從最後拉魚的線頭水面（lfx, lfz；lfT＝最後一次拉魚的時間）吊到竿尖，之後掛著晃 */
   hoist: Hoist; lfx: number; lfz: number; lfT: number; hangT: number; hangYaw: number;
   post: (rig: PlayerRig, dt: number, hidden: boolean) => void;
@@ -1350,7 +1350,7 @@ function onFishSync(e: FishSyncMsg & { connId: string }) {
       c: e.connId, boat: e.boat, seenT: t, postT: t, x: p.x, z: p.z, yaw: e.yaw, tx: p.x, tz: p.z, tyaw: e.yaw,
       st: 0, stT: t, ch: e.ch, cd: e.cd, cdS: e.cd, tn: e.tn, tnS: e.tn, sp: '', kg: 0, jerkN: 0, tackle: '', bobKey: '',
       at: t, moving: false, ph: 0, boatH: 0, splT: 0,
-      pose: newFishPose(), inp: { phase: 'off', power: 0, reel: false, tension: 0, lure: false, twitch: 0, jerk: 0 }, rod: null, line: null, bob: null, fish: null, fishSp: '',
+      pose: newFishPose(), inp: { phase: 'off', power: 0, reel: false, tension: 0, lure: false, twitch: 0, jerk: 0 }, rod: null, line: null, bob: null, fish: null, fishSp: '', fishGold: false, gold: false,
       hoist: newHoist(), lfx: 0, lfz: 0, lfT: -1e9, hangT: 0, hangYaw: 0,
       post: () => {},
     };
@@ -1366,7 +1366,7 @@ function onFishSync(e: FishSyncMsg & { connId: string }) {
     if ((e.st & 15) === 3 || ((f.st & 15) !== 3 && fishLineOut(e.st) && !fishLineOut(f.st))) f.cdS = 1;
     f.st = e.st; f.stT = t;
   }
-  f.tx = p.x; f.tz = p.z; f.tyaw = e.yaw; f.ch = e.ch; f.cd = e.cd; f.tn = e.tn; f.sp = e.sp; f.kg = e.kg; f.at = t;
+  f.tx = p.x; f.tz = p.z; f.tyaw = e.yaw; f.ch = e.ch; f.cd = e.cd; f.tn = e.tn; f.sp = e.sp; f.kg = e.kg; f.gold = !!e.gold; f.at = t;
   D?.view()?.setRemoteBadge(e.connId, fishBadgeOf(e.st));
 }
 function poseFisher(f: Fisher, rig: PlayerRig, dt: number, hidden: boolean) {
@@ -1521,12 +1521,12 @@ function placeFisherBob(f: Fisher, hang: boolean, heading: number, end: THREE.Ve
  */
 function updateFisherCatch(f: Fisher, show: boolean, rig: PlayerRig) {
   if (!show) { if (f.fish) { f.fish.removeFromParent(); f.fish = null; f.fishSp = ''; } stopHoist(f.hoist); return; }
-  if (f.fish && f.fishSp === f.sp) return;
-  const mesh = makeFishMesh(f.sp); if (!mesh || !D) return;
+  if (f.fish && f.fishSp === f.sp && f.fishGold === f.gold) return;
+  const mesh = makeFishMesh(f.sp, f.gold); if (!mesh || !D) return;
   f.fish?.removeFromParent();
   f.fish = mesh;
   f.fish.scale.setScalar(fishLenM(f.kg || 0.5));
-  f.fishSp = f.sp;
+  f.fishSp = f.sp; f.fishGold = f.gold;
   D.scene.add(f.fish);
   const heading = f.boat ? f.boatH + f.ch : f.ch;
   const fresh = t - f.lfT < 2.5;

@@ -40,7 +40,7 @@ function drop(id: number) {
 }
 
 /** 顯示一筆獎勵。kind=mine：自己拿到；feed：別人拿到的公告（膠囊） */
-export function rewardToast(label: string, amount: string, kind: RewardKind = 'mine', key = `${kind}:${label}:${amount}`, sec?: number) {
+export function rewardToast(label: string, amount: string, kind: RewardKind = 'mine', key = `${kind}:${label}:${amount}`, sec?: number, gold = false) {
   if (typeof document === 'undefined') return;
   const h = ensureHost();
   const life = sec ?? REWARD_SEC[kind];
@@ -49,7 +49,7 @@ export function rewardToast(label: string, amount: string, kind: RewardKind = 'm
   items = pushReward(items, it);
   for (const id of before) if (!items.some(x => x.id === id)) drop(id);
   const el = document.createElement('div');
-  el.className = `rwT ${kind}`;
+  el.className = `rwT ${kind}${gold ? ' gold' : ''}`; // gold＝金色異色魚：靜態金色框（沒有動畫、沒有發光）
   const a = document.createElement('b'); a.className = 'rwAmt'; a.textContent = amount;
   const l = document.createElement('span'); l.className = 'rwLbl'; l.textContent = label;
   if (kind === 'mine') el.append(l, a); else el.append(l, document.createTextNode(' '), a);
