@@ -3,6 +3,7 @@ import type { EvCfg } from './eventsTypes';
 import { COOK_TITLES } from '../cook/combo';
 import { achFreshAfterTabSeen } from '../ui/menuAlerts';
 import { FISH_ACHS, FISH_TITLES, normFishAch, mergeFishAch } from './fishAch';
+import { oyOwnedCount, oySpecialCount, oyRareTotal, OY_TITLES } from '../oyster/oyDex';
 import { PODIUM_ACHS, PODIUM_TITLES, normPodium, mergePodium, NO_PODIUM, type Podium } from './podium';
 
 export type AchSave = { got: Record<string, number>; st: Record<string, number>; locs: string[]; seats: string[]; radio: string[]; sets: string[]; fresh: string[]; title: string; pts: number };
@@ -97,6 +98,10 @@ export const ACHS: AchDef[] = [
   ...PODIUM_ACHS.map(a => ({ id: a.id, cat: 'veteran', n: a.n, d: a.d, t: a.t, v: () => podiumNow()[a.key], unit: a.unit })),
   // 釣魚：伺服器判定、永久記錄（/s/me 的 fish）
   ...FISH_ACHS.map(a => ({ id: 'f_' + a.id, cat: 'fish', n: a.n, d: a.d, t: [1], v: () => fishNow().includes(a.id) ? 1 : 0 })),
+  // 蚵仔圖鑑（本機紀錄 oysterOyDex1）；放最後，跑馬燈用的成就索引（Social.report('ach', i)）才不會位移
+  { id: 'oydex', cat: 'collect', n: '蚵仔圖鑑', d: '蚵仔圖鑑收集的種類', t: [12, 24, 36], v: oyOwnedCount, unit: '種' },
+  { id: 'oyspecial', cat: 'collect', n: '特級品鑑', d: '收集到特級的蚵仔種類', t: [3, 10, 20], v: oySpecialCount, unit: '種' },
+  { id: 'oyrare', cat: 'collect', n: '名蚵常客', d: '累積開到稀有以上的蚵仔', t: [10, 50, 200], v: oyRareTotal, unit: '顆' },
 ];
 const TIER_N = ['銅', '銀', '金'], TIER_PTS = [10, 25, 50], TIER_PAY = [1000, 3000, 10000], ONE_PTS = 30, ONE_PAY = 3000;
 const tierName = (a: AchDef, k: number) => a.t.length === 1 ? '達成' : TIER_N[k];
@@ -122,6 +127,8 @@ const ACH_TITLES: { n: string; d: string; ok: () => boolean }[] = [
   { n: '阿罵的乖孫', d: '「送座位」金牌', ok: () => (achS().got.seatdel ?? 0) >= 3 },
   // 蚵仔煎圖鑑收集里程碑（同 cook/combo.ts COOK_TITLES）
   ...COOK_TITLES.map(m => ({ n: m.t, d: `蚵仔煎圖鑑收集 ${m.n} 種`, ok: () => Object.keys(H.save.cookDex ?? {}).length >= m.n })),
+  // 蚵仔圖鑑收集
+  ...OY_TITLES.map(t => ({ n: t.n, d: t.d, ok: t.ok })),
   // 週榜頒獎台（伺服器結算、配戴時伺服器再驗）
   ...PODIUM_TITLES.map(t => ({ n: t.n, d: t.d, ok: () => t.ok(podiumNow()) })),
   // 釣魚（伺服器記錄、配戴時伺服器再驗）

@@ -110,10 +110,12 @@ export function purgeFood() {
 
 // ----- 取得管道 -----
 /** 自己剝進碗的每一顆蚵仔肉都算一份食材蚵仔（完整／一般看有沒有剝破）；一般偷來、寵物產肉、新手教學不算。阿珀貓拳從阿婆碗偷來的是例外，會另外呼叫本函式。 */
-export function rollShuck(intact: boolean, big = false) {
+export function rollShuck(intact: boolean, big = false, food: 'oyster' | 'bigoy' | 'rockoy' = 'oyster') {
   if (D.isTut()) return;
-  // 外傘頂洲的大蚵：入碗一顆就是一份大蚵（第一次拿到會跳提示）
-  if (big) { addFood('bigoy', 1, 'shuck', intact ? 1 : 0); return; }
+  // 大蚵（外傘頂洲、蚵仔圖鑑的大蚵／大如臉盆的蚵）：入碗一顆就是一份大蚵（第一次拿到會跳提示）
+  if (big || food === 'bigoy') { addFood('bigoy', 1, 'shuck', intact ? 1 : 0); return; }
+  // 蚵仔圖鑑的石蚵：入碗一顆就是一份石蚵
+  if (food === 'rockoy') { addFood('rockoy', 1, 'shuck', intact ? 1 : 0); return; }
   addFood('oyster', 1, 'shuck', intact ? 1 : 0, true);
 }
 /** used：入碗幾顆（與 rollShuck 同一批：教學、一般偷來、寵物產肉不算；烤台搶到再入碗的算）。每顆各自擲一次 */

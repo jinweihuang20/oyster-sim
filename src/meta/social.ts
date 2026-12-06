@@ -74,12 +74,12 @@ async function poll() {
   if (document.hidden) return;
   polls++;
   if (D.on()) {
-    const r = await get(`/events?since=${last}${tq()}`);
+    const r = await get(`/events?since=${last}&oy=1${tq()}`);
     if (r && typeof r.last === 'number') {
       const first = last === 0; last = r.last;
       // 跑馬燈只播傳說奇物（kind=legend）；珍珠／普通奇物／成就／解鎖地點不顯示
       if (!first) for (const e of r.events ?? []) {
-        if (e.kind !== 'legend') continue;
+        if (e.kind !== 'legend' && e.kind !== 'oyleg') continue;
         const t = `${e.atitle ? `<em class="fdA">${esc(e.atitle)}</em>` : ''}<b>${esc(e.nick)}</b><small>#${esc(e.tag)}</small> ${esc(D.label(e.kind, e.item))}`;
         if (queue.length >= 3) queue[queue.length - 1] += '　・　' + t;
         else queue.push(t);
@@ -91,7 +91,8 @@ async function poll() {
 }
 // 配戴稱號後同步到伺服器（排行榜、跑馬燈顯示在名字前）
 export function syncTitle() { if (D?.on()) post('/score', { scores: {} }); }
-export function report(kind: 'pearl' | 'legend' | 'odd' | 'port' | 'ach', item: number) { if (D?.on() && !D.inTut()) post('/event', { kind, item }); }
+/** oyleg＝蚵仔圖鑑的傳說蚵（item＝OY_KINDS 索引；伺服器只送給有帶 oy=1 的新版） */
+export function report(kind: 'pearl' | 'legend' | 'odd' | 'port' | 'ach' | 'oyleg', item: number) { if (D?.on() && !D.inTut()) post('/event', { kind, item }); }
 
 // ---------- 排行榜 ----------
 type BoardId = 'income' | 'earn' | 'oysters' | 'oy0' | 'oy1' | 'oy2' | 'oy3' | 'pearls' | 'dmKills' | 'dmWaves' | 'seat' | 'ckFirst' | 'ckDex' | 'ckAma' | FishBoardId;

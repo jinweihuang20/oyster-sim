@@ -1,4 +1,6 @@
 // 雲端存檔：同 pid 多裝置 last-write-wins；連結碼讓第二台領取同一身分＋進度。
+import { OY_DEX_KEY, mergeOyDexRaw } from '../oyster/oyDex';
+
 const API = 'https://game-status.gwtech.org/s';
 const REV_KEY = 'oyster-cloud-rev';
 const SYNC_AT = 'oyster-cloud-at';
@@ -116,8 +118,10 @@ export function applyCloudData(data: Record<string, unknown>, rev: number, newPi
   for (const [k, v] of Object.entries(data)) {
     if (typeof k !== 'string' || !k.startsWith('oyster')) continue;
     if (isCloudSkipKey(k) || k === REV_KEY) continue;
-    const s = unpackCloudValue(v);
+    let s = unpackCloudValue(v);
     if (s === null) continue;
+    // 蚵仔圖鑑：不整份蓋掉，跟本機合併（次數／最重取大、日期取早），兩台各自收集的都留著
+    if (k === OY_DEX_KEY) { try { s = mergeOyDexRaw(LS.getItem(k), s); } catch { /* */ } }
     try { LS.setItem(k, s); } catch { /* */ }
   }
   try {

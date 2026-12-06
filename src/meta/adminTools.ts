@@ -154,6 +154,9 @@ function fillEco(src: any) {
     plazaCapPerSec: Number(src.plazaCapPerSec ?? 12),
     plazaCapOystersMax: Number(src.plazaCapOystersMax ?? 400),
     plazaCapPerOyster: Number(src.plazaCapPerOyster ?? 20),
+    oySizeMul: [...(src.oySizeMul ?? [0.8, 1, 1.5, 2.5])].map(Number),
+    oyBonus: [...(src.oyBonus ?? [0, 10, 80, 800])].map(Number),
+    oySpecialMul: Number(src.oySpecialMul ?? 2),
   };
 }
 
@@ -733,6 +736,12 @@ async function renderEconomy() {
       <div class="adminCard"><b>珍珠售價</b>
         <div class="adminGrid2">${RAR.map((n, i) => `<label>${n} $<input data-rar="${i}" type="number" value="${cfg.rarPrices[i]}"></label>`).join('')}</div>
       </div>
+      <div class="adminCard"><b>蚵仔圖鑑</b>
+        <p class="adminHint">賣價＝蚵肉價 × 大小倍率 ＋ 名蚵加給；特級（特大＋完整開殼）加給再乘特級倍率。</p>
+        <div class="adminGrid2">${['小', '中', '大', '特大'].map((n, i) => `<label>${n} ×<input data-oysz="${i}" type="number" step="0.05" value="${cfg.oySizeMul[i]}"></label>`).join('')}
+        ${['普通', '少見', '稀有', '傳說'].map((n, i) => `<label>${n}加給 $<input data-oybn="${i}" type="number" value="${cfg.oyBonus[i]}"></label>`).join('')}
+        <label>特級加給 ×<input data-k="oySpecialMul" type="number" step="0.1" value="${cfg.oySpecialMul}"></label></div>
+      </div>
       <div class="adminCard"><b>廣場結算上限</b>
         <p class="adminHint">時長／入碗 softCap 已停用；入帳＝本機試算，只砍絕對天花板。</p>
         <div class="adminGrid2">
@@ -759,6 +768,15 @@ async function renderEconomy() {
         list.querySelectorAll('input[data-rar]').forEach(el => {
           const inp = el as HTMLInputElement;
           next.rarPrices[+inp.dataset.rar!] = Math.floor(Number(inp.value) || 0);
+        });
+        list.querySelectorAll('input[data-oysz]').forEach(el => {
+          const inp = el as HTMLInputElement;
+          const n = Number(inp.value);
+          next.oySizeMul[+inp.dataset.oysz!] = Number.isFinite(n) && n >= 0 ? n : 1;
+        });
+        list.querySelectorAll('input[data-oybn]').forEach(el => {
+          const inp = el as HTMLInputElement;
+          next.oyBonus[+inp.dataset.oybn!] = Math.max(0, Math.floor(Number(inp.value) || 0));
         });
         list.querySelectorAll('input[data-loc]').forEach(el => {
           const inp = el as HTMLInputElement;

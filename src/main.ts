@@ -30,8 +30,17 @@ import {
   tickCamHeadFade, clearCamHeadFade, leanFacePeekX,
   initYardScene, shedAnim, applyShedLook, showLand, getShedG, LAND, waisanArrive,
 } from './world';
-import { initCook, openCook, openCookSolo, closeCook, cookPanelOpen, openDex as openCookDex, dexTab, closeDex as closeCookDexView, setFishDexHook } from './cook/cookUi';
+import { initCook, openCook, openCookSolo, closeCook, cookPanelOpen, openDex as openCookDex, dexTab, closeDex as closeCookDexView, setFishDexHook, setOyDexHook } from './cook/cookUi';
 import { mountFishDex, fishDexMerge, type FishDexView } from './plaza/boats/fishDex';
+import { OY_KINDS, OY_BY_ID, OY_BIG_ID, oyIndex } from './oyster/oyKinds';
+import { rollOyKind, rollOySize, oyGrams, oyPay, oySpecial } from './oyster/oyRoll';
+import { setOyStore, oyDex, oyHave, oyRecord, oyPity, setOyPity } from './oyster/oyDex';
+import { makeOyMesh } from './oyster/oyModel';
+import { mountOyDex, oyDate, type OyDexView } from './oyster/oyDexUi';
+import { showOyPop } from './oyster/oyPop';
+import { shareOyCard } from './oyster/oyShare';
+import { inDriftTide } from './plaza/tideClock';
+import { geoLowDetail } from './core/geo';
 import { fish3dDbg, fillTackleThumbs, tackleThumbCached } from './plaza/boats/fish3d';
 import { initFeed, openFeed } from './cook/feed';
 import { initHudMenu } from './ui/hudMenu';
@@ -141,6 +150,7 @@ installNoZoom();
 { const s = document.createElement('style'); s.textContent = weaponPreviewCss(); document.head.appendChild(s); }
 const LS_P = __PREVIEW__ ? 'preview:' : '';
 const LS = { getItem: (k: string) => localStorage.getItem(LS_P + k), setItem: (k: string, v: string) => localStorage.setItem(LS_P + k, v), removeItem: (k: string) => localStorage.removeItem(LS_P + k) };
+setOyStore(LS); // 蚵仔圖鑑存檔：預覽版有自己的前綴，不會寫到正式版
 if (__PREVIEW__) document.addEventListener('DOMContentLoaded', () => { const t = document.createElement('div'); t.id = 'previewBadge'; t.textContent = `預覽版 ${__VERSION__}`; t.title = __VERSION__; t.style.cssText = 'position:fixed;left:0;bottom:0;z-index:var(--z-badge);background:#d8402f;color:#fff4dc;font:bold 11px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:3px 8px;pointer-events:none;box-shadow:2px -2px 0 #1b2a3a;max-width:min(92vw,28rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; document.body.appendChild(t); });
 
 
@@ -1485,8 +1495,10 @@ function holdOyster(dd: number, big = false) {
   if (bigNow && Math.random() < 0.12) { const n = pick(npcs); if (n) say(n, pick(BIG_LINES), 2.5); }
   if (saltNext && !tut) { saltNext = false; if (dd > 1) dd = Math.random() < 0.5 ? 0 : 1; toast('🧂 粗鹽搓過，這顆比較好開', '#cfc3ff'); drawMeds(); }
   diff = tut ? 0 : dd; const d = DIFF[diff];
+  curOy = tut ? null : pendingOy; pendingOy = null; oyPaid = false;
   oysterToHand();
   if (bigNow) oyster.scale.setScalar(1.25);
+  else if (curOy) { const b = OY_BY_ID[curOy.id]?.model.basin ?? 1; if (b !== 1) oyster.scale.setScalar(Math.max(0.6, Math.min(1.35, b))); }
   oyster.visible = true; oyster.rotation.set(0, 0, 0); rot = rnd(0, 6.28); crackedNow = false;
   seamA = rnd(0, 6.28); const r = 0.115; seamMark.position.set(Math.cos(seamA) * r, 0.012, Math.sin(seamA) * r); seamMark.rotation.y = -seamA + Math.PI / 2; seamGlow.position.copy(seamMark.position); seamGlow.rotation.copy(seamMark.rotation); seamRing.position.set(seamMark.position.x, 0.02, seamMark.position.z); sweet = false;
   seamMark.scale.set(1, 1, 1);
@@ -1494,6 +1506,8 @@ function holdOyster(dd: number, big = false) {
   seamMark.visible = seamGlow.visible = !grill;
   shellTop.visible = true; shellTop.position.set(0, 0.025, 0); shellTop.rotation.set(0, 0, 0); meatInHand.visible = true; meatInHand.material = meatMat; pearlMesh.visible = false; oddMeshes.forEach(m => m.visible = false);
   { const base = [0xffffff, 0xeeeae8, 0xdcd6d4, 0xc8c2c0][diff]; shellTopMat.color.setHex(base); shellBotMat.color.setHex(base).multiplyScalar(0.92); const gi = Math.floor(Math.random() * 6); shellTop.geometry = HALF_GEOS[gi]; shellBot.geometry = HALF_GEOS[(gi + 3) % 6]; }
+  // 名蚵：手上的殼帶一點牠的顏色
+  if (curOy && curOy.id !== 'plain') { const k = OY_BY_ID[curOy.id]; if (k) { const c = new THREE.Color(k.model.col[0]); shellTopMat.color.lerp(c, 0.55); shellBotMat.color.lerp(c, 0.35); } }
   placeBarn(barnacles, diff, 0.032);
   meatsLeft = 1; showExtra();
   // 烤位：開獎改在搶到肉時（同剝殼桌）；拿起待烤時不抽，以免白耗保底
@@ -1884,7 +1898,7 @@ function startDay() { if (performance.now() < guardUntil) return; inputGuard();
     else track('start', { seat: save.seat ?? 'door', loc: locNow().id });
   }
   const sidNow = statsSid; const pingT = setInterval(() => { if (tut || state !== 'play' || statsSid !== sidNow || document.hidden) { if (statsSid !== sidNow || state !== 'play') clearInterval(pingT); return; } track('ping'); }, 60_000);
-  count = bowlStock = bowlBonus = cracked = opened = missed = abandoned = perfects = stabs = steals = apoSteals = caught = penalty = meatHits = shellHits = blocks = hitsTaken = reflects = wasteShells = thrown = lost = blockStreak = 0; dayPearls = []; dayOdd = []; meatPay = 0; dCnt = [0, 0, 0, 0]; dStat = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; endReason = 'time'; dayMulti2 = dayMulti3 = 0; meatsLeft = 1; showExtra(); dayBig = dayBigTide = 0; tideOnNow = tideWarned = false; bigNow = false; tideReset();
+  count = bowlStock = bowlBonus = cracked = opened = missed = abandoned = perfects = stabs = steals = apoSteals = caught = penalty = meatHits = shellHits = blocks = hitsTaken = reflects = wasteShells = thrown = lost = blockStreak = 0; dayPearls = []; dayOdd = []; meatPay = 0; oyBonusDay = 0; dCnt = [0, 0, 0, 0]; dStat = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; endReason = 'time'; dayMulti2 = dayMulti3 = 0; meatsLeft = 1; showExtra(); dayBig = dayBigTide = 0; tideOnNow = tideWarned = false; bigNow = false; tideReset();
   if (isWaisan() && !tut) {
     waisanArrive();
     const sr = seaPileOn() ? seaRun : null;
@@ -2125,10 +2139,49 @@ function makeBasinOyster(dd: number) {
   m.castShadow = true;
   m.renderOrder = 2; // 蓋過殼堆，避免埋進堆裡難認
   const bl: THREE.Mesh[] = []; for (let i = 0; i < BARN_N[dd]; i++) { const b = new THREE.Mesh(BARN_GEO, BARN_MAT); m.add(b); bl.push(b); } placeBarn(bl, dd, 0.04);
+  oyAssign(m, dd, bl);
   return m;
 }
-/** 臉盆裡這顆變成大蚵（放大、殼色偏黃） */
-function markBig(m: THREE.Mesh) { if (m.userData.big) return; m.userData.big = true; m.scale.multiplyScalar(1.35); }
+/** 臉盆裡這顆變成大蚵（放大、殼色偏黃）；已經是別的名蚵就不變 */
+function markBig(m: THREE.Mesh) {
+  if (m.userData.big) return;
+  const o = m.userData.oy as OyHeld | undefined;
+  if (o && o.id !== 'plain') return;
+  m.userData.big = true; m.scale.multiplyScalar(1.35);
+  if (o) m.userData.oy = { ...o, id: OY_BIG_ID, noBonus: true };
+}
+// ---------- 蚵仔圖鑑：臉盆裡每一顆先決定品種（一般蚵仔外觀照舊，其他換成自己的 3D 模型） ----------
+/** 換外觀時原本的殼留著當點擊範圍，但不畫出來 */
+const OY_PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });
+/** 舊殼（mkShell）的長度，新模型長度 1 → 縮成一樣大 */
+const OY_BASIN_LEN = 0.234;
+type OyHeld = { id: string; size: number; g: number; noBonus: boolean };
+let pendingOy: OyHeld | null = null, curOy: OyHeld | null = null, oyPaid = false, oyBonusDay = 0;
+/** 教學、單挑競速（雙方要同一串亂數）、烤台不抽品種 */
+const oyRollOn = () => !tut && !(plazaMode && isPlazaRaceMode()) && !plazaOnGrill();
+function oyAssign(m: THREE.Mesh, dd: number, bl: THREE.Mesh[]) {
+  if (!oyRollOn()) return;
+  const pity = oyPity();
+  let id: string;
+  if (m.userData.big) { id = OY_BIG_ID; setOyPity({ r: pity.r + 1, l: pity.l + 1 }); }
+  else {
+    const r = rollOyKind({ diff: dd, luck: luckNow(), night: isNight(), tide: plazaMode ? inDriftTide(Date.now()) : tideOn() }, pity, oyHave);
+    id = r.kind.id; setOyPity(r.pity);
+  }
+  const k = OY_BY_ID[id]; const size = rollOySize();
+  m.userData.oy = { id, size, g: oyGrams(k, size), noBonus: !!m.userData.big } satisfies OyHeld;
+  if (id === 'plain' || m.userData.big) return;
+  const tint = new THREE.Color(0xffffff).lerp(new THREE.Color(BASIN_SHELL_COLS[dd] ?? BASIN_SHELL_COLS[0]), 0.55).getHex();
+  const vis = makeOyMesh(id, tint, geoLowDetail());
+  if (!vis) return;
+  m.material = OY_PROXY_MAT;
+  vis.scale.setScalar(OY_BASIN_LEN * (k.model.basin ?? 1));
+  vis.castShadow = true; vis.renderOrder = Math.max(vis.renderOrder, 2);
+  m.add(vis);
+  // 難度的藤壺照舊黏在殼頂；太小、玻璃、霓虹的不黏
+  if ((k.model.basin ?? 1) < 0.7 || k.model.mat === 'glass' || k.model.mat === 'neon') bl.forEach(b => b.visible = false);
+  else placeBarn(bl, dd, vis.geometry.boundingBox!.max.y * vis.scale.y * 0.85);
+}
 const basinCap = () => plazaMode ? 15 : 20;
 /** 臉盆本地座標（子物件），蚵仔永遠跟盆走 */
 function basinSlotLocal(i: number) {
@@ -2280,7 +2333,7 @@ function grab(m: THREE.Mesh) {
   m.removeFromParent();
   scene.add(m);
   m.position.copy(from);
-  fly(m, from.clone(), () => worldOf(oyster), 0.3, 0.05, () => { scene.remove(m); noise(0.04, 2500, 0.25); holdOyster(m.userData.diff, !!m.userData.big); });
+  fly(m, from.clone(), () => worldOf(oyster), 0.3, 0.05, () => { scene.remove(m); noise(0.04, 2500, 0.25); pendingOy = (m.userData.oy as OyHeld | undefined) ?? null; holdOyster(m.userData.diff, !!m.userData.big); });
 }
 function scoop() {
   if (seaPileOn() && seaRun && seaRun.left <= 0) { hint.textContent = '蚵堆剝完了，臉盆剝完就收工'; return; }
@@ -2482,7 +2535,7 @@ const needle = (ms = performance.now()) => {
   return u < 0.5 ? u * 2 : 2 - u * 2;
 };
 (window as any).__sim = () => ({ t: SHIFT - timeLeft, c: npcs.map(n => n.count), names: npcs.map(n => n.name) });
-(window as any).__dbg = { boats: plazaBoatsDbg, fish: plazaBoatsDbg.fish, fish3d: fish3dDbg, gfx: () => { const inf = renderer.info; inf.autoReset = false; inf.reset(); renderer.render(scene, viewCam()); const r = { calls: inf.render.calls, tris: inf.render.triangles, geos: inf.memory.geometries, tex: inf.memory.textures, progs: inf.programs?.length ?? 0 }; inf.autoReset = true; return r; }, night: (k?: number) => { (globalThis as any).__nightK = k; updSky(); return k; }, warn: () => { const n = npcs[npcs.length - 1]; if (n) { n.throwCd = 999; windUp(n); n.windup = (window as any).__wu ?? 60; n.w0 = n.windup; } }, state: () => ({ state, phase, walking, paused: (globalThis as any).__paused }), pos: () => ({ x: walkPos.x, z: walkPos.z, yaw }), sea: seaDbg, seaSkip: (oy?: number, big?: number) => seaDbg.skip(oy, big), pileEnd: () => { if (seaRun && state === 'play') { seaRun.left = 0; clearBasinOysters(); syncSeaPile(); goPick(); } }, pile: () => (seaRun ? { left: seaRun.left, bigLeft: seaRun.bigLeft, basin: basinOy.length, haul: seaRun.haul, on: seaPileOn() } : null), tide: () => { if (state === 'play' && isWaisan() && !tideOnNow) startTide(); return { tideOnNow, dayBig, dayBigTide, big: basinOy.filter(o => o.userData.big).length, all: basinOy.length }; } };
+(window as any).__dbg = { oyBasin: () => basinOy.map(m => (m.userData.oy as OyHeld | undefined)?.id ?? ''), boats: plazaBoatsDbg, fish: plazaBoatsDbg.fish, fish3d: fish3dDbg, gfx: () => { const inf = renderer.info; inf.autoReset = false; inf.reset(); renderer.render(scene, viewCam()); const r = { calls: inf.render.calls, tris: inf.render.triangles, geos: inf.memory.geometries, tex: inf.memory.textures, progs: inf.programs?.length ?? 0 }; inf.autoReset = true; return r; }, night: (k?: number) => { (globalThis as any).__nightK = k; updSky(); return k; }, warn: () => { const n = npcs[npcs.length - 1]; if (n) { n.throwCd = 999; windUp(n); n.windup = (window as any).__wu ?? 60; n.w0 = n.windup; } }, state: () => ({ state, phase, walking, paused: (globalThis as any).__paused }), pos: () => ({ x: walkPos.x, z: walkPos.z, yaw }), sea: seaDbg, seaSkip: (oy?: number, big?: number) => seaDbg.skip(oy, big), pileEnd: () => { if (seaRun && state === 'play') { seaRun.left = 0; clearBasinOysters(); syncSeaPile(); goPick(); } }, pile: () => (seaRun ? { left: seaRun.left, bigLeft: seaRun.bigLeft, basin: basinOy.length, haul: seaRun.haul, on: seaPileOn() } : null), tide: () => { if (state === 'play' && isWaisan() && !tideOnNow) startTide(); return { tideOnNow, dayBig, dayBigTide, big: basinOy.filter(o => o.userData.big).length, all: basinOy.length }; } };
 (window as any).__pryReset = (d = 2) => { diff = d; progress = 0; crackedNow = false; setPhase('twist'); };
 (window as any).__pry = () => { if (phase !== 'twist') return null; const f = prySp(), per = 1000 / f, th = (PRY_C / 2) * per; const el = (performance.now() - needleStart) % per; return { wait: ((th - el) % per + per) % per, phase, progress }; };
 function pryFx(ok: boolean, txt: string) { gauge.classList.remove('hit', 'miss'); void gauge.offsetWidth; gauge.classList.add(ok ? 'hit' : 'miss'); const pp = $('ppop'); pp.textContent = txt; pp.className = ''; void pp.offsetWidth; pp.className = ok ? 'ok' : 'bad'; }
@@ -2648,22 +2701,39 @@ function toss(tapped: boolean) {
   const el = (performance.now() - tossT0) / 1000, quick = tapped && el <= 0.8;
   setPhase('busy'); meatInHand.visible = false;
   const wasCracked = crackedNow, md = diff, wasBig = bigNow, inTide = tideOn();
+  // 蚵仔圖鑑：一顆只算一次（多肉的第二塊不再加）
+  const oyH = !oyPaid && curOy ? curOy : null; if (oyH) oyPaid = true;
   const from = worldOf(oyster), m = new THREE.Mesh(meatGeo, wasCracked ? splatMat : meatMat);
   if (wasBig) m.scale.setScalar(1.4);
   const land = new THREE.Vector3(BOWL.x + rnd(-0.06, 0.06), BOWL.y - 0.04 + Math.min(bowlMeat.length, 40) * 0.0015, BOWL.z + rnd(-0.06, 0.06));
   SFX.whoosh(); if (quick) { perfects++; $('gtag').textContent = ''; }
   fly(m, from, land, 0.45, 0.3, () => {
-    count++; bowlStock++; evMeat(); bowlBonus += bowlNow().bonus + fxAll().bowl; const pv = Math.max(wasCracked ? 1 : 0, (wasCracked ? Math.max(1, Math.round(eco.dpay[md] * eco.crumbRate)) : eco.dpay[md]) - (shiftLen < SHIFT ? eco.tempCut : 0)) * (wasBig ? WAISAN.bigPay : 1) + (quick ? eco.quickBonus : 0); meatPay += pv; dCnt[md]++; bowlMeat.push(m);
+    count++; bowlStock++; evMeat(); bowlBonus += bowlNow().bonus + fxAll().bowl; const meat0 = Math.max(wasCracked ? 1 : 0, (wasCracked ? Math.max(1, Math.round(eco.dpay[md] * eco.crumbRate)) : eco.dpay[md]) - (shiftLen < SHIFT ? eco.tempCut : 0)) * (wasBig ? WAISAN.bigPay : 1);
+    const oyK = oyH ? OY_BY_ID[oyH.id] : undefined, oySp = !!oyH && oySpecial(oyH.size, !wasCracked);
+    // 名蚵：蚵肉價 × 大小倍率 ＋ 名蚵加給（外傘頂洲本來就 ×2 的大蚵不另加給）
+    const oyR = oyH && oyK ? oyPay(meat0, oyK.tier, oyH.size, oySp, eco, oyH.noBonus) : null;
+    const pv = (oyR ? oyR.pay : meat0) + (quick ? eco.quickBonus : 0); meatPay += pv; if (oyR) oyBonusDay += oyR.bonus; dCnt[md]++; bowlMeat.push(m);
     if (wasBig) { dayBig++; if (inTide) dayBigTide++; } if (bowlMeat.length > 60) scene.remove(bowlMeat.shift()!);
-    rollShuck(!wasCracked, wasBig);
+    rollShuck(!wasCracked, wasBig, oyK?.food ?? 'oyster');
     rollScoop(plazaMode ? 'plaza' : locNow().id, 1);
+    if (oyH && oyK) oyLanded(oyH, oySp);
     burst(land.clone().setY(BOWL.y + 0.02), 8, 0xbfe4f2, 1);
     if (!wasCracked) burst(land.clone().setY(BOWL.y + 0.05), 6, 0xffd23a, 1.4);
     if (quick) { tone(980, 0.06, 0.18, 'triangle', 0, 520); tone(1568, 0.08, 0.1, 'sine', 0.05); } else SFX.plop();
-    toast(`${wasBig ? '大蚵' : ''}${quick ? '俐落！' : wasCracked ? '入碗（有殼屑）' : '入碗！'} +$${pv} ${DIFF[md].n}`, quick ? '#f2b705' : DIFF[md].css); { const n = pick(npcs); if (n && Math.random() < 0.15) say(n, pick(PRAISE), 2); }
+    toast(`${oyK && oyK.id !== 'plain' ? oyK.name + (oySp ? '（特級）' : '') + ' ' : wasBig ? '大蚵' : ''}${quick ? '俐落！' : wasCracked ? '入碗（有殼屑）' : '入碗！'} +$${pv} ${DIFF[md].n}`, quick ? '#f2b705' : DIFF[md].css); { const n = pick(npcs); if (n && Math.random() < 0.15) say(n, pick(PRAISE), 2); }
     updHud(); bumpShiftDraft();
   });
   later(0.35, () => { if (meatsLeft > 1 && state === 'play') { meatsLeft--; showExtra(); meatInHand.visible = true; meatInHand.material = meatMat; setPhase('aim'); hint.textContent = `還有 ${meatsLeft} 塊肉！點碗繼續丟`; } else { meatsLeft = 1; showExtra(); emptyT = 2.2; setPhase('empty'); } });
+}
+/** 名蚵入碗：記進圖鑑；新品種／傳說跳反應卡，傳說上跑馬燈 */
+function oyLanded(o: OyHeld, special: boolean) {
+  const k = OY_BY_ID[o.id]; if (!k) return;
+  const rec = oyRecord(o.id, o.g, special);
+  if (rec.first || rec.firstSpecial || k.tier >= 2) achCheck();
+  if (k.tier >= 3) Social.report('oyleg', oyIndex(o.id));
+  if ((rec.first && o.id !== 'plain') || k.tier >= 3) {
+    showOyPop({ id: o.id, grams: o.g, special, first: rec.first, onShare: () => { void shareOyCard({ id: o.id, player: myName(), date: oyDate(Date.now()), grams: o.g, special }).then(r => { if (r === 'download') toast('分享卡已下載', '#9fe0ff'); else if (r === 'fail') toast('這台裝置做不出分享卡', '#ff8a7a'); }); } });
+  }
 }
 let shellsOut = 0;
 function discardShell() {
@@ -3799,6 +3869,7 @@ function endDay() { inputGuard(); if (document.pointerLockElement) document.exit
   const extraLines: string[] = [];
   if (perfects) extraLines.push(`<div class="prLine"><span>完美／俐落</span><b>${perfects} × $${eco.perfectPay}</b></div>`);
   if (bowlBonus) extraLines.push(`<div class="prLine"><span>臉盆加價</span><b>+$${bowlBonus}</b></div>`);
+  if (oyBonusDay) extraLines.push(`<div class="prLine muted"><span>名蚵加給（含在蚵肉裡）</span><b>+$${oyBonusDay}</b></div>`);
   if (steals || caught) extraLines.push(`<div class="prLine"><span>偷蚵仔／被抓</span><b>${steals}／${caught}</b></div>`);
   if (finds) extraLines.push(`<div class="prLine"><span>珍珠／奇物</span><b>${finds} 件 · $${pearlMoney}</b></div>`);
   if (penalty) extraLines.push(`<div class="prLine bad"><span>罰款／扣價</span><b>-$${penalty}</b></div>`);
@@ -6998,6 +7069,22 @@ $('dexClose').onclick = () => closeCookDexView();
     hide() { fv?.stop(); fv = null; },
   });
 }
+// 圖鑑「蚵仔」分頁：本機紀錄（雲端存檔合併）；離開分頁放掉 3D
+{
+  let ov: OyDexView | null = null;
+  setOyDexHook({
+    show(host) {
+      ov?.stop(false);
+      ov = mountOyDex(host, {
+        onShare: id => {
+          const r = oyDex()[id];
+          void shareOyCard({ id, player: myName(), date: oyDate(r?.at || Date.now()), grams: r?.g, special: !!r?.s }).then(res => { if (res === 'download') toast('分享卡已下載', '#9fe0ff'); else if (res === 'fail') toast('這台裝置做不出分享卡', '#ff8a7a'); });
+        },
+      });
+    },
+    hide() { ov?.stop(); ov = null; },
+  });
+}
 
 // ---------- 阿婆真正咧剝 ----------
 function npcShuck(n: Npc, dt: number, t: number) {
@@ -7824,7 +7911,7 @@ async function settleRaceShiftEarn() {
   persist();
   clearShiftDraft(LS);
   shiftDraftT0 = 0;
-  meatPay = 0; bowlBonus = 0; penalty = 0;
+  meatPay = 0; oyBonusDay = 0; bowlBonus = 0; penalty = 0;
   count = bowlStock = 0;
   clearPendingFlyers();
   if (bowlMeat.length) { bowlMeat.forEach(m => scene.remove(m)); bowlMeat.length = 0; }
@@ -8005,7 +8092,7 @@ $('rankBtn').onclick = () => {
   Social.open();
 };
 Social.init({ id: statsId, test: __PREVIEW__ || params.get('stattest') === '1', LS, nick: () => myName(), setNick: v => { const c = cleanName(v); save.name = c === '剝蚵人' ? undefined : c; persist(); drawName(); }, inTut: () => !!tut || !!SHOT, on: () => mix.feed && !SHOT, toast: (t, c, sec, place) => toast(t, c ?? '#f2b705', sec ?? (place === 'top' ? TOP_SEC.info : 1.1), place ?? 'mid'),
-  label: (k, i) => k === 'pearl' ? `剝到了${RAR[i]?.name ?? '珍珠'}！` : k === 'legend' ? `挖到傳說的「${ODD[i]?.name ?? '寶物'}」！` : k === 'odd' ? `開到「${ODD[i]?.name ?? '奇物'}」` : k === 'ach' ? `達成金牌成就「${ACHS[i]?.n ?? '成就'}」！` : `解鎖了新地點 ${(LOCS[i]?.n ?? '').replace(/^\S+\s/, '')}！`, title: () => achTitle(), foil: () => gearOn('nameFrame') });
+  label: (k, i) => k === 'pearl' ? `剝到了${RAR[i]?.name ?? '珍珠'}！` : k === 'legend' ? `挖到傳說的「${ODD[i]?.name ?? '寶物'}」！` : k === 'odd' ? `開到「${ODD[i]?.name ?? '奇物'}」` : k === 'ach' ? `達成金牌成就「${ACHS[i]?.n ?? '成就'}」！` : k === 'oyleg' ? `剝到了傳說的「${OY_KINDS[i]?.name ?? '蚵仔'}」！` : `解鎖了新地點 ${(LOCS[i]?.n ?? '').replace(/^\S+\s/, '')}！`, title: () => achTitle(), foil: () => gearOn('nameFrame') });
 Social.startPresence(
   () => state === 'play',
   () => {

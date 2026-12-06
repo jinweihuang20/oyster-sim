@@ -5504,3 +5504,22 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
   border-color:rgba(255,255,255,.4)!important;
   gap:var(--pz-act-gap)!important;white-space:nowrap!important;
 }
+/* 蚵仔圖鑑（圖鑑第 4 頁）：版面沿用魚類圖鑑 fdx*；特級標記沿用金色圓章 */
+#oyDexBody{text-align:left}
+#oyDexBody[hidden]{display:none!important}
+.fdxHost .oyProg{margin:2px 0 0;font-size:12px;font-weight:700;opacity:.75;font-variant-numeric:tabular-nums}
+.fdxHost .oyShareBtn{align-self:flex-start;margin-top:4px}
+/* 開到新蚵仔的反應卡：一次性，不會一直動；不擋點擊以外的地方 */
+.oyPop{position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:var(--z-banner);width:min(86vw,340px);box-sizing:border-box;padding:10px 12px 12px;border-radius:14px;background:#fffaf0;color:#1d2b3a;border:2px solid #1b2a3a;box-shadow:3px 3px 0 #1b2a3a;font-size:13px}
+.oyPop.t2{border-color:#2a5a86;box-shadow:3px 3px 0 #2a5a86}
+.oyPop.t3{border-color:#a87c00;box-shadow:3px 3px 0 #a87c00;background:#fff4d6}
+.oyPop .oyPopHead{display:flex;align-items:center;gap:8px;font-weight:800;font-size:12px;color:#5a6b7c}
+.oyPop .oyPopTier{padding:1px 8px;border-radius:8px;background:#1b2a3a;color:#fff}
+.oyPop.t2 .oyPopTier{background:#2a5a86}
+.oyPop.t3 .oyPopTier{background:#a87c00}
+.oyPop .oyPopBody{display:flex;align-items:center;gap:10px;margin-top:6px}
+.oyPop .oyPopBody img{width:96px;height:66px;object-fit:contain;flex:none}
+.oyPop .oyPopBody b{font-size:17px;display:block}
+.oyPop .oyPopBody p{margin:3px 0 2px;line-height:1.35}
+.oyPop .oyPopBody small{color:#5a6b7c;font-variant-numeric:tabular-nums}
+.oyPop .oyPopBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}

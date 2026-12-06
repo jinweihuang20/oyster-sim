@@ -29,6 +29,12 @@ export type EconomyCfg = {
   plazaCapPerOyster: number;
   raceWinPay: number;
   raceLosePay: number;
+  /** 蚵仔圖鑑：大小（小／中／大／特大）賣價倍率 */
+  oySizeMul: number[];
+  /** 蚵仔圖鑑：名蚵加給（普通／少見／稀有／傳說），每顆另加 */
+  oyBonus: number[];
+  /** 蚵仔圖鑑：特級（特大＋完整開殼）名蚵加給倍率 */
+  oySpecialMul: number;
 };
 
 export const ECO_DEFAULTS: EconomyCfg = {
@@ -60,6 +66,9 @@ export const ECO_DEFAULTS: EconomyCfg = {
   plazaCapPerOyster: 20,
   raceWinPay: 300,
   raceLosePay: 80,
+  oySizeMul: [0.8, 1, 1.5, 2.5],
+  oyBonus: [0, 10, 80, 800],
+  oySpecialMul: 2,
 };
 
 /** 執行期設定（啟動後可被伺服器覆蓋） */
@@ -81,6 +90,13 @@ function arr7(a: unknown, fallback: number[]): number[] {
   return a.map((x, i) => {
     const n = Math.floor(Number(x));
     return Number.isFinite(n) ? n : fallback[i];
+  });
+}
+function arr4f(a: unknown, fallback: number[], min: number, max: number): number[] {
+  if (!Array.isArray(a) || a.length !== 4) return fallback.slice();
+  return a.map((x, i) => {
+    const n = Number(x);
+    return Number.isFinite(n) && n >= min && n <= max ? n : fallback[i];
   });
 }
 function num(v: unknown, fallback: number, min?: number, max?: number): number {
@@ -122,6 +138,9 @@ export function applyEconomy(raw: Partial<EconomyCfg> | null | undefined) {
   eco.plazaCapPerOyster = Math.floor(num(raw.plazaCapPerOyster, d.plazaCapPerOyster, 0, 1e5));
   eco.raceWinPay = Math.floor(num(raw.raceWinPay, d.raceWinPay, 0, 1e7));
   eco.raceLosePay = Math.floor(num(raw.raceLosePay, d.raceLosePay, 0, 1e7));
+  eco.oySizeMul = arr4f(raw.oySizeMul, d.oySizeMul, 0, 20);
+  eco.oyBonus = arr4f(raw.oyBonus, d.oyBonus, 0, 1e6).map(Math.floor);
+  eco.oySpecialMul = num(raw.oySpecialMul, d.oySpecialMul, 1, 20);
   if (raw.locMult && typeof raw.locMult === 'object') {
     for (const [k, v] of Object.entries(raw.locMult)) {
       const n = Number(v);
