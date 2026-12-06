@@ -57,7 +57,7 @@ describe('CR-23 假餌／餌料提示', () => {
 
 describe('CR-23 圖鑑線索／推薦', () => {
   it('每種魚都有線索（不洩露魚名）和推薦', () => {
-    expect(FISH_SPECIES.length).toBe(62);
+    expect(FISH_SPECIES.length).toBe(65);
     for (const s of FISH_SPECIES) {
       expect(FISH_TAGS[s.id], s.id).toBeTruthy();
       const c = fishClue(s.id), r = fishRecLine(s.id);
@@ -123,7 +123,7 @@ describe('CR-23 圖鑑線索／推薦', () => {
 });
 
 // 旁邊有伺服器原始碼（開發機）就逐表比對；CI 沒有就跳過
-const SRV = ['/workspace/gss-bait-catalog/StatsServer/Plaza/PlazaWorld.Fish.cs', '/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.Fish.cs'].find(p => existsSync(p)) ?? '';
+const SRV = ['/workspace/gss-fish-surge/StatsServer/Plaza/PlazaWorld.Fish.cs', '/workspace/gss-bait-catalog/StatsServer/Plaza/PlazaWorld.Fish.cs', '/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.Fish.cs'].find(p => existsSync(p)) ?? '';
 describe.skipIf(!existsSync(SRV))('跟伺服器 PlazaWorld.Fish.cs 一致', () => {
   const src = existsSync(SRV) ? readFileSync(SRV, 'utf8') : '';
   const arr = (s: string) => [...s.matchAll(/"([a-z]+)"/g)].map(m => m[1]);

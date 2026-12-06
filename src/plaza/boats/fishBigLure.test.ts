@@ -30,7 +30,7 @@ describe('進階大物路亞：12 種假魚', () => {
     for (const k of LURE_KEYS) expect(trollOk(1, k, 2)).toBe(TROLL_LURES.includes(k));
     expect(trollOk(0, 'trollskirt', 2)).toBe(true);
     expect(trollOk(1, 'trollskirt', 0.3)).toBe(false);
-    expect(trollOk(1, 'trollskirt', 5)).toBe(false);
+    expect(trollOk(1, 'trollskirt', 6)).toBe(false);
   });
   it('每種假魚的節奏', () => {
     // 原本四種不變
@@ -82,7 +82,7 @@ describe('進階大物路亞：12 種假魚', () => {
 
 describe('37 種魚（含巨物、韓國魚）', () => {
   it('舊的 16 種順序不變、後來的接在後面；巨物是第 3 級；韓國魚是普通', () => {
-    expect(FISH_SPECIES.length).toBe(62);
+    expect(FISH_SPECIES.length).toBe(65);
     expect(FISH_SPECIES.slice(0, 16).map(s => s.id)).toEqual(['kurodai', 'kisu', 'aigo', 'aji', 'hata', 'isaki', 'tachiuo', 'suzuki', 'katsuo', 'kanpachi', 'torahata', 'shiira', 'gt', 'tamakai', 'kajiki', 'maguro']);
     expect(FISH_SPECIES.slice(16, 25).map(s => [s.id, s.tier])).toEqual([['sawara', 1], ['sugi', 1], ['aoriika', 1], ['kouika', 1], ['kurokajiki', 2], ['mebachi', 2], ['shumoku', 3], ['manbou', 3], ['hanguoyu', 0]]);
     expect(FISH_TIER).toEqual(['普通', '稀有', '傳說', '巨物']);

@@ -42,6 +42,7 @@ import { tackleGeometry } from '../../shop/tackleModel';
 import { hangLineEnd, hangTackleScale, lineTackleScale, tackleTieLocal } from './lineTackle';
 import { decodeTackleTn } from './fishTackleSync';
 import { openFishTrophy, closeFishTrophy } from './fishTrophy';
+import { openSurgeView, closeSurgeView, onSurgeState, onSurgeEvt, tickSurgeView, surgeRadar } from './surgeView';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
 import { clampBoatLook, tiltLook, newBoatYaw, stepBoatYaw, wrapYaw } from './boatLook';
@@ -343,9 +344,10 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
       seats: onSeats, poses: onPoses, ram: onRam, swimStart: s => upsertSwim(s, true), swimEnd: endSwim, rescued: onRescued, state: onState,
       drift: onDrift, driftClaimed: onDriftClaimed, driftShare: onDriftShare, driftTide: onDriftTide, driftPull: onDriftPull,
       racks: onRackSnap, rackUpd: onRackUpd, rackGone: onRackGone, rackStolen: onRackStolen, cargo: onCargo, load: onLoad,
-      fishBig: onFishBig, fishPose: onFishPose, fishSync: onFishSync, rejoined: () => { fishRejoined(); fishSyncRejoined(); },
+      fishBig: onFishBig, fishPose: onFishPose, fishSync: onFishSync, surgeState: onSurgeState, surge: onSurgeEvt, rejoined: () => { fishRejoined(); fishSyncRejoined(); },
     });
   } else localOnly = true;
+  openSurgeView(deps.scene, ui!.root);
   openRacks({
     net: () => net, sea: () => sea, fogFar: () => D?.fog()?.far ?? 0,
     myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), mySeat: () => mySeat, localOnly: () => localOnly || !net,
@@ -353,6 +355,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     grantMoney: (n, via) => D?.grantMoney?.(n, via), getMoney: () => D?.getMoney?.() ?? 0, spendMoney: (n, via) => D?.spendMoney?.(n, via) ?? false,
     fineMoney: (n, via) => D?.fineMoney?.(n, via) ?? 0, kits: () => D?.rackKits?.() ?? 0, addKits: d => D?.addRackKits?.(d),
     players: () => D?.view()?.remoteList() ?? EMPTY_RADAR_PLAYERS,
+    surge: () => surgeRadar(),
   }, ui!.root);
   openFish({
     net: () => net, scene: deps.scene, mode: () => mode,
@@ -397,6 +400,7 @@ export function closePlazaBoats() {
   for (const r of fakeRigs.values()) r.outer.removeFromParent();
   fakeRigs.clear();
   closeRacks();
+  closeSurgeView();
   closeFish();
   closeFishTrophy();
   setReplayStage(false);
@@ -954,6 +958,7 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
   if (!D || !sea) return;
   lastCam = cam;
   dt = Math.min(dt, 0.1); t += dt; frameDt = dt;
+  tickSurgeView(dt);
   for (let i = timers.length - 1; i >= 0; i--) { timers[i].t -= dt; if (timers[i].t <= 0) { const f = timers[i].f; timers.splice(i, 1); f(); } }
   ramCd = Math.max(0, ramCd - dt); throwCd = Math.max(0, throwCd - dt); throwAnim = Math.max(0, throwAnim - dt); mySway = Math.max(0, mySway - dt / PB.swayT);
   const me = myId();

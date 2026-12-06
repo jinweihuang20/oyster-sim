@@ -25,6 +25,8 @@ export type RackCtx = {
   myBoat: () => RackBoat | null;
   mySeat: () => number;
   localOnly: () => boolean;
+  /** 魚群湧現（surgeView.ts）：雷達上畫範圍；沒有＝null */
+  surge?: () => { x: number; z: number; r: number; warn: boolean } | null;
   splash: (x: number, z: number, k: number) => void;
   sfx: (k: 'splash' | 'bump' | 'hit' | 'dock' | 'launch' | 'warn') => void;
   grantMoney?: (n: number, via: string) => void;
@@ -435,7 +437,7 @@ function syncRadar(dt: number, b: RackBoat | null, now: number) {
   const px = Math.max(1, Math.round(css * dpr));
   if (ui.radarCv.width !== px) { ui.radarCv.width = px; ui.radarCv.height = px; }
   const ctx = ui.radarCv.getContext('2d'); if (!ctx) return;
-  const marks = buildRadarMarks({ boat: b, racks, me, now, pier: pierNearest(b.x, b.z), players: C?.players?.() });
+  const marks = buildRadarMarks({ boat: b, racks, me, now, pier: pierNearest(b.x, b.z), players: C?.players?.(), surge: C?.surge?.() ?? null });
   paintRackRadar(ctx, px, marks, RACK_RADAR.range);
 }
 

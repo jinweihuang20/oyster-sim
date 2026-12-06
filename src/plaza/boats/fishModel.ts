@@ -40,6 +40,8 @@ export const FISH_SPECIES: readonly FishSpInfo[] = [
   { id: 'ishidai', name: '石鯛', tier: 2 }, { id: 'akafude', name: '赤筆', tier: 2 },
   { id: 'aozame', name: '灰鯖鯊', tier: 3 }, { id: 'yoshikiri', name: '大青鯊', tier: 3 }, { id: 'kue', name: '鞍帶石斑', tier: 3 },
   { id: 'ushizame', name: '公牛鯊', tier: 3 }, { id: 'shirowani', name: '錐齒鯊', tier: 3 },
+  // 2026-12-06 魚群湧現限定 3 種（伺服器 FishReq MinV=4）：只在對應那一種湧現範圍內
+  { id: 'muroaji', name: '四破', tier: 0 }, { id: 'binnaga', name: '長鰭鮪', tier: 2 }, { id: 'kurotogari', name: '絲鯊', tier: 3 },
 ];
 /** 稀有度名稱（0 普通、1 稀有、2 傳說、3 巨物） */
 export const FISH_TIER = ['普通', '稀有', '傳說', '巨物'] as const;
@@ -108,6 +110,9 @@ export const FISH_DESC: Record<string, string> = {
   kue: '身軀粗短，滿布不規則的深色斑塊，尾柄上有一條明顯的鞍狀黑帶，嘴巴很大。',
   ushizame: '粗壯的鯊魚，吻短而鈍，背灰褐色、眼睛很小，第一背鰭又高又尖。',
   shirowani: '額頭後斜，即使閉上嘴也有長牙向外露出，青銅灰色的身上帶銹色斑點，兩枚背鰭大小接近。',
+  muroaji: '細長近圓筒的紡錘形，藍綠色背、銀白肚子；鰓蓋上緣一個小黑點，背鰭和臀鰭後面各拖著一枚小小的離鰭，尾鰭深叉。',
+  binnaga: '魚雷形的鮪魚，胸鰭特別長，一直長到第二背鰭後面；深藍背、銀白肚，背鰭後面一排小離鰭，尾鰭後緣有一道白邊。',
+  kurotogari: '細長流線的鯊魚，背是帶一點銅色的深灰、肚子白；吻部圓長，胸鰭又長又窄，第二背鰭很小、後端拖著一條長尖角，皮膚摸起來滑得像絲。',
 };
 
 /** 用照片顯示的魚（不建 3D 模型）；Vite 會把路徑編成對應 base（正式／預覽）的 URL */
@@ -860,6 +865,33 @@ const S: Record<string, Spec> = {
       return c;
     },
   },
+};
+// ---- 2026-12-06 魚群湧現限定：沿用相近魚種的參數化模型，只改體形比例、鰭與顏色 ----
+// 四破（藍圓鰺）：竹莢魚的身形再細長一點、近圓筒；藍綠背、銀白肚；鰓蓋小黑點；背鰭臀鰭後各一枚小離鰭；尾鰭淡黃帶暗
+S.muroaji = {
+  ...S.aji,
+  prof: [[0, 0.006, 0.006, -0.004], [0.1, 0.05, 0.042, 0], [0.35, 0.088, 0.066, 0], [0.7, 0.058, 0.044, 0], [1, 0.02, 0.016, 0]],
+  tail: { kind: 'fork', len: 0.2, span: 0.15, col: 0xb8a860 }, finlets: { n: 1, col: 0x8a96a2 },
+  paint: (t, v) => { if (t > 0.15 && t < 0.19 && v > 0.42 && v < 0.62) return 0x101418; let c = shade(0x2f6f78, 0xe8ecf0, 0.12, 0.28)(v); if (Math.abs(v - 0.12) < 0.06 && t > 0.2 && t < 0.85) c = mix(c, 0x9fd0d8, 0.35); return c; },
+};
+// 長鰭鮪：黃鰭鮪的身形；胸鰭特別長（過第二背鰭）；第二背鰭、臀鰭短而暗；離鰭暗黃；尾鰭後緣白
+S.binnaga = {
+  ...S.kihada,
+  dorsal: [{ t0: 0.28, t1: 0.44, h: 0.07, shape: 'spiny', col: 0x14204a }, { t0: 0.5, t1: 0.58, h: 0.09, shape: 'falcate', col: 0x2a3450 }],
+  anal: [{ t0: 0.56, t1: 0.64, h: 0.08, shape: 'falcate', col: 0xc8ccd4 }],
+  pect: { t: 0.24, len: 0.34, col: 0x14204a, v: -0.05 },
+  tail: { kind: 'lunate', len: 0.19, span: 0.24, col: 0x18244a, edge: 0xf2f4f6 },
+  finlets: { n: 8, col: 0xb8a048 },
+  paint: (t, v) => { let c = shade(0x0e1c44, 0xe2e6ec, 0.12, 0.22)(v); if (Math.abs(v - 0.1) < 0.07 && t > 0.1 && t < 0.85) c = mix(c, 0x5a78b8, 0.35); return c; },
+};
+// 絲鯊：灰鯖鯊的身形；吻較圓長；第一背鰭較低、第二背鰭小而拖長尖角；胸鰭長窄；銅灰背白肚；不露牙
+S.kurotogari = {
+  ...S.aozame,
+  dorsal: [{ t0: 0.36, t1: 0.48, h: 0.1, shape: 'falcate', col: 0x4a4a50 }, { t0: 0.72, t1: 0.8, h: 0.03, shape: 'falcate', col: 0x4a4a50 }],
+  pect: { t: 0.2, len: 0.26, col: 0x44464c, v: -0.45 },
+  tail: { kind: 'shark', len: 0.22, span: 0.2, col: 0x3e4046 },
+  teeth: undefined,
+  paint: (t, v) => { if (v < -0.22) return 0xf0f0ee; let c = shade(0x4a4850, 0xb4b0aa, -0.05, 0.24)(v); if (v > 0.1 && t > 0.1 && t < 0.85) c = mix(c, 0x6a5a48, 0.18); return c; },
 };
 
 export const fishModelIds = () => Object.keys(S);

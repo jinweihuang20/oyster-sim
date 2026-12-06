@@ -4578,6 +4578,12 @@ body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) 
 body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 48px)}
 body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px))}
 @media (pointer:coarse){#boatUi .key{display:none}}
+/* 魚群湧現：頂端置中的倒數＋剩餘數量（靜態，不做動畫、不用毛玻璃） */
+#surgeHud{position:absolute;left:50%;top:calc(var(--sa-top,0px) + 100px);transform:translateX(-50%);display:none;padding:5px 12px;border-radius:12px;background:rgba(14,52,60,.82);border:1px solid rgba(150,240,230,.55);color:#dffaf6;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none;z-index:5}
+#surgeHud.on{display:block}
+#surgeHud.warn{background:rgba(20,40,64,.78);border-style:dashed}
+body.plazaBoating #surgeHud{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 84px)}
+@media (max-height:500px){#surgeHud{font-size:12px;padding:3px 10px;top:calc(var(--sa-top,0px) + 80px)}body.plazaBoating #surgeHud{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 76px)}}
 @media (max-height:500px){
   #boatUi .boatBtn{padding:9px 14px!important;font-size:14px;border-radius:14px!important}
   #boatAct{bottom:calc(var(--sa-bottom,0px) + 96px)}
@@ -5290,7 +5296,7 @@ body.poseOpen #fwBtn.on:active{background:rgba(28,32,38,.88)!important}
 #fwPick .fwGo:disabled{background:rgba(255,255,255,.14);color:rgba(255,255,255,.6);cursor:default}
 #fwPick .fwNote{margin-top:6px;font-size:12px;opacity:.6;text-align:center}
 /* 全站米白紙卡鍵會蓋掉背景：選中的種類／顏色要用 !important 標出來 */
-#fwPick .fwTabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:2px}
+#fwPick .fwTabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:2px}
 #fwPick .fwTab{appearance:none;display:flex;align-items:center;justify-content:center;gap:4px;height:38px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 #fwPick .fwTab .ic{width:16px;height:16px;flex:0 0 auto}
 #fwPick .fwPane[hidden]{display:none}
@@ -5298,27 +5304,27 @@ body.poseOpen #fwBtn.on:active{background:rgba(28,32,38,.88)!important}
 #fwPick .fwType .ic{width:22px;height:22px}
 #fwPick .fwSecs,#fwPick .fwDroneSecs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 #fwPick .fwSec,#fwPick .fwDroneSec{appearance:none;height:38px;padding:0 2px;white-space:nowrap;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:14px;cursor:pointer}
-#fwPick .fwModes,#fwPick .fwDroneModes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-#fwPick .fwMode,#fwPick .fwDroneMode{appearance:none;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:14px;cursor:pointer}
+#fwPick .fwModes,#fwPick .fwDroneModes,#fwPick .fwSurgeKs,#fwPick .fwSurgeNs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#fwPick .fwMode,#fwPick .fwDroneMode,#fwPick .fwSurgeK,#fwPick .fwSurgeN{appearance:none;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:14px;cursor:pointer}
 #fwPick .fwMode .ic,#fwPick .fwDroneMode .ic{width:20px;height:20px}
-#fwPick .fwDesc,#fwPick .fwDroneDesc{margin-top:8px;font-size:12px;line-height:1.5;opacity:.75;min-height:36px}
-#fwPick .fwShowGo,#fwPick .fwStop,#fwPick .fwDroneGo,#fwPick .fwDroneStop{appearance:none;width:100%;margin-top:10px;height:46px;border-radius:12px;border:0;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
-#fwPick .fwShowGo,#fwPick .fwDroneGo{color:#2a1d05;background:#ffd27a}
-#fwPick .fwShowGo:disabled,#fwPick .fwDroneGo:disabled{background:rgba(255,255,255,.14);color:rgba(255,255,255,.6);cursor:default}
-#fwPick .fwShowGo .ic,#fwPick .fwStop .ic,#fwPick .fwDroneGo .ic,#fwPick .fwDroneStop .ic{width:20px;height:20px}
-#fwPick .fwStop,#fwPick .fwDroneStop{color:#fff;background:#b8432f}
+#fwPick .fwDesc,#fwPick .fwDroneDesc,#fwPick .fwSurgeDesc{margin-top:8px;font-size:12px;line-height:1.5;opacity:.75;min-height:36px}
+#fwPick .fwShowGo,#fwPick .fwStop,#fwPick .fwDroneGo,#fwPick .fwDroneStop,#fwPick .fwSurgeGo,#fwPick .fwSurgeStop{appearance:none;width:100%;margin-top:10px;height:46px;border-radius:12px;border:0;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+#fwPick .fwShowGo,#fwPick .fwDroneGo,#fwPick .fwSurgeGo{color:#2a1d05;background:#ffd27a}
+#fwPick .fwShowGo:disabled,#fwPick .fwDroneGo:disabled,#fwPick .fwSurgeGo:disabled,#fwPick .fwSurgeStop:disabled{background:rgba(255,255,255,.14);color:rgba(255,255,255,.6);cursor:default}
+#fwPick .fwSurgeGo .ic,#fwPick .fwSurgeStop .ic,#fwPick .fwShowGo .ic,#fwPick .fwStop .ic,#fwPick .fwDroneGo .ic,#fwPick .fwDroneStop .ic{width:20px;height:20px}
+#fwPick .fwStop,#fwPick .fwDroneStop,#fwPick .fwSurgeStop{color:#fff;background:#b8432f}
 #fwPick .fwShowGo[hidden],#fwPick .fwStop[hidden],#fwPick .fwDroneGo[hidden],#fwPick .fwDroneStop[hidden]{display:none}
-body #fwPick .fwStop,body #fwPick .fwDroneStop{background:#c4553f!important;color:#fff!important;border-color:#8e2f20!important}
+body #fwPick .fwStop,body #fwPick .fwDroneStop,body #fwPick .fwSurgeStop{background:#c4553f!important;color:#fff!important;border-color:#8e2f20!important}
 @media (max-height:500px){
   #fwPick{bottom:calc(var(--sa-bottom,0px) + 8px);width:min(520px,calc(100vw - 24px));padding:8px 12px;max-height:calc(100vh - var(--sa-bottom,0px) - 16px);max-height:calc(100dvh - var(--sa-bottom,0px) - 16px)}
   #fwPick .fwHd{margin-bottom:4px}
   #fwPick .fwTab,#fwPick .fwSec,#fwPick .fwDroneSec{height:32px}
-  #fwPick .fwMode,#fwPick .fwDroneMode{height:36px}
-  #fwPick .fwGo,#fwPick .fwShowGo,#fwPick .fwStop,#fwPick .fwDroneGo,#fwPick .fwDroneStop{height:40px;margin-top:8px}
+  #fwPick .fwMode,#fwPick .fwDroneMode,#fwPick .fwSurgeK,#fwPick .fwSurgeN{height:36px}
+  #fwPick .fwGo,#fwPick .fwShowGo,#fwPick .fwStop,#fwPick .fwDroneGo,#fwPick .fwDroneStop,#fwPick .fwSurgeGo,#fwPick .fwSurgeStop{height:40px;margin-top:8px}
   #fwPick .fwNote{display:none}
   #fwPick .fwTypes{grid-template-columns:repeat(7,1fr)}
   #fwPick .fwLbl{margin:5px 0 4px}
-  #fwPick .fwDesc,#fwPick .fwDroneDesc{min-height:0;margin-top:5px}
+  #fwPick .fwDesc,#fwPick .fwDroneDesc,#fwPick .fwSurgeDesc{min-height:0;margin-top:5px}
 }
 body #fwPick button.sel{background:#ffe2a0!important;border-color:#c9801c!important;box-shadow:inset 0 0 0 1.5px #c9801c,0 3px 0 #b8741a!important}
 body.uiCovered #fwBtn,body.uiCovered #fwPick,body.fishReplayOn #fwBtn,body.fishReplayOn #fwPick{visibility:hidden!important;pointer-events:none!important}

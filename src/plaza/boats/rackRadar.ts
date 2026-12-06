@@ -62,7 +62,7 @@ export function rackRadarCovered(cls: { contains(c: string): boolean } | string)
   return RADAR_COVER.some(has);
 }
 
-export type RadarMarkKind = 'pier' | 'public' | 'other' | 'mineGrow' | 'mineRipe' | 'player';
+export type RadarMarkKind = 'pier' | 'public' | 'other' | 'mineGrow' | 'mineRipe' | 'player' | 'surge';
 export type RadarMark = {
   kind: RadarMarkKind;
   x: number; y: number;
@@ -70,6 +70,9 @@ export type RadarMark = {
   clamped: boolean;
   /** 雷達平面上的旋轉（碼頭木板朝向） */
   rot?: number;
+  /** 魚群湧現：範圍半徑（公尺）、還在預告中 */
+  r?: number;
+  warn?: boolean;
 };
 
 /** 開船雷達上的其他玩家（用本機已同步的位置，不另向伺服器要資料） */
@@ -85,6 +88,8 @@ export function buildRadarMarks(o: {
   clampR?: number;
   /** 其他玩家；NPC 不畫；超出 range 就不畫（不貼邊） */
   players?: readonly RadarPlayer[];
+  /** 魚群湧現（範圍外也貼邊顯示方向） */
+  surge?: { x: number; z: number; r: number; warn: boolean } | null;
 }): RadarMark[] {
   const range = o.range ?? RACK_RADAR.range, clampR = o.clampR ?? RACK_RADAR.clampR;
   const { boat } = o;
@@ -101,6 +106,10 @@ export function buildRadarMarks(o: {
     } else if (Math.hypot(loc.x, loc.y) <= range) {
       marks.push({ kind: isPrivate(r) ? 'other' : 'public', x: loc.x, y: loc.y, dist: Math.hypot(loc.x, loc.y), clamped: false });
     }
+  }
+  if (o.surge) {
+    const loc = rackWorldToRadar(o.surge.x - boat.x, o.surge.z - boat.z, boat.h);
+    marks.push({ kind: 'surge', ...radarClamp(loc.x, loc.y, clampR), r: o.surge.r, warn: o.surge.warn });
   }
   if (o.players) {
     for (const p of o.players) {
@@ -202,6 +211,26 @@ export function paintRackRadar(
       const ox = Math.hypot(pier.x, pier.y) > 1e-6 ? (-pier.x / Math.hypot(pier.x, pier.y)) * (h + size * 0.07) : 0;
       const oy = Math.hypot(pier.x, pier.y) > 1e-6 ? (-pier.y / Math.hypot(pier.x, pier.y)) * (h + size * 0.07) : -h - size * 0.07;
       ctx.strokeText('碼', x + ox, y + oy); ctx.fillText('碼', x + ox, y + oy);
+    }
+  }
+
+  // 魚群湧現：範圍內＝淡青色圓（預告中是虛線）；太遠＝貼在邊上的小菱形指方向。不閃爍
+  for (const m of marks) {
+    if (m.kind !== 'surge') continue;
+    const x = px(m), y = py(m);
+    ctx.lineWidth = Math.max(1.4, size * 0.016);
+    ctx.strokeStyle = 'rgba(150, 240, 230, 0.95)';
+    if (!m.clamped) {
+      ctx.beginPath(); ctx.arc(x, y, Math.max(4, (m.r ?? 12) * sc), 0, Math.PI * 2);
+      ctx.fillStyle = m.warn ? 'rgba(150, 240, 230, 0.08)' : 'rgba(150, 240, 230, 0.22)';
+      ctx.fill();
+      if (m.warn) ctx.setLineDash([Math.max(3, size * 0.035), Math.max(2.5, size * 0.03)]);
+      ctx.stroke(); ctx.setLineDash([]);
+    } else {
+      const d = Math.max(4, size * 0.05);
+      ctx.beginPath(); ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.closePath();
+      ctx.fillStyle = m.warn ? 'rgba(20, 60, 70, 0.9)' : 'rgba(150, 240, 230, 0.95)';
+      ctx.fill(); ctx.stroke();
     }
   }
 

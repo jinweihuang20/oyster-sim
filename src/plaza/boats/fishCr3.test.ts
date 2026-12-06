@@ -144,7 +144,7 @@ describe('釣魚動作', () => {
 
 describe('魚的 3D 模型', () => {
   it('37 種都有說明（只寫外觀）；3D 魚都有模型，韓國魚用照片', () => {
-    expect(FISH_SPECIES.length).toBe(62);
+    expect(FISH_SPECIES.length).toBe(65);
     expect(FISH_SPECIES[24]?.id).toBe('hanguoyu');
     expect(isPhotoFish('hanguoyu')).toBe(true);
     expect(FISH_PHOTO.hanguoyu).toMatch(/hanguoyu/);

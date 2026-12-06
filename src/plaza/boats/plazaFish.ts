@@ -565,8 +565,8 @@ async function castOnServer(n: NonNullable<ReturnType<FishCtx['net']>>, p: numbe
   }
   return r;
 }
-/** 客戶端釣魚版本：2＝認得 2026-11-30 新魚種（伺服器 FishCast2 才會給新魚） */
-export const FISH_CLIENT_V = 3;
+/** 客戶端釣魚版本：2＝認得 2026-11-30 新魚種（伺服器 FishCast2 才會給新魚）；3＝再加白天 10 種；4＝再加魚群湧現限定 3 種 */
+export const FISH_CLIENT_V = 4;
 const cast2 = { old: false };
 /** 拋竿：新伺服器用 FishCast2（帶版本）；舊伺服器沒有這個方法就退回 FishCast（之後都直接用舊的） */
 export async function fishCastV(n: Pick<BoatNet, 'fish'>, st: { old: boolean }, gear: Gear, item: ItemKey, p: number, h: number) {

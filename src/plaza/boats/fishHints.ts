@@ -37,6 +37,8 @@ export const FISH_TAGS: Readonly<Record<string, readonly FishTag[]>> = {
   // 2026-12-01 白天傳說／巨物
   nanyouhata: ['bottom', 'rack', 'pred'], hiramasa: ['troll', 'pred'], amadai: ['bottom', 'deep'], ishidai: ['bottom', 'pred'], akafude: ['bottom', 'deep'],
   aozame: ['giant', 'deep', 'troll'], yoshikiri: ['giant', 'deep', 'troll'], kue: ['giant', 'bottom', 'deep'], ushizame: ['giant', 'pred', 'surf'], shirowani: ['giant', 'pred'],
+  // 2026-12-06 魚群湧現限定
+  muroaji: ['float', 'pred'], binnaga: ['pred', 'troll', 'deep'], kurotogari: ['giant', 'pred', 'deep', 'troll'],
 };
 
 /** 伺服器 FishLikes：餌／假魚本身吸引的標籤（垂釣竿另外再加 float） */
@@ -164,6 +166,10 @@ export const FISH_REQ: Readonly<Record<string, FishReqHint>> = {
   kue: { hint: '白天潮水流動時，深水底層會反光的鐵板或大塊魚肉，能引出尾柄有黑帶的巨大石斑', when: '白天 08–16 而且漂流潮（每小時整點後 20 分鐘）・深水・不能拖釣', time: 'day', items: ['sunjig', 'slowjig', 'tairubber', 'mackerel'], speed: 'no' },
   ushizame: { hint: '白天潮水來到港邊淺水時，整條魚的血味會把吻短的大鯊魚引進來', when: '白天 07–17 而且漂流潮（每小時整點後 20 分鐘）・碼頭邊或壽島馬桶（不能在深水）', time: 'day', items: ['mackerel', 'stickbait', 'sunjig'] },
   shirowani: { hint: '白天海上那座馬桶旁，長牙外露的鯊魚會咬整條魚，也會追會反光的鐵板', when: '白天 08–16・壽島馬桶（不能拖釣）', time: 'day', items: ['mackerel', 'sunjig', 'slowjig'], speed: 'no' },
+  // 2026-12-06 魚群湧現限定（伺服器 FishReq MinV=4）：時段不限，只有那一種魚群湧現的範圍內才有
+  muroaji: { hint: '魚群湧現時才出現：「小魚群」裡成群的藍綠色小魚，搶著吃小蝦和會游的小假魚', when: '魚群湧現・「小魚群」範圍內（任何時段）', time: 'any', items: ['shrimp', 'oyster', 'minnow', 'vib'] },
+  binnaga: { hint: '魚群湧現時才出現：「掠食者追獵」裡追著小魚衝的長胸鰭鮪魚，愛咬會游、會閃的假魚', when: '魚群湧現・「掠食者追獵」範圍內（任何時段）', time: 'any', items: ['minnow', 'vib', 'jig', 'stickbait', 'trollskirt', 'flyfish'] },
+  kurotogari: { hint: '魚群湧現時才出現：「巨物出沒」裡繞著魚群打轉的灰色大鯊魚，聞到整條魚的血味就會過來', when: '魚群湧現・「巨物出沒」範圍內（任何時段）', time: 'any', items: ['mackerel', 'stickbait', 'trollskirt', 'flyfish', 'slowjig'] },
 };
 /** 釣過／到過對的時段地點：明確出沒條件 */
 /** 依 FISH_REQ.speed 與共用船速常數自動產生；沒有船速條件就回 null */

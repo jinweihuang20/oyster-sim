@@ -1,0 +1,132 @@
+/**
+ * 魚群湧現的畫面（fishSurge.ts 是純邏輯）：
+ * - 海面：一片靜態白色浪花（一張貼圖，不動）＋中間一顆標示浮球（不動）
+ * - 頂端小提示列：倒數＋剩餘數量（每 0.25 秒更新文字，沒有動畫、沒有毛玻璃）
+ * - 公告：預告／開始／巨物被釣到／結束用 toastTop
+ * - 雷達標記：plazaRacks 透過 surgeRadar() 拿
+ */
+import * as THREE from 'three';
+import { toastTop } from '../../ui/dom';
+import { PB } from './boatLogic';
+import { surgeEndMsg, surgeHudText, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeState } from './fishSurge';
+import type { SurgeEvt } from './boatNet';
+
+type View = { scene: THREE.Scene; root: HTMLElement; hud: HTMLDivElement; g: THREE.Group | null; hudT: number; text: string };
+let V: View | null = null;
+let cur: SurgeState | null = null;
+let allowed = false;
+let foamTex: THREE.CanvasTexture | null = null;
+
+/** 浪花貼圖：程式畫一次（白色碎點，外圈漸淡）；沒有 canvas（測試環境）就不用貼圖 */
+function makeFoamTex(): THREE.CanvasTexture | null {
+  if (foamTex) return foamTex;
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d'); if (!ctx) return null;
+  ctx.clearRect(0, 0, 128, 128);
+  // 固定亂數，每次畫出來一樣
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 260; i++) {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 60;
+    const x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d;
+    const fade = 1 - d / 62;
+    ctx.fillStyle = `rgba(255,255,255,${(0.25 + 0.6 * fade * rnd()).toFixed(2)})`;
+    ctx.beginPath(); ctx.ellipse(x, y, 1 + rnd() * 3.2, 0.8 + rnd() * 1.6, rnd() * Math.PI, 0, Math.PI * 2); ctx.fill();
+  }
+  foamTex = new THREE.CanvasTexture(cv);
+  return foamTex;
+}
+
+function buildMarker(s: SurgeState): THREE.Group {
+  const g = new THREE.Group(); g.name = 'fishSurge';
+  const tex = makeFoamTex();
+  const foam = new THREE.Mesh(
+    new THREE.CircleGeometry(s.r, 40),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, map: tex, transparent: true, opacity: tex ? 0.85 : 0.18, depthWrite: false }),
+  );
+  foam.rotation.x = -Math.PI / 2; foam.position.y = PB.waterY + 0.04; foam.renderOrder = 2;
+  g.add(foam);
+  // 標示浮球：紅白相間的圓柱＋頂端小旗桿（不搖晃）
+  const buoy = new THREE.Group();
+  const red = new THREE.MeshLambertMaterial({ color: 0xd8442e }), white = new THREE.MeshLambertMaterial({ color: 0xf2f2ee });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.7, 12), red); body.position.y = 0.15;
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.18, 12), white); band.position.y = 0.3;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), white); pole.position.y = 1.1;
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), red); flag.position.set(0.26, 1.58, 0);
+  (flag.material as THREE.MeshLambertMaterial).side = THREE.DoubleSide;
+  buoy.add(body, band, pole, flag); buoy.position.y = PB.waterY;
+  g.add(buoy);
+  g.position.set(s.x, 0, s.z);
+  return g;
+}
+
+function dropMarker() {
+  if (!V?.g) return;
+  V.g.removeFromParent();
+  V.g.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+    const mat = m.material as THREE.Material | undefined;
+    if (mat) mat.dispose();
+  });
+  V.g = null;
+}
+
+function sync(now = Date.now()) {
+  if (!V) return;
+  const ph = cur ? surgePhaseAt(cur, now) : 'over';
+  if (ph === 'over') { cur = null; dropMarker(); }
+  else if (!V.g) { V.g = buildMarker(cur!); V.scene.add(V.g); }
+  const s = cur ? surgeHudText(cur, now) : '';
+  if (s !== V.text) { V.text = s; V.hud.textContent = s; V.hud.classList.toggle('on', !!s); }
+  V.hud.classList.toggle('warn', ph === 'warn');
+}
+
+export function openSurgeView(scene: THREE.Scene, root: HTMLElement) {
+  closeSurgeView();
+  const hud = document.createElement('div'); hud.id = 'surgeHud'; hud.setAttribute('role', 'status');
+  root.appendChild(hud);
+  V = { scene, root, hud, g: null, hudT: 0, text: '' };
+  cur = null; allowed = false;
+}
+export function closeSurgeView() {
+  if (!V) return;
+  dropMarker();
+  V.hud.remove();
+  V = null; cur = null; allowed = false;
+}
+
+/** 進場／重連拿到的狀態：只更新畫面，不放公告（中途進場就直接看到倒數） */
+export function onSurgeState(s: SurgeState | null, ok: boolean) {
+  allowed = ok;
+  if (cur && (!s || s.id !== cur.id)) dropMarker();
+  cur = s;
+  sync();
+}
+export function onSurgeEvt(e: SurgeEvt) {
+  if (!V) return;
+  if (cur && cur.id !== e.surge.id) dropMarker();
+  if (e.type === 'end') { cur = null; sync(); toastTop(surgeEndMsg(e.surge, e.reason), 3); return; }
+  cur = e.surge;
+  sync();
+  if (e.type === 'warn') toastTop(surgeWarnMsg(e.surge), 5);
+  else if (e.type === 'start') toastTop(surgeStartMsg(e.surge), 4);
+  else if (e.type === 'stock') { const m = surgeStockMsg(e); if (m) toastTop(m, 4); }
+}
+/** 每幀：倒數文字 4 Hz 更新；時間到就收掉（伺服器的結束事件晚到也一樣） */
+export function tickSurgeView(dt: number) {
+  if (!V) return;
+  V.hudT += dt;
+  if (V.hudT < 0.25) return;
+  V.hudT = 0;
+  sync();
+}
+/** 雷達標記（給 plazaRacks）：沒有＝null */
+export function surgeRadar(now = Date.now()): { x: number; z: number; r: number; warn: boolean } | null {
+  if (!cur) return null;
+  const ph = surgePhaseAt(cur, now);
+  return ph === 'over' ? null : { x: cur.x, z: cur.z, r: cur.r, warn: ph === 'warn' };
+}
+export const surgeAllowed = () => allowed;
+export const surgeNow = () => cur;

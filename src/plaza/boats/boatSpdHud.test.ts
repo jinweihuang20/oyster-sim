@@ -10,6 +10,7 @@ import { FISH_REQ, fishClue, fishReqLine, fishSpeedLine } from './fishHints';
 import { FISH_SPECIES, FISH_DESC } from './fishModel';
 
 const SRV_ROOT = [
+  '/workspace/gss-fish-surge/StatsServer/Plaza',
   '/workspace/gss-bait-catalog/StatsServer/Plaza',
   '/workspace/game-stats-server-box/StatsServer/Plaza',
 ].find(d => existsSync(`${d}/PlazaWorld.Fish.cs`)) ?? '';

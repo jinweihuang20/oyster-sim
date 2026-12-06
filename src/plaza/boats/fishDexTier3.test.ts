@@ -54,7 +54,7 @@ describe('魚類圖鑑：魚種、巨物', () => {
     v.stop(false);
   });
   it('韓國魚用上傳照片：沒釣過是灰色剪影，釣過顯示原圖與指定說明', () => {
-    expect(FISH_SPECIES.length).toBe(62);
+    expect(FISH_SPECIES.length).toBe(65);
     expect(FISH_SPECIES[24]).toEqual({ id: 'hanguoyu', name: '韓國魚', tier: 0 });
     expect(isPhotoFish('hanguoyu')).toBe(true);
     expect(FISH_PHOTO.hanguoyu).toMatch(/hanguoyu/);
@@ -66,7 +66,7 @@ describe('魚類圖鑑：魚種、巨物', () => {
     expect(h.innerHTML).toMatch(/data-sp="hanguoyu"[^>]*src="/);
     expect(h.innerHTML).not.toContain('韓國魚');
     expect(h.innerHTML).not.toContain('漱口杯');
-    expect((h.innerHTML.match(/class="fdxCard t0/g) || []).length).toBe(12);
+    expect((h.innerHTML.match(/class="fdxCard t0/g) || []).length).toBe(13);
 
     v.open('hanguoyu');
     expect(h.innerHTML).toContain('fdxViewImg sil');

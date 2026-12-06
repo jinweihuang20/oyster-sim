@@ -15,6 +15,7 @@ import { FISH_SPECIES } from './fishModel';
 import { FISH_REQ, FISH_TAGS } from './fishHints';
 
 const SRV_ROOT = [
+  '/workspace/gss-fish-surge/StatsServer/Plaza',
   '/workspace/gss-tide-20min/StatsServer/Plaza',
   '/workspace/gss-bait-catalog/StatsServer/Plaza',
   '/workspace/game-stats-server-box/StatsServer/Plaza',
@@ -210,7 +211,7 @@ describe('中魚條件可達性：時段、潮汐、商店', () => {
     for (const l of FISH.lures) expect(ids.has(l.id), l.k).toBe(true);
     expect(FISH.lures.some(l => l.k === 'sunjig' && l.price === 6800)).toBe(true);
     expect(LURE_KEYS).toHaveLength(15);
-    expect(FISH_SPECIES).toHaveLength(62);
+    expect(FISH_SPECIES).toHaveLength(65);
     const needed = new Set<string>();
     for (const r of Object.values(FISH_REQ)) for (const k of r.items) needed.add(k);
     const have = new Set<string>([...FISH.baits.map(b => b.k), ...FISH.lures.map(l => l.k)]);

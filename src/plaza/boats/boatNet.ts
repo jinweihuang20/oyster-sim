@@ -4,6 +4,7 @@ import { HubConnectionState } from '@microsoft/signalr';
 import type { PlazaClient } from '../hubClient';
 import { normRack, normRackSnap, type RackDto, type RackSnap } from './rackLogic';
 import { normFishSync, type FishSyncMsg } from './fishSync';
+import { normSurge, type SurgeState } from './fishSurge';
 
 export type BoatDto = { id: number; x: number; z: number; h: number; v: number; seats: string[] };
 export type SwimDto = { connId: string; x: number; z: number; h: number };
@@ -88,7 +89,12 @@ export type BoatNetEvents = {
   fishPose?: (e: { connId: string; dx: number; dz: number; yaw: number; st: number }) => void;
   /** 別人的釣魚動作（新版：船上／岸上、拋竿方向、線長、張力、秀漁獲） */
   fishSync?: (e: FishSyncMsg & { connId: string }) => void;
+  /** 魚群湧現（fishSurge.ts）：進場／重連拿到的狀態（surge null＝目前沒有；allowed＝能不能手動叫出來）；舊伺服器不會呼叫 */
+  surgeState?: (s: SurgeState | null, allowed: boolean) => void;
+  /** 魚群湧現事件：預告／開始／有人釣到（剩餘數量）／結束 */
+  surge?: (e: SurgeEvt) => void;
 };
+export type SurgeEvt = { type: 'warn' | 'start' | 'stock' | 'end'; surge: SurgeState; by: string; fish: string; kg: number; tier: number; reason: string };
 export type HaulRes = { ok: boolean; err?: string; cargo?: number; cargoVal?: number; rack?: RackDto | null; fine?: number };
 export type SellRes = { ok: boolean; err?: string; pay?: number; strings?: number; kg?: number; cargo?: number; bonus?: number };
 export type RackUpRes = { ok: boolean; err?: string; rack?: RackDto | null; line?: number; lv?: number; cost?: number };
@@ -148,6 +154,14 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     conn.on('FishBig', safe(x => ev.fishBig?.({ connId: String(g(x, 'connId') ?? ''), nick: String(g(x, 'nick') ?? ''), name: String(g(x, 'name') ?? ''), kg: num(g(x, 'kg')), tier: num(g(x, 'tier'), 2) })));
     conn.on('FishSync', safe(x => { const m = normFishSync(x); if (m) ev.fishSync?.(m); }));
     conn.on('FishPose', safe(x => ev.fishPose?.({ connId: String(g(x, 'connId') ?? ''), dx: num(g(x, 'dx')), dz: num(g(x, 'dz')), yaw: num(g(x, 'yaw')), st: num(g(x, 'st')) })));
+    const surgeEv = (type: SurgeEvt['type']) => safe(x => {
+      const s = normSurge(g(x, 'surge')); if (!s) return;
+      ev.surge?.({ type, surge: s, by: String(g(x, 'by') ?? ''), fish: String(g(x, 'fish') ?? ''), kg: num(g(x, 'kg')), tier: num(g(x, 'tier')), reason: String(g(x, 'reason') ?? '') });
+    });
+    conn.on('SurgeWarn', surgeEv('warn'));
+    conn.on('SurgeStart', surgeEv('start'));
+    conn.on('SurgeStock', surgeEv('stock'));
+    conn.on('SurgeEnd', surgeEv('end'));
     conn.on('BoatRescued', safe(x => ev.rescued({ boatId: num(g(x, 'boatId'), -1), seat: num(g(x, 'seat'), -1), by: String(g(x, 'by') ?? '') })));
   });
   let fetchGen = 0;
@@ -165,8 +179,13 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
       try { r = await client.conn!.invoke('BoatState'); } catch (e: any) { r = { ok: false, err: String(e?.message ?? 'fail').includes('does not exist') ? 'old_server' : 'fail' }; }
       if (closed || gen !== fetchGen) return;
       if (r?.err === 'old_server') { supported = false; ev.state(null); return; }
-      if (r?.ok) { supported = true; ev.state(normSnap(r.state)); void fetchDrift(); void fetchRacks(); return; }
+      if (r?.ok) { supported = true; ev.state(normSnap(r.state)); void fetchDrift(); void fetchRacks(); void fetchSurge(); return; }
     }
+  };
+  /** 魚群湧現：舊伺服器沒有這個方法就當沒有（不提示） */
+  const fetchSurge = async () => {
+    const r = await call('FishSurgeState');
+    if (r?.ok) ev.surgeState?.(normSurge(r.surge), !!r.allowed);
   };
   /** 蚵棚：舊伺服器沒有就沒有蚵棚 */
   const fetchRacks = async () => {
@@ -219,6 +238,10 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     rescue: async (connId: string) => res(await call('BoatRescue', connId)),
     fetchDrift,
     fetchRacks,
+    fetchSurge,
+    /** 手動叫出魚群湧現（白名單測試用）：kind 0 隨機／1～3；spot -1 隨機；near 1 靠岸、0 外海、-1 不限 */
+    surgeTrigger: async (kind: number, spot = -1, near = -1): Promise<{ ok: boolean; err?: string }> => { const r = await call('FishSurgeTrigger', kind, spot, near); return { ok: !!r?.ok, err: r?.err }; },
+    surgeStop: async (): Promise<{ ok: boolean; err?: string }> => { const r = await call('FishSurgeStop'); return { ok: !!r?.ok, err: r?.err }; },
     rackHaul: async (id: number, steal: boolean): Promise<HaulRes> => { const r = await call('RackHaul', id, steal); return { ok: !!r?.ok, err: r?.err, cargo: r?.cargo != null ? num(r.cargo) : undefined, cargoVal: r?.cargoVal != null ? num(r.cargoVal) : undefined, rack: normRack(r?.rack), fine: num(r?.fine) }; },
     rackSell: async (): Promise<SellRes> => { const r = await call('RackSell'); return { ok: !!r?.ok, err: r?.err, pay: num(r?.pay), strings: num(r?.strings), kg: num(r?.kg), cargo: num(r?.cargo), bonus: num(r?.bonus) }; },
     rackPlace: async (): Promise<{ ok: boolean; err?: string; rack?: RackDto | null }> => { const r = await call('RackPlace'); return { ok: !!r?.ok, err: r?.err, rack: normRack(r?.rack) }; },
