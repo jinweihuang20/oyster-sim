@@ -688,3 +688,40 @@ export function stepNoRodHint(st: NoRodHintSt, inZone: boolean, hasRod: boolean,
   st.lastAt = now;
   return true;
 }
+
+// ---------------- 釣魚介面整理（頂端堆疊、自動駕駛列、船速框、拋竿提示） ----------------
+/**
+ * 船速框只在「拖釣」時顯示：自己（或同船）的路亞假魚已經放出去，而且船在動（或開著自動駕駛）。
+ * 沒釣魚、只開船、垂釣竿、船停著，都不顯示。
+ */
+export function trollChipVisible(s: { onBoat: boolean; lureOut: boolean; v: number; apOn: boolean }): boolean {
+  return s.onBoat && s.lureOut && (s.apOn || Math.abs(s.v) >= 0.1);
+}
+/** 自動駕駛列的三種樣子：full＝一整列、chip＝只剩一顆小鈕（點了展開）、hide＝整個藏起來（手忙的時候） */
+export type ApPanelCat = 'full' | 'chip' | 'hide';
+/**
+ * 依釣魚階段決定自動駕駛列怎麼收：沒在釣或準備好（idle）＝整列；
+ * 線已經在水裡等魚（wait／nibble／sink）＝縮成小鈕，要調再點開；蓄力、甩竿、飛線、咬鉤、拉魚＝藏起來。
+ */
+export function apPanelCat(phase: string): ApPanelCat {
+  if (phase === 'off' || phase === 'idle') return 'full';
+  if (phase === 'wait' || phase === 'nibble' || phase === 'sink') return 'chip';
+  return 'hide';
+}
+/** 小鈕被點開（open）時暫時當成整列；階段換類別時呼叫端會把 open 清掉 */
+export const apPanelShown = (cat: ApPanelCat, open: boolean): ApPanelCat => (cat === 'chip' && open ? 'full' : cat);
+
+/** 「按住拋竿蓄力」這行教學提示：只在最前面幾次拋竿顯示，之後不再出現 */
+export const CAST_HINT_KEY = 'oyster-fish-cast-hint';
+export const CAST_HINT_MAX = 3;
+type HintStore = { getItem(k: string): string | null; setItem(k: string, v: string): void } | null | undefined;
+export function loadCastHintN(st: HintStore): number {
+  try { const n = parseInt(st?.getItem(CAST_HINT_KEY) ?? '', 10); return Number.isFinite(n) && n > 0 ? Math.min(n, CAST_HINT_MAX) : 0; } catch { return 0; }
+}
+/** 拋過一次：回傳新的次數（最多存到 CAST_HINT_MAX，不能存也沒關係） */
+export function bumpCastHintN(st: HintStore, n: number): number {
+  const m = Math.min(CAST_HINT_MAX, Math.max(0, n) + 1);
+  try { st?.setItem(CAST_HINT_KEY, String(m)); } catch { /* 無痕／滿了 */ }
+  return m;
+}
+export const castHintOn = (n: number) => n < CAST_HINT_MAX;

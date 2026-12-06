@@ -31,8 +31,9 @@ import {
   type BoatApSettings, type BoatApRuntime, type BoatApRoute, type BoatApSpeed,
 } from './boatAutopilot';
 import type { RadarPlayer } from './rackRadar';
-import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishApNeedsTrollSpeed, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow } from './plazaFish';
-import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT, isLure, keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP, type ItemKey } from './fishLogic';
+import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishApNeedsTrollSpeed, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow, fishPhaseNow, fishLureOut } from './plazaFish';
+import { TOP_STACK_ID, syncTopStackVars, clearTopStackVars } from './topStack';
+import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT, isLure, keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP, trollChipVisible, apPanelCat, apPanelShown, type ApPanelCat, type ItemKey } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
 import { newFishPose, stepFishPose, applyFishPose, fishPoseDecodeInto, rodTipWorld, jerkFromSync, fishingBusySt, type FishPoseSt, type FishPoseIn } from './fishPose';
@@ -187,21 +188,24 @@ function buildUi() {
   const spdTip = document.createElement('div'); spdTip.className = 'bspTip';
   spd.append(spdRow, spdTip); root.appendChild(spd);
   const apEl = document.createElement('div'); apEl.id = 'boatAp'; apEl.setAttribute('role', 'group'); apEl.setAttribute('aria-label', '自動駕駛');
-  apEl.innerHTML = `<button type="button" class="bapToggle" data-ap="tog">自動駕駛：關</button>`
-    + `<div class="bapRow"><span class="bapLbl">路線</span>`
+  apEl.dataset.st = 'full';
+  // 一整列：開關、路線、船速；釣魚中縮成最左邊那顆小鈕（.bapOpen，點了展開）。沒有說明小字
+  apEl.innerHTML = `<button type="button" class="bapOpen" data-ap="open" aria-label="自動駕駛設定">自駕：關</button>`
+    + `<button type="button" class="bapToggle" data-ap="tog" aria-label="自動駕駛開關">自駕：關</button>`
+    + `<span class="bapGrp bapRt" role="group" aria-label="路線">`
     + `<button type="button" class="bapChip" data-ap="route" data-v="wander">${BOAT_AP_ROUTE_LABEL.wander}</button>`
-    + `<button type="button" class="bapChip" data-ap="route" data-v="loop">${BOAT_AP_ROUTE_LABEL.loop}</button></div>`
-    + `<div class="bapRow"><span class="bapLbl">船速</span>`
-    + `<button type="button" class="bapChip" data-ap="spd" data-v="slow">${BOAT_AP_SPEED_LABEL.slow}</button>`
-    + `<button type="button" class="bapChip" data-ap="spd" data-v="mid">${BOAT_AP_SPEED_LABEL.mid}</button>`
-    + `<button type="button" class="bapChip" data-ap="spd" data-v="fast">${BOAT_AP_SPEED_LABEL.fast}</button></div>`
-    + `<div class="bapHint">釣魚中也可開；坐著手動油門／轉向會關</div>`;
+    + `<button type="button" class="bapChip" data-ap="route" data-v="loop">${BOAT_AP_ROUTE_LABEL.loop}</button></span>`
+    + `<span class="bapGrp bapSp" role="group" aria-label="船速">`
+    + `<button type="button" class="bapChip" data-ap="spd" data-v="slow" aria-label="船速慢">${BOAT_AP_SPEED_LABEL.slow}</button>`
+    + `<button type="button" class="bapChip" data-ap="spd" data-v="mid" aria-label="船速中">${BOAT_AP_SPEED_LABEL.mid}</button>`
+    + `<button type="button" class="bapChip" data-ap="spd" data-v="fast" aria-label="船速快">${BOAT_AP_SPEED_LABEL.fast}</button></span>`;
   apEl.addEventListener('pointerdown', e => e.stopPropagation());
   apEl.addEventListener('click', e => {
     e.stopPropagation();
     const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
     if (!t) return;
     const kind = t.dataset.ap;
+    if (kind === 'open') { apOpen = !apOpen; syncApUi(); return; }
     if (kind === 'tog') {
       ap.on = !ap.on;
       if (ap.on) {
@@ -226,7 +230,9 @@ function buildUi() {
       if (v === 'slow' || v === 'mid' || v === 'fast') { ap.speed = v; saveBoatAp(ap); syncApUi(); }
     }
   });
-  root.appendChild(apEl);
+  // 頂端堆疊：魚群湧現細條、自動駕駛列都放在這一欄，不會互相蓋（魚群細條由 surgeView 掛進來）
+  const stack = document.createElement('div'); stack.id = TOP_STACK_ID;
+  stack.appendChild(apEl); root.appendChild(stack);
   // 碼頭方向指示：碼頭不在畫面內（或很遠）時，貼在畫面邊緣指向碼頭
   const dock = document.createElement('div'); dock.id = 'boatDockInd'; dock.setAttribute('aria-hidden', 'true');
   dock.innerHTML = `<i class="dockArrow"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M13 8.5l3.5 3.5-3.5 3.5"/></svg></i><span class="dockLbl"></span>`;
@@ -244,17 +250,26 @@ function stopAutopilot(msg?: string) {
   syncApUi();
   if (msg) toast(msg, '#9fe0ff', 1.6);
 }
+/** 自動駕駛列目前被點開（釣魚等魚時縮成小鈕，點了才展開）；換釣魚階段類別就收回去 */
+let apOpen = false;
+let apCat: ApPanelCat = 'full';
 function syncApUi() {
   if (!ui) return;
   const own = !!D?.hasAutoHelm?.();
   const drive = mode === 'boat' && mySeat === 0;
   ui.ap.classList.toggle('on', own && drive);
   document.body.classList.toggle('plazaApOn', ap.on && drive);
-  const tog = ui.ap.querySelector('.bapToggle') as HTMLButtonElement | null;
-  if (tog) {
-    tog.textContent = ap.on ? '自動駕駛：開' : '自動駕駛：關';
-    tog.classList.toggle('sel', ap.on);
-    tog.setAttribute('aria-pressed', ap.on ? 'true' : 'false');
+  const cat = apPanelCat(fishPhaseNow());
+  if (cat !== apCat) { apCat = cat; apOpen = false; }
+  const st = apPanelShown(cat, apOpen);
+  if (ui.ap.dataset.st !== st) { ui.ap.dataset.st = st; syncTopStackVars(); }
+  const label = ap.on ? '自駕：開' : '自駕：關';
+  for (const sel of ['.bapToggle', '.bapOpen']) {
+    const b = ui.ap.querySelector(sel) as HTMLButtonElement | null;
+    if (!b) continue;
+    if (b.textContent !== label) b.textContent = label;
+    b.classList.toggle('sel', ap.on);
+    b.setAttribute('aria-pressed', ap.on ? 'true' : 'false');
   }
   ui.ap.querySelectorAll<HTMLButtonElement>('.bapChip[data-ap="route"]').forEach(b => {
     const on = b.dataset.v === ap.route;
@@ -324,8 +339,10 @@ function boatDriveTip(): string {
 function syncBoatSpd() {
   if (!ui) return;
   const b = mode === 'boat' && myBoat >= 0 ? boats[myBoat] : null;
-  ui.spd.classList.toggle('on', !!b);
-  if (b) applyBoatSpdHud({ root: ui.spd, v: ui.spdV, z: ui.spdZ, tip: ui.spdTip }, b.v, boatDriveTip());
+  // 船速框只在拖釣時顯示：路亞假魚放出去、而且船在動（或開著自動駕駛）
+  const show = !!b && trollChipVisible({ onBoat: true, lureOut: fishLureOut(), v: b.v, apOn: ap.on && mySeat === 0 });
+  ui.spd.classList.toggle('on', show);
+  if (b && show) applyBoatSpdHud({ root: ui.spd, v: ui.spdV, z: ui.spdZ, tip: ui.spdTip }, b.v, boatDriveTip());
 }
 
 // ---------------- 開／關 ----------------
@@ -401,6 +418,7 @@ export function closePlazaBoats() {
   fakeRigs.clear();
   closeRacks();
   closeSurgeView();
+  clearTopStackVars();
   closeFish();
   closeFishTrophy();
   setReplayStage(false);
@@ -707,7 +725,7 @@ async function board(id: number, seat: number) {
   mountMe(id, r.seat ?? seat);
   ap.on = false; syncApUi();
   toast(mySeat === 0 ? '上船了！W／S 油門、A／D 轉向' : '上船了！坐穩了', '#9fe0ff', 1.6);
-  if (mySeat === 0 && D?.hasAutoHelm?.()) toast('有自動舵機：右上可開自動駕駛', '#9fe0ff', 2.2);
+  if (mySeat === 0 && D?.hasAutoHelm?.()) toast('有自動舵機：畫面上方可開自動駕駛', '#9fe0ff', 2.2);
 }
 const ERR: Record<string, string> = {
   timeout: '連線卡住了，正在重新連線，等一下再試', not_joined: '重新連線中，等一下再試', offline: '還沒連上線，等一下再試',

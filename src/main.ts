@@ -5464,7 +5464,7 @@ function renderFishShop() {
       if (ac) SFX.jingle();
       toast(
         r.once
-          ? (r.id === 'autoHelm' ? `買了${r.n}，開船當駕駛時右上可開自動駕駛` : `買了${r.n}，到廣場碼頭邊或坐船出海按「釣魚」`)
+          ? (r.id === 'autoHelm' ? `買了${r.n}，開船當駕駛時畫面上方可開自動駕駛` : `買了${r.n}，到廣場碼頭邊或坐船出海按「釣魚」`)
           : `買了 ${add} 個${r.n.replace(/（.*）/, '')}`,
         '#9be37a',
       );

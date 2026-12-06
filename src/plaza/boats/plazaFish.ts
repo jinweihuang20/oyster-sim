@@ -14,7 +14,7 @@ import { isletSellNear } from '../islet';
 import { toiletSellNear } from '../toiletMark';
 import type { BoatNet } from './boatNet';
 import { FISH_MOUSE_IDLE, fishMouseStep, type FishMouseEv, type FishMouseState } from './fishMouse';
-import { FISH, FishSM, ITEM_NAME, LURE_TIP, TROLL_LURES, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, driverMayCast, driverMustReel, TROLL_WAIT_TIP, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
+import { FISH, FishSM, ITEM_NAME, LURE_TIP, TROLL_LURES, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, driverMayCast, driverMustReel, TROLL_WAIT_TIP, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, loadCastHintN, bumpCastHintN, castHintOn, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
 import { makeFishMesh, fishMaterial, FISH_TIER } from './fishModel';
@@ -71,6 +71,7 @@ export type FishCtx = {
   /** 關閉自動舵機（駕駛中魚時呼叫） */
   boatApStop?: (msg?: string) => void;
 };
+import { topStackBox } from './topStack';
 
 const ICON = {
   rank: '<svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8 20h8"/></svg>',
@@ -291,7 +292,9 @@ export function openFish(ctx: FishCtx, root: HTMLElement) {
   // 把「釣魚」「賣魚」放進船上那一欄（跟拉蚵串同一排）；沒有那一欄就放自己的
   const rackBar = root.querySelector('#boatRackBar');
   (rackBar ?? root).append(entry, sell);
-  root.append(bar, hud, meter, panel);
+  // 釣竿狀態卡放在拋竿／收線鈕的正上方：掛在 #fishBar 最上面一格（column-reverse，order 大＝更上面），跟著按鈕欄一起移動
+  bar.append(hud);
+  root.append(bar, meter, panel);
   mountCatchCard();
   (document.getElementById('plazaRoot') ?? root).append(acts);
   syncFpBtn(acts);
@@ -455,7 +458,7 @@ function enterFish() {
   document.body.classList.add('plazaFishing');
   if (ui) { ui.hud.classList.add('on'); ui.acts.classList.add('on'); syncFishToastTop(); }
   if (!ok) void fetchState();
-  toastTop(rod === 'float' ? '按住「拋竿」蓄力，放開就拋出去；浮標整個沉下去再按「收竿」' : `按住「拋竿」蓄力；收線節奏：${LURE_TIP[pick.lure as LureKey]}`, 4);
+  if (castHintOn(castHintN())) toastTop(rod === 'float' ? '按住「拋竿」蓄力，放開就拋出去；浮標整個沉下去再按「收竿」' : `按住「拋竿」蓄力；收線節奏：${LURE_TIP[pick.lure as LureKey]}`, 4);
 }
 export function exitFish(why = '') {
   if (!C || sm.phase === 'off') return;
@@ -506,6 +509,14 @@ function syncFpBtn(acts: HTMLElement) {
 }
 
 // ---------------- 動作 ----------------
+/** 「按住拋竿蓄力」教學提示只出現在前 3 次拋竿（記在 localStorage，這台裝置） */
+let castHintCnt = -1;
+const hintStore = () => { try { return localStorage; } catch { return null; } };
+const castHintN = () => (castHintCnt < 0 ? (castHintCnt = loadCastHintN(hintStore())) : castHintCnt);
+function bumpCastHint() { castHintCnt = bumpCastHintN(hintStore(), castHintN()); }
+/** 給外部（自動駕駛列、船速框）用：目前釣魚階段；線上有路亞假魚 */
+export const fishPhaseNow = () => sm.phase as string;
+export const fishLureOut = () => sm.gear === 'lure' && (sm.lineOut || sm.phase === 'fight');
 function pressCast() {
   if (sm.phase === 'off' || rp) return;
   if (sm.phase === 'idle') {
@@ -530,6 +541,7 @@ function camYawNow(): number | null {
 function aimYawNow() { return castAimYaw(C?.mode() ?? 'walk', C?.walkYaw?.(), camYawNow(), castH); }
 function releaseCast(hOverride?: number) {
   const p = sm.release(); if (p == null || !C) return;
+  bumpCastHint();
   const n = C.net();
   castH = hOverride != null && Number.isFinite(hOverride) ? hOverride : aimYawNow();
   const o = origin(); ox = o.x; oz = o.z;
@@ -1664,7 +1676,7 @@ function syncUi(mode: 'walk' | 'boat' | 'swim', b: FishBoat | null) {
   const dm = fmtDistM(fishDistNow({ phase: ph, power: sm.power, item: sm.item, castDst, flyT: sm.flyT, flyDur: sm.flyDur, lureDist: real ?? (sm.lure ? sm.lure.dist : null), floatDist: Math.hypot(castX - o.x, castZ - o.z), prog: sm.fight?.prog ?? 0, fightD0, fightM: fw.on && sm.fight ? fightM() : undefined }));
   if (ui.hudDist.textContent !== dm) { ui.hudDist.textContent = dm; ui.hudDist.classList.toggle('on', !!dm); }
   const troll = !!b && lure && trollOk(C.mySeat(), sm.item, b.v);
-  const tip = ph === 'idle' ? (C.mySeat() === 0 && b && !driverMayCast(0, sm.item, b.v) ? '先停船或換成可拖的假魚' : '按住「拋竿」蓄力，放開拋出去')
+  const tip = ph === 'idle' ? (C.mySeat() === 0 && b && !driverMayCast(0, sm.item, b.v) ? '先停船或換成可拖的假魚' : castHintOn(castHintN()) ? '按住「拋竿」蓄力，放開拋出去' : '')
     : ph === 'charge' ? '放開就拋出去' : ph === 'cast' || ph === 'fly' ? '' 
     : ph === 'wait' ? (troll ? (C.mySeat() === 0 ? (C.boatApOn?.() ? '拖釣中：自動舵機維持船速，假魚跟在後面' : '拖釣中：自動舵機開著最穩；手動請維持拖釣船速') : TROLL_WAIT_TIP) : lure ? (sm.lure?.follow ? '有魚跟上來了，節奏保持住' : LURE_TIP[sm.item as LureKey]) : '等魚咬…')
     : ph === 'nibble' ? '有魚在試吃，還不要收' : ph === 'sink' ? '浮標沉下去了！快收竿' : ph === 'hook' ? '' 
@@ -1711,13 +1723,16 @@ function clearFishToastTop() {
 }
 function syncFishToastTop(force = false) {
   if (!ui) { clearFishToastTop(); return; }
-  const hud = ui.hud, acts = ui.acts;
-  if (!hud.classList.contains('on') && !acts.classList.contains('on')) { clearFishToastTop(); return; }
+  const acts = ui.acts;
+  if (!ui.hud.classList.contains('on') && !acts.classList.contains('on')) { clearFishToastTop(); return; }
   // 每幀 getBoundingClientRect 會逼 layout；約 0.4s 量一次即可
   const now = performance.now();
   if (!force && now - fishToastMeasureAt < 400) return;
   fishToastMeasureAt = now;
-  const bottom = Math.max(acts.getBoundingClientRect().bottom, hud.getBoundingClientRect().bottom);
+  // 排在釣魚小鈕那排、頂端堆疊（魚群細條、自動駕駛列）和拖釣船速框下面；狀態卡已經搬到底部，不再算
+  const spd = document.getElementById('boatSpd');
+  const spdBottom = spd && spd.offsetHeight > 0 ? spd.getBoundingClientRect().bottom : 0;
+  const bottom = Math.max(acts.getBoundingClientRect().bottom, topStackBox().bottom, spdBottom);
   const top = Math.round(bottom + 8);
   const key = String(top);
   if (key === fishToastTopKey) return;

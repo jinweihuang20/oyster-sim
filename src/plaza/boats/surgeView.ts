@@ -1,7 +1,7 @@
 /**
  * 魚群湧現的畫面（fishSurge.ts 是純邏輯）：
  * - 海面：一片靜態白色浪花（一張貼圖，不動）＋中間一顆標示浮球（不動）
- * - 頂端小提示列：倒數＋剩餘數量（每 0.25 秒更新文字，沒有動畫、沒有毛玻璃）
+ * - 頂列正下方的一條細條（#pzTopStack 裡）：種類・地點・剩餘數量・倒數（每 0.25 秒更新文字，沒有動畫、沒有毛玻璃）；不在畫面中間、不蓋其他面板
  * - 公告：預告／開始／巨物被釣到／結束用 toastTop
  * - 雷達標記：plazaRacks 透過 surgeRadar() 拿
  */
@@ -10,6 +10,7 @@ import { toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
 import { surgeEndMsg, surgeHudText, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeState } from './fishSurge';
 import type { SurgeEvt } from './boatNet';
+import { TOP_STACK_ID, syncTopStackVars } from './topStack';
 
 type View = { scene: THREE.Scene; root: HTMLElement; hud: HTMLDivElement; g: THREE.Group | null; hudT: number; text: string };
 let V: View | null = null;
@@ -79,14 +80,16 @@ function sync(now = Date.now()) {
   if (ph === 'over') { cur = null; dropMarker(); }
   else if (!V.g) { V.g = buildMarker(cur!); V.scene.add(V.g); }
   const s = cur ? surgeHudText(cur, now) : '';
-  if (s !== V.text) { V.text = s; V.hud.textContent = s; V.hud.classList.toggle('on', !!s); }
+  if (s !== V.text) { const wasOn = !!V.text; V.text = s; V.hud.textContent = s; V.hud.classList.toggle('on', !!s); if (wasOn !== !!s) syncTopStackVars(); }
   V.hud.classList.toggle('warn', ph === 'warn');
 }
 
 export function openSurgeView(scene: THREE.Scene, root: HTMLElement) {
   closeSurgeView();
   const hud = document.createElement('div'); hud.id = 'surgeHud'; hud.setAttribute('role', 'status');
-  root.appendChild(hud);
+  // 掛進頂端堆疊（頂列正下方那一欄，排在自動駕駛列上面）；找不到就掛在 root
+  const stack = document.getElementById(TOP_STACK_ID) ?? root;
+  stack.insertBefore(hud, stack.firstChild);
   V = { scene, root, hud, g: null, hudT: 0, text: '' };
   cur = null; allowed = false;
 }

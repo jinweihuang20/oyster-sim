@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fish ui tidy layout</title>
+  <link rel="stylesheet" href="../../../style.css">
+  <style>
+    html,body{margin:0;height:100%;background:#0b1a28}
+    :root{--sa-top:0px;--sa-right:0px;--sa-bottom:0px;--sa-left:0px;--pz-fabs-top:58px;--pz-wx-right:calc(var(--sa-right) + 10px);--pz-wx-bottom:calc(var(--sa-bottom) + 96px)}
+    /* 廣場左上鈕（本來寫在 session.ts） */
+    #pzLeftFabs{pointer-events:none;position:absolute;left:calc(var(--sa-left) + 10px);right:auto;top:var(--pz-fabs-top, calc(var(--sa-top) + 58px));bottom:auto;z-index:2;display:flex;flex-direction:row;align-items:center;gap:8px}
+    #pzLeftFabs>button{pointer-events:auto;position:relative;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border:1px solid rgba(232,246,255,.4);border-radius:50%;background:rgba(32,72,96,.5);color:#e8f6ff;display:inline-flex}
+    @media (pointer:coarse) and (orientation:landscape){#pzLeftFabs{top:var(--pz-fabs-top, calc(var(--sa-top) + 52px));left:calc(var(--sa-left) + 8px);gap:8px}}
+    #fishActs{display:flex}
+    #pzWx{position:absolute;right:10px;bottom:96px;width:70px;height:24px;background:#345}
+    /* 以下三顆在真遊戲只在對應狀態才顯示；fixture 用 data-* 控制 */
+    body:not(.sBoat) :is(#boatSpd,#boatCargo,#boatRadar,#boatShell,#boatDive){display:none!important}
+    body:not(.sFish) :is(#fishActs,#fishBar,#fishHud,#fishMeter){display:none!important}
+    #toast{position:fixed;left:50%;transform:translateX(-50%);padding:6px 12px;background:#142231;color:#fff;font-size:12px;max-width:min(92vw,420px)}
+    #toast:not(.on){display:none}
+  </style>
+</head>
+<body class="onShift plazaMode plazaRoam">
+  <div id="hud"><div id="top"><span id="openHud">ost 12</span><span id="countHud">12</span><span id="pearlHud">$ 12,000</span><button id="hudMenuBtn" type="button">選單</button></div></div>
+  <div id="pzLeftFabs"><button id="pzMapFab" type="button" aria-label="地圖"></button><button id="pzX" type="button" aria-label="離開"></button></div>
+  <div id="joy" class="on"></div>
+  <div id="pzWx">東北風 3 級</div>
+  <div id="fishActs" class="on"><button type="button" class="fhB"><span>換餌</span></button><button type="button" class="fhB"><span>圖鑑</span></button><button type="button" class="fhB fhRp"><span>回放</span></button><button type="button" class="fhB fhFp"><span>第一人稱</span></button><button type="button" class="fhB fhX"><span>不釣了</span></button></div>
+  <div id="boatRadar" class="on"></div>
+  <div id="boatUi">
+    <div id="boatSpd" class="on hasTip" data-zone="slow"><div class="bspRow"><span class="bspV">0.0</span><span class="bspU">公尺／秒</span><span class="bspZ">太慢</span></div><div class="bspTip">拖釣中：按住 W 會用拖釣速度，再按住 Shift 會更慢</div></div>
+    <div id="boatNote" class="on">游回碼頭或岸邊，或游到慢下來的船旁邊</div>
+    <div id="boatCargo" class="on">船貨 2</div>
+    <button id="boatShell" class="boatBtn on" type="button"><span class="lbl">丟殼</span></button>
+    <button id="boatDive" class="boatBtn on" type="button"><span class="lbl">跳水</span></button>
+    <div id="pzTopStack">
+      <div id="surgeHud" class="on" role="status">巨物出沒・外海中段偏南　魚群 8／10　剩 4:27</div>
+      <div id="boatAp" class="on" data-st="full" role="group" aria-label="自動駕駛">
+        <button type="button" class="bapOpen" data-ap="open">自駕：關</button>
+        <button type="button" class="bapToggle" data-ap="tog">自駕：關</button>
+        <span class="bapGrp bapRt"><button type="button" class="bapChip sel" data-ap="route">隨機巡航</button><button type="button" class="bapChip" data-ap="route">外圍繞圈</button></span>
+        <span class="bapGrp bapSp"><button type="button" class="bapChip" data-ap="spd">慢</button><button type="button" class="bapChip sel" data-ap="spd">中</button><button type="button" class="bapChip" data-ap="spd">快</button></span>
+      </div>
+    </div>
+    <div id="fishBar" class="on">
+      <button id="fishJerk" class="boatBtn fishBtn" type="button"><i class="boatIc"></i><span class="lbl">抽竿</span></button>
+      <button id="fishReel" class="boatBtn fishBtn" type="button"><i class="boatIc"></i><span class="lbl">收線</span></button>
+      <button id="fishCast" class="boatBtn fishBtn on" type="button"><i class="boatIc"></i><span class="lbl">拋竿</span></button>
+      <div id="fishHud" class="on"><span class="fhDist on" aria-label="距離">0 m</span><div class="fhTx"><span class="fhMain">路亞竿・鐵板｜魚獲 3／20</span><span class="fhTip on">按住「拋竿」蓄力，放開拋出去</span></div></div>
+    </div>
+    <div id="fishMeter" class="on"><i class="fmDir l"></i><div class="fmBar"><div class="fmRed"></div><div class="fmFill"></div></div><i class="fmDir r"></i><span class="fmLbl">張力</span></div>
+  </div>
+  <div id="toast" class="top on">魚群湧現預告：「巨物出沒」約 1 分鐘後在外海出現</div>
+  <script>
+    // 版面狀態：shore 岸上走路；boat 開船沒釣魚；fishIdle 釣魚準備；troll 路亞放線拖釣；fight 拉魚；trollOpen 拖釣中點開自動駕駛
+    window.setState = function (st, o) {
+      o = o || {};
+      const b = document.body;
+      b.className = 'onShift plazaMode plazaRoam';
+      const onBoat = st !== 'shore';
+      const fishing = ['fishIdle', 'troll', 'trollOpen', 'fight', 'charge'].includes(st);
+      if (onBoat) b.classList.add('plazaBoating', 'sBoat');
+      if (fishing) b.classList.add('plazaFishing', 'sFish');
+      const $ = id => document.getElementById(id);
+      const ap = $('boatAp');
+      ap.classList.toggle('on', onBoat && !o.noAp);
+      ap.dataset.st = st === 'troll' ? 'chip' : (st === 'fight' || st === 'charge') ? 'hide' : 'full';
+      $('surgeHud').classList.toggle('on', o.surge !== false);
+      $('boatSpd').classList.toggle('on', st === 'troll' || st === 'trollOpen');
+      $('boatNote').classList.toggle('on', !!o.note);
+      $('fishHud').querySelector('.fhTip').classList.toggle('on', st === 'fishIdle' || o.tip);
+      $('fishMeter').classList.toggle('on', st === 'fight' || st === 'charge');
+      $('fishCast').classList.toggle('on', st === 'fishIdle' || st === 'charge');
+      $('fishReel').classList.toggle('on', st === 'troll' || st === 'trollOpen' || st === 'fight');
+      $('fishJerk').classList.toggle('on', st === 'troll' || st === 'trollOpen');
+      $('toast').classList.toggle('on', !!o.toast);
+    };
+    function box(el) {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return null;
+      return { id: el.id || el.className, l: r.left, t: r.top, r: r.right, b: r.bottom };
+    }
+    const overlap = (a, b) => !(a.r <= b.l + 0.5 || b.r <= a.l + 0.5 || a.b <= b.t + 0.5 || b.b <= a.t + 0.5);
+    // 跟遊戲裡一樣的量法（topStack.ts／plazaFish.syncFishToastTop／session.syncPlazaHudLayout）
+    window.measure = function () {
+      const root = document.documentElement.style;
+      root.setProperty('--pz-fabs-top', Math.round($top().bottom + 8) + 'px');
+      const stack = document.getElementById('pzTopStack');
+      const any = Array.from(stack.children).some(c => c.offsetHeight > 0);
+      const sb = any ? stack.getBoundingClientRect() : null;
+      if (sb && sb.bottom > 0) { root.setProperty('--stk-b', Math.round(sb.bottom) + 'px'); root.setProperty('--stk-h', Math.round(sb.height) + 10 + 'px'); }
+      else { root.removeProperty('--stk-b'); root.removeProperty('--stk-h'); }
+      const acts = document.getElementById('fishActs');
+      const ab = box(acts);
+      const spdEl = document.getElementById('boatSpd');
+      const spdB = spdEl && spdEl.offsetHeight > 0 ? spdEl.getBoundingClientRect().bottom : 0;
+      const toastTop = Math.round(Math.max(ab ? ab.b : 0, sb ? sb.bottom : 0, spdB) + 8);
+      root.setProperty('--fish-toast-top', toastTop + 'px');
+      const ids = ['top', 'pzLeftFabs', 'fishActs', 'surgeHud', 'boatAp', 'boatSpd', 'boatRadar', 'boatNote', 'boatCargo', 'fishHud', 'fishMeter', 'joy', 'pzWx', 'toast'];
+      const bx = ids.map(i => document.getElementById(i)).filter(Boolean).map(box).filter(Boolean);
+      const bar = document.querySelectorAll('#fishBar .boatBtn');
+      const btns = Array.from(bar).map(box).filter(Boolean).map((x, i) => Object.assign(x, { id: 'btn:' + bar[i].id }));
+      // 拋竿／收線／抽竿：只看真的顯示的鈕
+      const all = bx.concat(btns.filter(b => b.id !== 'btn:fishJerk' || true));
+      const hits = [];
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (overlap(all[i], all[j])) hits.push(all[i].id + ' × ' + all[j].id);
+      const off = all.filter(b => b.l < -0.5 || b.t < -0.5 || b.r > innerWidth + 0.5 || b.b > innerHeight + 0.5).map(b => b.id);
+      const g = id => all.find(x => x.id === id) || null;
+      return { hits, off, boxes: Object.fromEntries(all.map(x => [x.id, [Math.round(x.l), Math.round(x.t), Math.round(x.r), Math.round(x.b)]])), vw: innerWidth, vh: innerHeight };
+    };
+    function $top() { return document.getElementById('top').getBoundingClientRect(); }
+  </script>
+</body>
+</html>
