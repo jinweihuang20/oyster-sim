@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { FISH_SPECIES } from './fishModel';
 import { fishDexOrder, mountFishDex } from './fishDex';
 import {
@@ -21,6 +22,56 @@ beforeEach(() => { store.clear(); });
 const fakeHost = () => {
   const stub = { addEventListener() {}, querySelectorAll: () => [] as unknown[], classList: { add() {} } };
   return { innerHTML: '', scrollTop: 0, querySelectorAll: () => [] as unknown[], querySelector: () => stub, classList: { add() {} } } as unknown as HTMLElement & { innerHTML: string };
+};
+
+/** 能接 click 的簡易 host：innerHTML 一改就重解析 button，讓 mountFishDex 綁到的 listener 測得到 */
+function liveHost() {
+  let html = '';
+  let nodes: Array<{
+    className: string; dataset: { ft?: string; fs?: string; sp?: string };
+    getAttribute(n: string): string | null; addEventListener(t: string, fn: (e: Event) => void): void; click(): void;
+    classList: { contains(c: string): boolean; add(): void }; isConnected: boolean;
+  }> | null = null;
+  const ev = () => ({ preventDefault() {}, stopPropagation() {} } as Event);
+  const parse = () => {
+    if (nodes) return nodes;
+    nodes = [...html.matchAll(/<button\b([^>]*)>/gi)].map(m => {
+      const attrs = m[1];
+      const className = /class="([^"]*)"/.exec(attrs)?.[1] ?? '';
+      const attr = (n: string) => new RegExp(`${n}="([^"]*)"`).exec(attrs)?.[1] ?? null;
+      const listeners: Array<(e: Event) => void> = [];
+      return {
+        className,
+        dataset: { ft: attr('data-ft') ?? undefined, fs: attr('data-fs') ?? undefined, sp: attr('data-sp') ?? undefined },
+        getAttribute: (n: string) => attr(n),
+        addEventListener: (_t: string, fn: (e: Event) => void) => { listeners.push(fn); },
+        click() { for (const fn of listeners) fn(ev()); },
+        classList: { contains: (c: string) => className.split(/\s+/).includes(c), add() {} },
+        isConnected: true,
+      };
+    });
+    return nodes;
+  };
+  const stub = { addEventListener() {}, querySelectorAll: () => [] as unknown[], classList: { add() {} } };
+  const host = {
+    scrollTop: 0,
+    get innerHTML() { return html; },
+    set innerHTML(v: string) { html = v; nodes = null; },
+    querySelectorAll(sel: string) {
+      const all = parse();
+      if (sel.includes('fdxFiltChip')) return all.filter(e => e.className.includes('fdxFiltChip'));
+      if (sel.includes('fdxCard')) return all.filter(e => e.className.includes('fdxCard'));
+      return [] as typeof all;
+    },
+    querySelector(sel: string) { return host.querySelectorAll(sel)[0] ?? stub; },
+    classList: { add() {} },
+  };
+  return host as unknown as HTMLElement & { innerHTML: string; querySelectorAll: (sel: string) => Array<{ className: string; dataset: { ft?: string; fs?: string }; getAttribute(n: string): string | null; click(): void; classList: { contains(c: string): boolean } }> };
+}
+
+const chipOn = (h: { innerHTML: string; querySelectorAll: (sel: string) => Array<{ dataset: { ft?: string; fs?: string }; classList: { contains(c: string): boolean }; getAttribute(n: string): string | null }> }, key: { ft?: string; fs?: string }) => {
+  const el = h.querySelectorAll('.fdxFiltChip').find(c => (key.ft != null && c.dataset.ft === key.ft) || (key.fs != null && c.dataset.fs === key.fs));
+  return { on: !!el?.classList.contains('on'), pressed: el?.getAttribute('aria-pressed') };
 };
 
 const sp = (id: string, tier: number) => ({ id, tier });
@@ -175,5 +226,58 @@ describe('圖鑑畫面：篩選列在進度下面，進度不受篩選影響', (
     expect(h.innerHTML).not.toContain('class="fdxGrid"');
     expect(h.innerHTML).toMatch(/data-fs="caught"[^>]*aria-pressed="true"/);
     v.stop(false);
+  });
+});
+
+describe('圖鑑篩選：點選後選中樣式與屬性會更新', () => {
+  const click = (h: ReturnType<typeof liveHost>, key: { ft?: string; fs?: string }) => {
+    const el = h.querySelectorAll('.fdxFiltChip').find(c => (key.ft != null && c.dataset.ft === key.ft) || (key.fs != null && c.dataset.fs === key.fs));
+    el!.click();
+  };
+  it('預設「全部」是選中；點稀有度後只有該晶片是選中，再點全部會回來', () => {
+    const h = liveHost();
+    const v = mountFishDex(h);
+    expect(chipOn(h, { ft: 'all' })).toEqual({ on: true, pressed: 'true' });
+    expect(chipOn(h, { ft: '2' })).toEqual({ on: false, pressed: 'false' });
+    expect(chipOn(h, { fs: 'all' })).toEqual({ on: true, pressed: 'true' });
+    click(h, { ft: '2' });
+    expect(chipOn(h, { ft: 'all' })).toEqual({ on: false, pressed: 'false' });
+    expect(chipOn(h, { ft: '2' })).toEqual({ on: true, pressed: 'true' });
+    expect(chipOn(h, { fs: 'all' })).toEqual({ on: true, pressed: 'true' });
+    click(h, { ft: 'all' });
+    expect(chipOn(h, { ft: 'all' })).toEqual({ on: true, pressed: 'true' });
+    expect(chipOn(h, { ft: '2' })).toEqual({ on: false, pressed: 'false' });
+    v.stop(false);
+  });
+  it('四種稀有度都選時，當成全部：只有「全部」是選中', () => {
+    saveFishDexFilter({ tiers: [0, 1, 2, 3], status: 'all' });
+    const h = liveHost();
+    const v = mountFishDex(h);
+    expect(chipOn(h, { ft: 'all' })).toEqual({ on: true, pressed: 'true' });
+    for (const ft of ['0', '1', '2', '3']) expect(chipOn(h, { ft })).toEqual({ on: false, pressed: 'false' });
+    v.stop(false);
+  });
+  it('點收集狀態會單選切換，並寫上選中 class 與 aria-pressed', () => {
+    const h = liveHost();
+    const v = mountFishDex(h);
+    click(h, { fs: 'nogold' });
+    expect(chipOn(h, { fs: 'all' })).toEqual({ on: false, pressed: 'false' });
+    expect(chipOn(h, { fs: 'nogold' })).toEqual({ on: true, pressed: 'true' });
+    expect(chipOn(h, { ft: 'all' })).toEqual({ on: true, pressed: 'true' });
+    v.stop(false);
+  });
+});
+
+describe('圖鑑篩選不會被全站按鈕底漆蓋掉', () => {
+  it('糖果鍵與米白紙卡的排除名單都有 .fdxFiltChip（否則選中／未選會變成同一種米色）', () => {
+    const css = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const blocks = [...css.matchAll(/:where\(body\) button:not\(:where\(([^)]+)\)\)/g)].map(m => m[1]);
+    expect(blocks.length).toBeGreaterThanOrEqual(2);
+    for (const list of blocks) expect(list).toContain('.fdxFiltChip');
+    // 選中樣式本身不用 !important：排除後一般規則就壓得過 button
+    const chipOn = css.match(/\.fdxHost \.fdxFiltChip\.on\{([^}]+)\}/)?.[1] ?? '';
+    expect(chipOn).toMatch(/background:#2a5a86/);
+    expect(chipOn).toMatch(/color:#fff/);
+    expect(chipOn).not.toMatch(/!important/);
   });
 });

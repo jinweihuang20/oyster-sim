@@ -2145,9 +2145,11 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
 @media (prefers-reduced-motion:reduce){.dcCell.now,#menuMoney.bump{animation:none}}
 
 /* ===== 糖果鍵（全站遊戲風 3D 按鈕）=====
+   這兩條底漆（糖果鍵＋後面的米白紙卡）都帶 background/color/border !important。
+   切換晶片（圖鑑篩選 .fdxFiltChip、後台 .adminChip／.adminTabs）必須排除，否則選中與未選會被刷成同一種米色，看不出誰有選。
    排除：死鬥 #dmRoot、廣場 #plazaRoot、遊戲中 HUD/觸控（#hud #btns #btnsL .mb #rotL #rotR #camBtn #joy）、Discord .dcBtn、BMC .bmcBtn、導覽 #hg
    角色：data-key=primary 綠／預設 港口藍／danger 紅／x 紅方鍵／disabled 灰（data-key 由 main.ts 依按鈕文字自動標記） */
-:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,#shedDoor *,#boatAp *)){
+:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,#shedDoor *,.fdxFiltChip,.adminChip,.adminTabs button,#boatAp *)){
   --k:#3d7fb8;--kd:#215582;--kb:#1b4466;
   background:linear-gradient(180deg,color-mix(in srgb,var(--k) 70%,#fff) 0%,var(--k) 55%,color-mix(in srgb,var(--k) 85%,#000) 100%)!important;
   color:#fff!important;border:1.5px solid var(--kb)!important;border-radius:8px!important;
@@ -2155,7 +2157,7 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
   text-shadow:0 1px 0 rgba(0,0,0,.35),0 0 1px rgba(0,0,0,.5)!important;font-weight:900;
   transform:none;transition:transform .08s cubic-bezier(.3,1.6,.5,1),box-shadow .08s!important;
 }
-:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,#shedDoor *,#boatAp *)):active:not(:disabled){
+:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,#shedDoor *,.fdxFiltChip,.adminChip,.adminTabs button,#boatAp *)):active:not(:disabled){
   transform:translateY(3px)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 var(--kd),0 1px 3px rgba(0,0,0,.15)!important;
 }
 body button#start,body button#again,body button.dcGo,body button[data-key="primary"]{--k:#3fae4a;--kd:#23752c;--kb:#1d5f25}
@@ -2166,7 +2168,7 @@ body button:disabled,body button.done{--k:#9a968e;--kd:#6e6a63;--kb:#5e5a54}
 body button#start.plazaGo{--k:#2f7fc0;--kd:#1c5585;--kb:#174870}
 
 /* ===== 米白紙卡（取代藍色漸層預設鍵）===== */
-:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,.loc,#start,#again,.dcGo,[data-key],:disabled,#boatAp *)){
+:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,.loc,#start,#again,.dcGo,[data-key],:disabled,.fdxFiltChip,.adminChip,.adminTabs button,#boatAp *)){
   --kd:#cdbb94;
   background:#f6efdf!important;color:#3b2a1a!important;border:1.5px solid #d6c49c!important;border-radius:10px!important;
   box-shadow:inset 0 1px 0 #fffaf0,0 3px 0 #cdbb94,0 4px 8px rgba(60,40,10,.12)!important;text-shadow:none!important;
@@ -4802,8 +4804,8 @@ body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boat
 .fdxHost .fdxHead{margin:6px 0 0;font-size:13px;font-weight:700;color:inherit;opacity:.85;font-variant-numeric:tabular-nums}
 .fdxHost .fdxFilt{display:flex;flex-direction:column;gap:6px;margin:8px 0 0}
 .fdxHost .fdxFiltRow{display:flex;flex-wrap:wrap;gap:5px}
-.fdxHost .fdxFiltChip{appearance:none;-webkit-appearance:none;box-sizing:border-box;margin:0;min-width:0;min-height:32px;padding:5px 9px;font:inherit;font-size:12px;line-height:1.2;font-weight:700;white-space:nowrap;border-radius:10px;cursor:pointer;color:#2a5a86;background:#fff;border:1.5px solid #c9d3dd;box-shadow:none}
-.fdxHost .fdxFiltChip.on{color:#fff;background:#2a5a86;border-color:#2a5a86;font-weight:800}
+.fdxHost .fdxFiltChip{appearance:none;-webkit-appearance:none;box-sizing:border-box;margin:0;min-width:0;min-height:32px;padding:5px 9px;font:inherit;font-size:12px;line-height:1.2;font-weight:700;white-space:nowrap;border-radius:10px;cursor:pointer;color:#2a5a86;background:#fff;border:1.5px solid #c9d3dd;box-shadow:none;text-shadow:none}
+.fdxHost .fdxFiltChip.on{color:#fff;background:#2a5a86;border-color:#163854;font-weight:800}
 .fdxHost .fdxFiltChip:focus-visible{outline:2px solid #2a5a86;outline-offset:1px}
 .fdxHost .fdxEmpty{margin:12px 0 0;font-size:13px;font-weight:700;color:inherit;opacity:.75}
 .fdxHost .fdxGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-top:8px}
