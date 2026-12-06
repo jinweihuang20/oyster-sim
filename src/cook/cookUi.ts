@@ -388,7 +388,7 @@ export function setFishDexHook(h: typeof fishDexHook) { fishDexHook = h; }
 /** 蚵仔圖鑑分頁：由 main.ts 掛上 */
 let oyDexHook: { show(host: HTMLElement): void; hide(): void } | null = null;
 export function setOyDexHook(h: typeof oyDexHook) { oyDexHook = h; }
-/** 圖鑑分頁：珍珠和奇物（原本的）／蚵仔煎／魚類／蚵仔 */
+/** 圖鑑分頁：蚵仔／珍珠和奇物／蚵仔煎／魚類（從主畫面打開預設第一頁蚵仔；從煎台圖鑑打開仍進蚵仔煎） */
 export function dexTab(t: 'pearl' | 'cook' | 'fish' | 'oy') {
   document.querySelectorAll<HTMLButtonElement>('#dexTabs button').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   ($('dexList') as HTMLElement).hidden = t !== 'pearl';

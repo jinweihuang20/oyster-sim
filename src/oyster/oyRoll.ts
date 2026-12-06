@@ -8,7 +8,7 @@
 import { OY_KINDS, type OyKind } from './oyKinds';
 
 export const OY_PITY_RARE = 800;
-export const OY_PITY_LEGEND = 2500;
+export const OY_PITY_LEGEND = 5000;
 /** 難度（易／普／硬／超硬）對少見以上權重的倍率 */
 export const OY_DIFF_MUL = [0.7, 1, 1.3, 1.6] as const;
 /** 大小：小／中／大／特大 的機率 */

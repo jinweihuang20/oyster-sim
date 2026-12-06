@@ -6772,7 +6772,7 @@ btn('resMenu', () => {
     },
   });
 });
-$('dexBtn').onclick = () => { renderDex(); dexTab('pearl'); $('dex').classList.add('show'); };
+$('dexBtn').onclick = () => { renderDex(); dexTab('oy'); $('dex').classList.add('show'); };
 $('eqBtn').onclick = () => { if (document.pointerLockElement) document.exitPointerLock(); eqPick = null; openEquip(); void refreshNotices(); };
 $('setBtn').onclick = () => { $('settings').classList.add('show'); void refreshTag(); };
 $('calBtn').onclick = () => { calTipOff(); openDaily(); }; renderDaily(); calTipCheck(); document.addEventListener('visibilitychange', () => { if (!document.hidden) renderDaily(); });

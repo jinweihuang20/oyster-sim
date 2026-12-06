@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { OY_KINDS, OY_BY_ID, OY_TIER, oyDexOrder } from './oyKinds';
 import { rollOyKind, oyWeight, oyCondOk, rollOySize, oyGrams, oyPay, oySpecial, OY_PITY_RARE, OY_PITY_LEGEND, OY_SIZE_P, type OyRollCtx } from './oyRoll';
 import { parseOyDex, mergeOyDex, mergeOyDexRaw, setOyStore, oyRecord, oyDex, oyOwnedCount, oySpecialCount, oyRareTotal, oyTierDone, oyPity, setOyPity, OY_DEX_KEY, OY_TITLES } from './oyDex';
@@ -64,14 +65,35 @@ describe('抽品種與保底', () => {
     expect(oyWeight(OY_BY_ID.plain, { ...DAY, diff: 3, luck: 5 })).toBe(OY_BY_ID.plain.w);
     expect(oyWeight(OY_BY_ID.king, { ...DAY, luck: 10 })).toBeCloseTo(OY_BY_ID.king.w * 1.3);
   });
-  it('機率大致照權重（20 萬顆模擬，關掉保底）', () => {
+  it('保底門檻：稀有 800 顆、傳說 5000 顆', () => {
+    expect(OY_PITY_RARE).toBe(800); expect(OY_PITY_LEGEND).toBe(5000);
+  });
+  it('權重：一般蚵仔 9000，其餘普通合計 700、少見 250、稀有 45、傳說 5，總和 10000；同一級越後面越稀有', () => {
+    expect(OY_BY_ID.plain.w).toBe(9000);
+    const sum = (t: number, pred: (k: typeof OY_KINDS[number]) => boolean = () => true) =>
+      OY_KINDS.filter(k => k.tier === t && pred(k)).reduce((a, k) => a + k.w, 0);
+    expect(sum(0, k => k.id !== 'plain')).toBe(700);
+    expect(sum(1)).toBe(250);
+    expect(sum(2)).toBeCloseTo(45, 5);
+    expect(sum(3)).toBeCloseTo(5, 5);
+    expect(OY_KINDS.reduce((a, k) => a + k.w, 0)).toBeCloseTo(10000, 5);
+    for (const t of [0, 1, 2, 3] as const) {
+      const ks = OY_KINDS.filter(k => k.tier === t);
+      for (let i = 1; i < ks.length; i++) expect(ks[i].w, `${ks[i].id} 應比 ${ks[i - 1].id} 稀有`).toBeLessThan(ks[i - 1].w);
+    }
+  });
+  it('機率大致照權重（20 萬顆模擬，關掉保底；小數權重也抽得到）', () => {
     const r = rng(42), N = 200_000, cnt = [0, 0, 0, 0];
     let p = { r: 0, l: 0 };
     for (let i = 0; i < N; i++) { const x = rollOyKind(DAY, p, () => true, r); cnt[x.kind.tier]++; p = { r: 0, l: 0 }; void x; }
     const W = OY_KINDS.reduce((a, k) => a + oyWeight(k, DAY), 0);
     const exp = [0, 1, 2, 3].map(t => OY_KINDS.filter(k => k.tier === t).reduce((a, k) => a + oyWeight(k, DAY), 0) / W);
-    for (let t = 0; t < 4; t++) expect(Math.abs(cnt[t] / N - exp[t])).toBeLessThan(Math.max(0.004, exp[t] * 0.15));
-    expect(exp[3]).toBeGreaterThan(0.003); expect(exp[3]).toBeLessThan(0.006);
+    for (let t = 0; t < 4; t++) expect(Math.abs(cnt[t] / N - exp[t])).toBeLessThan(Math.max(0.004, exp[t] * 0.2));
+    expect(exp[0]).toBeGreaterThan(0.96); expect(exp[0]).toBeLessThan(0.98);
+    expect(exp[1]).toBeGreaterThan(0.02); expect(exp[1]).toBeLessThan(0.03);
+    expect(exp[2]).toBeGreaterThan(0.003); expect(exp[2]).toBeLessThan(0.006);
+    expect(exp[3]).toBeGreaterThan(0.0003); expect(exp[3]).toBeLessThan(0.0006);
+    expect(cnt[3]).toBeGreaterThan(0);
   });
   it('保底：連續 799 顆沒稀有，第 800 顆必定稀有以上，而且先給沒收集過的', () => {
     const r = rng(7);
@@ -82,7 +104,7 @@ describe('抽品種與保底', () => {
     expect(y.kind.id).toBe('taiwan');
     expect(y.pity.r).toBe(0);
   });
-  it('保底：連續 2499 顆沒傳說，第 2500 顆必定傳說；條件不符的傳說不會被保底送出', () => {
+  it('保底：連續 4999 顆沒傳說，第 5000 顆必定傳說；條件不符的傳說不會被保底送出', () => {
     const r = rng(9);
     for (let i = 0; i < 50; i++) {
       const x = rollOyKind(DAY, { r: 0, l: OY_PITY_LEGEND - 1 }, () => false, r);
@@ -134,12 +156,12 @@ describe('經濟數字', () => {
     expect(eco.oySizeMul).toEqual(ECO_DEFAULTS.oySizeMul); expect(eco.oyBonus).toEqual([0, 10, 50, 500]); expect(eco.oySpecialMul).toBe(2);
     applyEconomy({ ...ECO_DEFAULTS });
   });
-  it('平均每顆：大小倍率期望 1.16；名蚵加給期望約 $6～7（普通難度、白天）', () => {
+  it('平均每顆：大小倍率期望 1.16；名蚵加給期望約 $1（普通難度、白天、不計保底）', () => {
     const sz = OY_SIZE_P.reduce((a, p, i) => a + p * ECO_DEFAULTS.oySizeMul[i], 0);
     expect(sz).toBeCloseTo(1.16);
     const W = OY_KINDS.reduce((a, k) => a + oyWeight(k, DAY), 0);
     const ev = OY_KINDS.reduce((a, k) => a + oyWeight(k, DAY) / W * ECO_DEFAULTS.oyBonus[k.tier] * (1 + OY_SIZE_P[3] * (ECO_DEFAULTS.oySpecialMul - 1)), 0);
-    expect(ev).toBeGreaterThan(6); expect(ev).toBeLessThan(7.5);
+    expect(ev).toBeGreaterThan(0.8); expect(ev).toBeLessThan(1.3);
   });
 });
 
@@ -205,5 +227,21 @@ describe('圖鑑篩選', () => {
     saveOyDexFilter({ tiers: [2], status: 'missing' }, s);
     expect(JSON.parse(s.m.get(OY_DEX_FILTER_LS_KEY)!)).toEqual({ tiers: [2], status: 'missing' });
     expect(loadOyDexFilter(s)).toEqual({ tiers: [2], status: 'missing' });
+  });
+});
+
+describe('圖鑑分頁順序', () => {
+  it('蚵仔在最左邊，其餘維持珍珠和奇物、蚵仔煎、魚類；從主畫面打開預設蚵仔', () => {
+    const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+    const block = html.match(/id="dexTabs"[^>]*>([\s\S]*?)<\/div>/);
+    expect(block).toBeTruthy();
+    const tabs = [...block![1].matchAll(/data-t="([^"]+)"[^>]*>([^<]+)/g)].map(x => [x[1], x[2].trim()]);
+    expect(tabs).toEqual([['oy', '蚵仔'], ['pearl', '珍珠和奇物'], ['cook', '蚵仔煎'], ['fish', '魚類']]);
+    expect(block![1]).toMatch(/data-t="oy"[^>]*class="on"/);
+    const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
+    expect(main).toMatch(/dexBtn[\s\S]*?dexTab\('oy'\)/);
+    // 從煎台圖鑑打開仍進蚵仔煎，不是改成預設第一頁
+    const cook = readFileSync(new URL('../cook/cookUi.ts', import.meta.url), 'utf8');
+    expect(cook).toMatch(/export function openDex[\s\S]*?dexTab\('cook'\)/);
   });
 });

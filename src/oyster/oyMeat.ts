@@ -2,7 +2,7 @@
  * 蚵仔圖鑑 3D（圖鑑詳情、縮圖、反應卡、分享卡）：剝出來的蚵仔肉，程式產生、頂點色、平面著色（同魚類模型的做法）。
  * 座標：肉平躺在 XZ 平面，Y 朝上；鏡頭從 +Z 斜上方看。窄的一頭（蚵仔頭／鉸合那側）在 -X，臉的上方＝ -Z。
  * 一顆肉由這些部分組成：
- * - 外套膜裙邊：最外一圈薄薄的波浪邊（高頻小皺褶＋低頻大起伏），邊緣一圈深色，往內漸層成灰；
+ * - 外套膜裙邊：最外一圈薄薄的柔順邊（少數低頻圓弧起伏，沒有尖角或鋸齒），邊緣一圈深色但圓潤，往內漸層成灰；
  *   往上往內捲（害羞）、被曬得捲起（曬傷）都靠捲曲參數。邊緣半徑也跟著波浪一起鋸齒狀起伏。
  * - 身體：乳白到灰的圓丘，窄的那頭較厚；內臟區（消化腺）是靠頭那側一塊顏色較深的斑；
  *   鰓是身體靠外側幾道同心的細脊；閉殼肌是一塊比較白、比較硬、凸起的圓柱（單獨一塊幾何）；
@@ -13,42 +13,94 @@
  * 正規化：最長邊＝1、置中。
  */
 import * as THREE from 'three';
-import { OY_BY_ID, type OyMeatSpec, type OyMeatMat, type OyModelSpec } from './oyKinds';
+import { OY_BY_ID, type OyMeatSpec, type OyMeatMat, type OyModelSpec, type OyShape } from './oyKinds';
 import { Buf, mix, hash, outline, radiusTable, surfAt, cone, blob, tube, face, type V3, type Shell, type Ctx } from './oyModel';
 
 const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const sm = (e0: number, e1: number, x: number) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 
+
+/** 閉合輪廓平滑：尖角收成圓弧（愛心凹點、台灣海岸、方塊角） */
+function smoothLoop(pts: [number, number][], passes: number): [number, number][] {
+  let p = pts;
+  for (let s = 0; s < passes; s++) {
+    const n = p.length, q: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n];
+      q.push([(a[0] + 2 * b[0] + c[0]) / 4, (a[1] + 2 * b[1] + c[1]) / 4]);
+    }
+    p = q;
+  }
+  return p;
+}
+/** 肉專用輪廓：方塊改較圓的超橢圓，特殊形再多做幾次平滑，看起來仍認得出來 */
+function meatOutline(shape: OyShape): [number, number][] {
+  if (shape === 'square') {
+    const out: [number, number][] = [];
+    const N = 480;
+    for (let i = 0; i < N; i++) {
+      const t = (i / N) * TAU, c = Math.cos(t), s = Math.sin(t);
+      out.push([0.5 * Math.sign(c) * Math.pow(Math.abs(c), 0.52), 0.45 * Math.sign(s) * Math.pow(Math.abs(s), 0.52)]);
+    }
+    return smoothLoop(out, 3);
+  }
+  const pts = outline(shape);
+  if (shape === 'heart') return smoothLoop(pts, 6);
+  if (shape === 'taiwan') return smoothLoop(pts, 10);
+  if (shape === 'flipflop') return smoothLoop(pts, 3);
+  return pts;
+}
+/** 半徑表再做加權平滑，去掉還留著的小鋸齒 */
+function smoothR(R: Float64Array, passes: number, span = 3): Float64Array {
+  let A = R;
+  for (let p = 0; p < passes; p++) {
+    const B = new Float64Array(A.length);
+    for (let i = 0; i < A.length; i++) {
+      let s = 0, w = 0;
+      for (let k = -span; k <= span; k++) {
+        const wk = span + 1 - Math.abs(k);
+        s += A[(i + k + A.length) % A.length] * wk;
+        w += wk;
+      }
+      B[i] = s / w;
+    }
+    A = B;
+  }
+  return A;
+}
+
 /** 肉的高度場：以輪廓中心為原點的極座標（u＝0 中心、1 裙邊最外緣；a＝角度） */
 function makeMeat(m: OyMeatSpec) {
   const K = 360;
-  const { R } = radiusTable(outline(m.shape), K);
   const feat = new Set(m.feat ?? []);
   const keep = m.shape === 'taiwan' || m.shape === 'heart' || m.shape === 'square' || m.shape === 'flipflop';
-  const irr = (keep ? 0.012 : 0.05) * (feat.has('lopsided') ? 2.2 : 1);
+  const { R: R0 } = radiusTable(meatOutline(m.shape), K);
+  const R = smoothR(R0, keep ? 5 : 4, 3);
+  // 只留低頻、小幅度的自然起伏，不要高頻鋸齒（那會看起來像殼緣）
+  const irr = (keep ? 0.006 : 0.016) * (feat.has('lopsided') ? 2 : 1);
   const ph = [1, 2, 3, 4, 5, 6].map(k => hash(m.seed, k) * TAU);
-  const wob = (a: number) => 1 + irr * (Math.sin(2 * a + ph[0]) * 0.6 + Math.sin(3 * a + ph[1]) * 0.8 + Math.sin(5 * a + ph[2]) * 0.4 + Math.sin(9 * a + ph[3]) * 0.25);
+  const wob = (a: number) => 1 + irr * (Math.sin(2 * a + ph[0]) * 0.7 + Math.sin(3 * a + ph[1]) * 0.3);
   const rAt = (a: number) => {
     let t = ((a % TAU) + TAU) % TAU / TAU * K;
     const i = Math.floor(t) % K; t -= Math.floor(t);
     return (R[i] * (1 - t) + R[(i + 1) % K] * t) * wob(a);
   };
   const puff = m.puff ?? 1, ruf = m.ruffle ?? 1, curl = m.curl ?? 0;
-  const nW = 17 + Math.floor(hash(m.seed, 9) * 7);
-  /** 裙邊細皺褶（−1～1） */
-  const wave = (a: number) => 0.82 * Math.sin(nW * a + ph[0] + 0.5 * Math.sin(3 * a + ph[1])) + 0.18 * Math.sin(Math.round(1.5 * nW) * a + ph[2]);
-  /** 裙邊大起伏 */
-  const fold = (a: number) => Math.sin(5 * a + ph[1]) * 0.6 + Math.sin(8 * a + ph[3]) * 0.4;
-  const Tb = 0.155 * puff;
-  const mw = (u: number) => sm(0.45, 0.92, u);
-  /** 皺褶只長在外圈裙邊，身體的圓丘保持光滑（才不會像殼的放射肋） */
-  const fw = (u: number) => sm(0.6, 0.98, u);
+  const nW = 3 + Math.floor(hash(m.seed, 9) * 2); // 3～4 道平滑起伏
+  /** 裙邊柔順起伏（−1～1），只有少數低頻圓弧 */
+  const wave = (a: number) => 0.85 * Math.sin(nW * a + ph[0]) + 0.15 * Math.sin(2 * a + ph[2]);
+  /** 整塊肉的大弧度（更慢） */
+  const fold = (a: number) => Math.sin(2 * a + ph[1]) * 0.55 + Math.sin(3 * a + ph[3]) * 0.3;
+  const Tb = 0.17 * puff;
+  const mw = (u: number) => sm(0.5, 0.94, u);
+  /** 起伏只長在最外圈薄裙邊，身體圓丘保持飽滿光滑 */
+  const fw = (u: number) => sm(0.72, 0.98, u);
   const Lx = rAt(0) + rAt(Math.PI), Lz = rAt(Math.PI / 2) + rAt(-Math.PI / 2);
-  const bodyH = (u: number, x: number) => { const v = Math.max(0, 1 - Math.pow(u / 0.74, 2.2)); return Tb * Math.pow(v, 0.7) * (1 + 0.16 * clamp(-x / (0.4 * Lx), -1, 1)); };
-  const radial = (u: number, a: number) => { const w = mw(u), f = fw(u); return rAt(a) * u * (1 + 0.035 * ruf * f * f * wave(a)) * (1 - 0.22 * curl * w * w); };
-  const sheet = (u: number, a: number) => { const w = mw(u), f = fw(u); return 0.021 * ruf * f * f * wave(a) + 0.028 * ruf * f * fold(a) + 0.1 * curl * Math.pow(w, 2.5); };
-  const thick = (u: number) => { const w = mw(u); return 0.012 * (1 - w) + 0.006 * w; };
+  const bodyH = (u: number, x: number) => { const v = Math.max(0, 1 - Math.pow(u / 0.82, 2.0)); return Tb * Math.pow(v, 0.65) * (1 + 0.16 * clamp(-x / (0.4 * Lx), -1, 1)); };
+  const radial = (u: number, a: number) => { const w = mw(u), f = fw(u); return rAt(a) * u * (1 + 0.01 * ruf * f * f * wave(a)) * (1 - 0.22 * curl * w * w); };
+  const sheet = (u: number, a: number) => { const w = mw(u), f = fw(u); return 0.008 * ruf * f * f * wave(a) + 0.012 * ruf * f * fold(a) + 0.1 * curl * Math.pow(w, 2.5); };
+  const thick = (u: number) => { const w = mw(u); return 0.014 * (1 - w) + 0.01 * w; };
   const noise = (x: number, z: number) => Math.sin(x * 37 + ph[2]) * Math.sin(z * 31 + ph[3]) + 0.5 * Math.sin(x * 83 + z * 61 + ph[4]);
   // 閉殼肌（在靠外側、遠離頭的那邊）與內臟區位置
   const adx = 0.19 * Lx, adz = 0.09 * Lz;
@@ -87,7 +139,7 @@ function build(b: Buf, m: OyMeatSpec) {
   const L = (u: number) => u; // 環與環等距（邊緣的皺褶已由 144 段角度分辨）
 
   const topCol = (i: number, j: number, u: number, a: number) => {
-    const [x, z] = xz(u, a), w = mw(u), h = hash(i * 131 + m.seed, j), crest = wave(a) > 0.45;
+    const [x, z] = xz(u, a), w = mw(u), h = hash(i * 131 + m.seed, j);
     if (neon) {
       if (u > 0.9) return edge;
       if (u > 0.55) return (i + Math.floor(j / 6)) % 2 ? mantle : mix(mantle, 0xffffff, 0.4);
@@ -100,12 +152,11 @@ function build(b: Buf, m: OyMeatSpec) {
     if (gz > 0.01) { const rid = ridge(u, a) > 0.55; col = mix(col, rid ? 0xffffff : mix(body, gut, 0.5), gz * (rid ? 0.16 : 0.26)); }
     const g = Math.exp(-((((x - gutX) / (0.2 * Lx)) ** 2) + (((z - gutZ) / (0.17 * Lz)) ** 2)) * 1.0);
     col = mix(col, gut, Math.min(0.95, g * 1.0) * (0.78 + 0.22 * h));
-    // 裙邊：放射細紋
-    const vein = Math.sin(38 * a + 3 * u + m.seed) > 0.6;
-    let mc = vein ? mix(mantle, edge, 0.14) : mix(mantle, 0xffffff, 0.05 * n);
-    col = mix(col, mc, sm(0.5, 0.66, u));
-    col = mix(col, edge, sm(0.8, 0.95, u) * 0.92);
-    if (u > 0.955) col = crest ? mix(edge, mantle, 0.38) : edge;
+    // 裙邊顏色：柔順漸層到深色邊緣，不用高峰／低谷分色（那會畫出鋸齒）
+    const vein = Math.sin(8 * a + 2 * u + m.seed) > 0.55;
+    let mc = vein ? mix(mantle, edge, 0.08) : mix(mantle, 0xffffff, 0.04 * n);
+    col = mix(col, mc, sm(0.55, 0.75, u));
+    col = mix(col, edge, sm(0.78, 0.98, u) * 0.88);
     if (stone) col = mix(col, [0x7c776c, 0xa09a8c, 0x666258, 0xb0aa9a][Math.floor(h * 4)], 0.45 * (1 - w));
     if (feat.has('moonRim') && u > 0.56 && u < 0.7) col = mix(col, 0xfffbe2, 0.75 * (1 - Math.abs(u - 0.63) / 0.07));
     for (const c of craters) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.r) col = mix(col, 0xcdbf90, 0.55); else if (d < c.r * 1.25) col = mix(col, 0xfffbe8, 0.6); }
@@ -117,7 +168,7 @@ function build(b: Buf, m: OyMeatSpec) {
     const h = hash(i * 71 + m.seed, j, 9);
     let col = mix(body, 0xb8b2a2, 0.35 + 0.2 * h);
     col = mix(col, mix(mantle, edge, 0.3), sm(0.5, 0.95, u));
-    if (u > 0.955) col = edge;
+    col = mix(col, edge, sm(0.86, 0.99, u));
     return col;
   };
   // 上面
@@ -300,7 +351,7 @@ export function oyMeatMaterials(kind: OyMeatMat | undefined): THREE.Material[] {
     else if (m === 'matte') body = new THREE.MeshLambertMaterial({ ...base });
     else if (m === 'shiny') body = new THREE.MeshPhongMaterial({ ...base, shininess: 140, specular: 0xffffff });
     else if (m === 'glass') body = new THREE.MeshPhongMaterial({ ...base, color: 0xffffff, shininess: 90, specular: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
-    else body = new THREE.MeshPhongMaterial({ ...base, shininess: 80, specular: 0x8a8a84 });
+    else body = new THREE.MeshPhongMaterial({ ...base, shininess: 36, specular: 0x3a3a36 });
     mats.set('b:' + m, body);
   }
   let feat = mats.get('feat');
