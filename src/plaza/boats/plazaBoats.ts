@@ -43,7 +43,7 @@ import { tackleGeometry } from '../../shop/tackleModel';
 import { hangLineEnd, hangTackleScale, lineTackleScale, tackleTieLocal } from './lineTackle';
 import { decodeTackleTn } from './fishTackleSync';
 import { openFishTrophy, closeFishTrophy } from './fishTrophy';
-import { openSurgeView, closeSurgeView, onSurgeState, onSurgeEvt, tickSurgeView, surgeRadar } from './surgeView';
+import { openSurgeView, closeSurgeView, onSurgeState, onSurgeEvt, onSurgeNext, tickSurgeView, surgeRadar } from './surgeView';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
 import { clampBoatLook, tiltLook, newBoatYaw, stepBoatYaw, wrapYaw } from './boatLook';
@@ -361,7 +361,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
       seats: onSeats, poses: onPoses, ram: onRam, swimStart: s => upsertSwim(s, true), swimEnd: endSwim, rescued: onRescued, state: onState,
       drift: onDrift, driftClaimed: onDriftClaimed, driftShare: onDriftShare, driftTide: onDriftTide, driftPull: onDriftPull,
       racks: onRackSnap, rackUpd: onRackUpd, rackGone: onRackGone, rackStolen: onRackStolen, cargo: onCargo, load: onLoad,
-      fishBig: onFishBig, fishPose: onFishPose, fishSync: onFishSync, surgeState: onSurgeState, surge: onSurgeEvt, rejoined: () => { fishRejoined(); fishSyncRejoined(); },
+      fishBig: onFishBig, fishPose: onFishPose, fishSync: onFishSync, surgeState: onSurgeState, surge: onSurgeEvt, surgeNext: onSurgeNext, rejoined: () => { fishRejoined(); fishSyncRejoined(); },
     });
   } else localOnly = true;
   openSurgeView(deps.scene, ui!.root);

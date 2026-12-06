@@ -47,6 +47,76 @@ export function normSurge(o: unknown, now = Date.now()): SurgeState | null {
   };
 }
 
+// ---- 下一波（伺服器預先決定：黃金時段與隨機排程取較早者；黃金時段知道種類，隨機的不知道） ----
+export type SurgeNext = { at: number; kind: SurgeKind | 0 };
+/** 頂端細條：離下一波不到這麼久才顯示（其餘時間不佔畫面，改放圖鑑頂端） */
+export const NEXT_STRIP_MS = 15 * 60_000;
+
+/** 伺服器的 nextAt（unix ms）／nextKind → 本機狀態。undefined＝這個封包沒帶（舊伺服器，不要動）；null＝伺服器還不知道。 */
+export function normNext(nextAt: unknown, nextKind: unknown): SurgeNext | null | undefined {
+  if (nextAt === undefined || nextAt === null) return undefined;
+  const at = num(nextAt);
+  if (at <= 0) return null;
+  const k = num(nextKind, -1);
+  return { at, kind: k === 1 || k === 2 || k === 3 ? k : 0 };
+}
+const p2 = (n: number) => String(n).padStart(2, '0');
+/** 裝置本地時間 HH:mm */
+export const fmtHm = (ms: number) => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+/** 時間文字：同一天只寫 HH:mm，隔天加「明天」，更遠的寫月／日 */
+export function fmtWhen(ms: number, now: number) {
+  const d = new Date(ms), n = new Date(now);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(n)) / 86_400_000);
+  const hm = fmtHm(ms);
+  return diff <= 0 ? hm : diff === 1 ? `明天 ${hm}` : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+}
+/** 頂端細條（沒有湧現進行時）：15 分鐘內才有字。種類知道就寫「下一波 22:00 巨物出沒」，不知道寫「下一波魚群 20:40」。 */
+export function nextStripText(n: SurgeNext | null, now: number): string {
+  if (!n) return '';
+  const left = n.at - now;
+  if (left <= 0 || left > NEXT_STRIP_MS) return '';
+  return n.kind ? `下一波 ${fmtHm(n.at)} ${SURGE_KIND_NAME[n.kind]}` : `下一波魚群 ${fmtHm(n.at)}`;
+}
+/** 圖鑑頂端的一行（不佔固定畫面）：「下一波魚群約 20:40（巨物出沒）」；已經過了／不知道＝空字串 */
+export function nextInfoText(n: SurgeNext | null, now: number): string {
+  if (!n || n.at <= now) return '';
+  return `下一波魚群約 ${fmtWhen(n.at, now)}${n.kind ? `（${SURGE_KIND_NAME[n.kind]}）` : ''}`;
+}
+
+/** 目前在伺服器那頭的下一波（給圖鑑讀；舊伺服器＝null） */
+let nextWave: SurgeNext | null = null;
+export const getNextWave = () => nextWave;
+export const setNextWave = (n: SurgeNext | null) => { nextWave = n; };
+
+/** 開始畫面：HTTP /s/plaza/fish-surge/next 的內容 */
+export type SurgeNextInfo = { next: SurgeNext | null; slots: { hm: string; kind: SurgeKind | 0 }[] };
+export function normNextInfo(o: unknown): SurgeNextInfo | null {
+  if (!o || typeof o !== 'object') return null;
+  const nx = normNext(g(o, 'nextAt'), g(o, 'nextKind'));
+  if (nx === undefined) return null; // 欄位不對＝不是這支 API
+  const raw = g(o, 'goldenSlots');
+  const slots: SurgeNextInfo['slots'] = [];
+  if (Array.isArray(raw)) {
+    for (const x of raw) {
+      const at = num(g(x, 'at')), time = String(g(x, 'time') ?? '');
+      const hm = at > 0 ? fmtHm(at) : /^\d{1,2}:\d{2}$/.test(time) ? time : '';
+      const k = num(g(x, 'kind'), -1);
+      if (hm) slots.push({ hm, kind: k === 1 || k === 2 || k === 3 ? k : 0 });
+    }
+    slots.sort((a, b) => a.hm.localeCompare(b.hm));
+  }
+  return { next: nx, slots };
+}
+/** 開始畫面一行：「下一波魚群約 20:40｜每天 20:00 大魚覓食、22:00 巨物出沒」；時段從伺服器來，不寫死 */
+export function startNoteText(info: SurgeNextInfo | null, now: number): string {
+  if (!info) return '';
+  const parts: string[] = [];
+  if (info.next && info.next.at > now) parts.push(`下一波魚群約 ${fmtWhen(info.next.at, now)}`);
+  if (info.slots.length) parts.push(`每天 ${info.slots.map(s => (s.kind ? `${s.hm} ${SURGE_KIND_NAME[s.kind]}` : `${s.hm} 魚群`)).join('、')}`);
+  return parts.join('｜');
+}
+
 /** 秒數 → m:ss（負的當 0） */
 export function fmtSurgeClock(ms: number) {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -90,5 +160,6 @@ export function surgeEndMsg(s: SurgeState, reason: string) {
   const name = SURGE_KIND_NAME[s.kind];
   if (reason === 'empty') return `「${name}」的魚群被釣完了，這次湧現結束`;
   if (reason === 'admin') return `「${name}」這次湧現結束了`;
+  if (reason === 'golden') return `「${name}」先收了，固定時段的魚群馬上就來`;
   return `「${name}」的魚群散了，這次湧現結束`;
 }

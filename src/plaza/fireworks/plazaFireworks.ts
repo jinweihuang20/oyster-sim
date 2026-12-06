@@ -6,6 +6,7 @@ import * as signalR from '@microsoft/signalr';
 import type * as THREE from 'three';
 import type { PlazaClient } from '../hubClient';
 import { toast } from '../../ui/dom';
+import { surgeAllowed } from '../boats/surgeView';
 import { noise, tone } from '../../audio';
 import { makeFwView, type FwView } from './fwView';
 import { makeDroneView, type DroneView } from './droneView';
@@ -410,13 +411,13 @@ const DRONE_DESC: Record<DroneMode, string> = {
   orbit: '螺旋升空、雙環互轉、GO 字樣、絲帶波浪，轉場本身就是表演，最後螺旋降落。',
 };
 
-// ---- 魚群湧現（測試用，跟煙火同一份白名單；伺服器 PlazaHub.Surge.cs 會再檢查一次） ----
+// ---- 魚群湧現（測試用，只有 #5636：伺服器 FishSurgeState 的 allowed 才會是真；FishSurgeTrigger／Stop 伺服器會再檢查一次，煙火白名單的其他人不行） ----
 const SURGE_KINDS: readonly [number, string][] = [[0, '隨機'], [1, '小魚群'], [2, '大魚覓食'], [3, '巨物出沒']];
 const SURGE_NEARS: readonly [number, string][] = [[-1, '隨機'], [1, '靠岸'], [0, '外海']];
 const surgePick = { kind: 0, near: -1 };
 let surgeBusy = false;
 async function surgeAct(stop: boolean) {
-  if (!allowed || surgeBusy) return;
+  if (!allowed || !surgeAllowed() || surgeBusy) return;
   surgeBusy = true; syncPick();
   try {
     const r = stop ? await call('FishSurgeStop') : await call('FishSurgeTrigger', surgePick.kind, -1, surgePick.near);
@@ -431,6 +432,10 @@ function syncPick() {
   if (!el) return;
   const sel = (q: string, on: (b: HTMLElement) => boolean) => el.querySelectorAll<HTMLElement>(q).forEach(b => { const v = on(b); b.classList.toggle('sel', v); b.setAttribute('aria-pressed', String(v)); });
   if (pick.sec > showMaxSec) pick.sec = FW_SHOW_SECS.filter(x => x <= showMaxSec).pop() ?? 30;
+  // 魚群湧現分頁只給 #5636（伺服器講了算）；其他人看不到分頁，也不會停在這一頁
+  const surgeOk = surgeAllowed();
+  if (!surgeOk && pick.tab === 'surge') pick.tab = 'single';
+  el.querySelectorAll<HTMLElement>('.fwTab[data-tab="surge"]').forEach(b => { b.hidden = !surgeOk; b.style.display = surgeOk ? '' : 'none'; });
   sel('.fwTab', b => b.dataset.tab === pick.tab);
   el.querySelectorAll<HTMLElement>('.fwTab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === pick.tab)));
   el.querySelectorAll<HTMLElement>('.fwPane').forEach(p => { p.hidden = p.dataset.pane !== pick.tab; });

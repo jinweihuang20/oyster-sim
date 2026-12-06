@@ -1,0 +1,163 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { HubConnectionState } from '@microsoft/signalr';
+import { normNext, fmtHm, fmtWhen, nextStripText, nextInfoText, normNextInfo, startNoteText, surgeEndMsg, normSurge, NEXT_STRIP_MS, type SurgeState } from './fishSurge';
+import { fetchSurgeNoteText } from './surgeNote';
+import { makeBoatNet } from './boatNet';
+
+const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+const EMOJI = /\p{Extended_Pictographic}/u;
+/** 本地時間（測試不依賴時區） */
+const L = (h: number, m = 0, d = 6) => new Date(2026, 11, d, h, m).getTime();
+const MIN = 60_000;
+
+describe('下一波魚群：伺服器資料', () => {
+  it('nextAt／nextKind 正規化：沒帶＝undefined（舊伺服器不動）、0＝未知、種類不認得＝0', () => {
+    expect(normNext(undefined, undefined)).toBeUndefined();
+    expect(normNext(null, 2)).toBeUndefined();
+    expect(normNext(0, -1)).toBeNull();
+    expect(normNext(1_000, 2)).toEqual({ at: 1_000, kind: 2 });
+    expect(normNext(1_000, -1)).toEqual({ at: 1_000, kind: 0 });
+    expect(normNext(1_000, 9)).toEqual({ at: 1_000, kind: 0 });
+    expect(normNext('2000', '3')).toEqual({ at: 2_000, kind: 3 });
+  });
+});
+
+describe('下一波魚群：時間文字（裝置本地 HH:mm）', () => {
+  it('fmtHm／fmtWhen：同天只寫時間、隔天加「明天」、更遠寫月／日', () => {
+    expect(fmtHm(L(8, 5))).toBe('08:05');
+    expect(fmtWhen(L(20, 40), L(19, 0))).toBe('20:40');
+    expect(fmtWhen(L(1, 5, 7), L(23, 50))).toBe('明天 01:05');
+    expect(fmtWhen(L(20, 0, 9), L(12, 0))).toBe('12/9 20:00');
+  });
+  it('頂端細條：15 分鐘內才顯示；種類知道就寫種類', () => {
+    const now = L(20, 25);
+    expect(nextStripText({ at: L(20, 40), kind: 0 }, now)).toBe('下一波魚群 20:40');
+    expect(nextStripText({ at: L(22, 0), kind: 3 }, L(21, 50))).toBe('下一波 22:00 巨物出沒');
+    expect(nextStripText({ at: L(20, 0), kind: 2 }, L(19, 50))).toBe('下一波 20:00 大魚覓食');
+    // 剛好 15 分鐘還顯示；超過、已過、不知道都不顯示
+    expect(nextStripText({ at: now + NEXT_STRIP_MS, kind: 0 }, now)).not.toBe('');
+    expect(nextStripText({ at: now + NEXT_STRIP_MS + 1, kind: 0 }, now)).toBe('');
+    expect(nextStripText({ at: now, kind: 0 }, now)).toBe('');
+    expect(nextStripText({ at: now - 5, kind: 2 }, now)).toBe('');
+    expect(nextStripText(null, now)).toBe('');
+  });
+  it('圖鑑頂端一行：不限 15 分鐘；種類知道才加括號；已過／不知道＝空', () => {
+    const now = L(12, 0);
+    expect(nextInfoText({ at: L(20, 40), kind: 0 }, now)).toBe('下一波魚群約 20:40');
+    expect(nextInfoText({ at: L(22, 0), kind: 3 }, now)).toBe('下一波魚群約 22:00（巨物出沒）');
+    expect(nextInfoText({ at: L(1, 0, 7), kind: 0 }, now)).toBe('下一波魚群約 明天 01:00');
+    expect(nextInfoText({ at: now - 1, kind: 2 }, now)).toBe('');
+    expect(nextInfoText(null, now)).toBe('');
+  });
+  it('文字沒有表情符號，頂端細條在 360px 寬放得下（最長一句約 14 字）', () => {
+    const longest = nextStripText({ at: L(22, 0), kind: 3 }, L(21, 50));
+    expect(EMOJI.test(longest)).toBe(false);
+    expect(longest.length).toBeLessThanOrEqual(14);
+    expect(EMOJI.test(nextInfoText({ at: L(22, 0), kind: 3 }, L(12, 0)))).toBe(false);
+  });
+});
+
+describe('開始畫面一行：HTTP /s/plaza/fish-surge/next', () => {
+  const body = (o: Record<string, unknown> = {}) => ({
+    now: 1, nextAt: L(20, 40), nextKind: -1, tz: 'Asia/Taipei',
+    goldenSlots: [{ time: '22:00', kind: 3, at: L(22, 0) }, { time: '20:00', kind: 2, at: L(20, 0) }], ...o,
+  });
+  it('「下一波魚群約 20:40｜每天 20:00 大魚覓食、22:00 巨物出沒」：時段從伺服器資料組、依時間排序', () => {
+    expect(startNoteText(normNextInfo(body()), L(19, 0))).toBe('下一波魚群約 20:40｜每天 20:00 大魚覓食、22:00 巨物出沒');
+  });
+  it('沒有時段只留下一波；沒有下一波只留時段；時段沒有種類寫「魚群」；時間已過不顯示下一波', () => {
+    expect(startNoteText(normNextInfo(body({ goldenSlots: [] })), L(19, 0))).toBe('下一波魚群約 20:40');
+    expect(startNoteText(normNextInfo(body({ nextAt: 0 })), L(19, 0))).toBe('每天 20:00 大魚覓食、22:00 巨物出沒');
+    expect(startNoteText(normNextInfo(body({ goldenSlots: [{ time: '21:30', kind: -1, at: L(21, 30) }] })), L(19, 0))).toBe('下一波魚群約 20:40｜每天 21:30 魚群');
+    expect(startNoteText(normNextInfo(body({ nextAt: L(18, 0) })), L(19, 0))).toBe('每天 20:00 大魚覓食、22:00 巨物出沒');
+  });
+  it('只有 time 沒有 at 也能用；壞格式不顯示', () => {
+    expect(startNoteText(normNextInfo(body({ nextAt: 0, goldenSlots: [{ time: '20:00', kind: 2 }, { time: 'abc', kind: 1 }] })), L(19, 0))).toBe('每天 20:00 大魚覓食');
+    expect(normNextInfo(null)).toBeNull();
+    expect(normNextInfo({ foo: 1 })).toBeNull();
+    expect(startNoteText(null, 0)).toBe('');
+  });
+  it('舊伺服器（404）、連不上、回傳不是 JSON：悄悄空字串，不丟錯', async () => {
+    const json = (o: unknown, ok = true) => (async () => ({ ok, json: async () => o })) as unknown as typeof fetch;
+    expect(await fetchSurgeNoteText('x', json(body()), L(19, 0))).toContain('每天 20:00 大魚覓食');
+    expect(await fetchSurgeNoteText('x', json({}, false))).toBe('');
+    expect(await fetchSurgeNoteText('x', (async () => { throw new TypeError('fail'); }) as unknown as typeof fetch)).toBe('');
+    expect(await fetchSurgeNoteText('x', (async () => ({ ok: true, json: async () => { throw new Error('bad'); } })) as unknown as typeof fetch)).toBe('');
+    let url = '';
+    await fetchSurgeNoteText('https://h/s', (async (u: string) => { url = u; return { ok: false }; }) as unknown as typeof fetch);
+    expect(url).toBe('https://h/s/plaza/fish-surge/next');
+  });
+});
+
+describe('下一波：經過 SignalR', () => {
+  function fake(answers: Record<string, unknown | Error>) {
+    const handlers: Record<string, (x: any) => void> = {};
+    const client: any = {
+      afterJoin: [] as (() => void)[],
+      bindExtra(f: (c: any) => void) { f({ on: (n: string, h: (x: any) => void) => { handlers[n] = h; } }); },
+      conn: {
+        state: HubConnectionState.Connected,
+        async invoke(m: string) { const a = answers[m]; if (a instanceof Error) throw a; return a ?? { ok: false, err: 'nope' }; },
+      },
+    };
+    return { client, handlers };
+  }
+  const snap = { ok: true, state: { boats: [], swimmers: [], t: 1, v: 1 } };
+  const wire = { id: 7, kind: 3, phase: 'on', x: -50, z: 0, r: 12, left: 18, max: 40, mul: 1, startIn: -60_000, endIn: 300_000, place: '碼頭棧橋外', near: true };
+  it('FishSurgeState 帶 nextAt／nextKind；SurgeNext 廣播；事件順便帶；舊伺服器沒帶＝undefined', async () => {
+    const { client, handlers } = fake({ BoatState: snap, FishSurgeState: { ok: true, surge: null, allowed: false, nextAt: 5_000, nextKind: 2 } });
+    const st: unknown[] = []; const nx: unknown[] = []; const evs: any[] = [];
+    const net = makeBoatNet(client, { state: () => {}, surgeState: (s: unknown, a: boolean, n: unknown) => st.push([s, a, n]), surgeNext: (n: unknown) => nx.push(n), surge: (e: unknown) => evs.push(e) } as any);
+    await net.fetchState(1, 0); await new Promise(r => setTimeout(r, 0));
+    expect(st).toEqual([[null, false, { at: 5_000, kind: 2 }]]);
+    handlers.SurgeNext({ nextAt: 9_000, nextKind: -1 });
+    handlers.SurgeNext({ nextAt: 0, nextKind: -1 });
+    handlers.SurgeNext({}); // 舊格式：不通知
+    expect(nx).toEqual([{ at: 9_000, kind: 0 }, null]);
+    handlers.SurgeEnd({ surge: wire, reason: 'time', nextAt: 8_000, nextKind: 3 });
+    handlers.SurgeStart({ surge: wire }); // 舊伺服器：沒有 nextAt
+    expect(evs[0].next).toEqual({ at: 8_000, kind: 3 });
+    expect(evs[1].next).toBeUndefined();
+  });
+  it('舊伺服器的 FishSurgeState（沒有 nextAt）：next＝undefined', async () => {
+    const { client } = fake({ BoatState: snap, FishSurgeState: { ok: true, surge: null, allowed: false } });
+    const st: unknown[][] = [];
+    const net = makeBoatNet(client, { state: () => {}, surgeState: (...a: unknown[]) => st.push(a) } as any);
+    await net.fetchState(1, 0); await new Promise(r => setTimeout(r, 0));
+    expect(st[0][2]).toBeUndefined();
+  });
+});
+
+describe('黃金時段把手動場切掉', () => {
+  it('reason golden 有提示文字', () => {
+    const s = normSurge({ id: 1, kind: 1, phase: 'on', x: 1, z: 1, r: 10, left: 5, max: 40, mul: 3, startIn: -1, endIn: 1000, place: '外海', near: false }, 0) as SurgeState;
+    expect(surgeEndMsg(s, 'golden')).toContain('固定時段');
+    expect(EMOJI.test(surgeEndMsg(s, 'golden'))).toBe(false);
+  });
+});
+
+describe('魚群湧現分頁只給 #5636，下一波資訊不佔固定畫面', () => {
+  it('煙火面板：魚群湧現分頁依伺服器 allowed 顯示，叫出／結束前再檢查；煙火白名單不動', () => {
+    const fw = read('../fireworks/plazaFireworks.ts');
+    expect(fw).toContain("import { surgeAllowed } from '../boats/surgeView'");
+    expect(fw).toMatch(/if \(!allowed \|\| !surgeAllowed\(\) \|\| surgeBusy\) return/);
+    expect(fw).toMatch(/b\.hidden = !surgeOk/);
+    expect(fw).toContain("pick.tab === 'surge') pick.tab = 'single'");
+    const bn = read('./boatNet.ts');
+    expect(bn).toContain('ev.surgeState?.(normSurge(r.surge), !!r.allowed');
+  });
+  it('頂端細條用同一個 #surgeHud；開始畫面小字沒有動畫／毛玻璃／表情符號', () => {
+    const css = read('../../style.css');
+    for (const l of css.split('\n').filter(x => x.includes('#surgeNote') || x.includes('#surgeHud.nx'))) {
+      expect(l).not.toContain('backdrop-filter'); expect(l).not.toMatch(/animation|transition/);
+    }
+    const html = read('../../../index.html');
+    expect(html).toContain('<p id="surgeNote" hidden></p>');
+    const v = read('./surgeView.ts');
+    expect(v).toContain('nextStripText(next, now)');
+    expect(v).not.toMatch(/requestAnimationFrame|performance\.now/);
+    expect(read('./fishDex.ts')).toContain('nextInfoText(getNextWave(), Date.now())');
+  });
+});

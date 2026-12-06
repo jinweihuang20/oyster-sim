@@ -4,7 +4,7 @@ import { HubConnectionState } from '@microsoft/signalr';
 import type { PlazaClient } from '../hubClient';
 import { normRack, normRackSnap, type RackDto, type RackSnap } from './rackLogic';
 import { normFishSync, type FishSyncMsg } from './fishSync';
-import { normSurge, type SurgeState } from './fishSurge';
+import { normNext, normSurge, type SurgeNext, type SurgeState } from './fishSurge';
 
 export type BoatDto = { id: number; x: number; z: number; h: number; v: number; seats: string[] };
 export type SwimDto = { connId: string; x: number; z: number; h: number };
@@ -90,11 +90,14 @@ export type BoatNetEvents = {
   /** 別人的釣魚動作（新版：船上／岸上、拋竿方向、線長、張力、秀漁獲） */
   fishSync?: (e: FishSyncMsg & { connId: string }) => void;
   /** 魚群湧現（fishSurge.ts）：進場／重連拿到的狀態（surge null＝目前沒有；allowed＝能不能手動叫出來）；舊伺服器不會呼叫 */
-  surgeState?: (s: SurgeState | null, allowed: boolean) => void;
+  surgeState?: (s: SurgeState | null, allowed: boolean, next?: SurgeNext | null) => void;
+  /** 下一波時間變了（伺服器廣播 SurgeNext；null＝還不知道）。舊伺服器不會呼叫 */
+  surgeNext?: (n: SurgeNext | null) => void;
   /** 魚群湧現事件：預告／開始／有人釣到（剩餘數量）／結束 */
   surge?: (e: SurgeEvt) => void;
 };
-export type SurgeEvt = { type: 'warn' | 'start' | 'stock' | 'end'; surge: SurgeState; by: string; fish: string; kg: number; tier: number; reason: string };
+/** next：事件順便帶的下一波（undefined＝舊伺服器沒帶） */
+export type SurgeEvt = { type: 'warn' | 'start' | 'stock' | 'end'; surge: SurgeState; by: string; fish: string; kg: number; tier: number; reason: string; next?: SurgeNext | null };
 export type HaulRes = { ok: boolean; err?: string; cargo?: number; cargoVal?: number; rack?: RackDto | null; fine?: number };
 export type SellRes = { ok: boolean; err?: string; pay?: number; strings?: number; kg?: number; cargo?: number; bonus?: number };
 export type RackUpRes = { ok: boolean; err?: string; rack?: RackDto | null; line?: number; lv?: number; cost?: number };
@@ -156,12 +159,13 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     conn.on('FishPose', safe(x => ev.fishPose?.({ connId: String(g(x, 'connId') ?? ''), dx: num(g(x, 'dx')), dz: num(g(x, 'dz')), yaw: num(g(x, 'yaw')), st: num(g(x, 'st')) })));
     const surgeEv = (type: SurgeEvt['type']) => safe(x => {
       const s = normSurge(g(x, 'surge')); if (!s) return;
-      ev.surge?.({ type, surge: s, by: String(g(x, 'by') ?? ''), fish: String(g(x, 'fish') ?? ''), kg: num(g(x, 'kg')), tier: num(g(x, 'tier')), reason: String(g(x, 'reason') ?? '') });
+      ev.surge?.({ type, surge: s, by: String(g(x, 'by') ?? ''), fish: String(g(x, 'fish') ?? ''), kg: num(g(x, 'kg')), tier: num(g(x, 'tier')), reason: String(g(x, 'reason') ?? ''), next: normNext(g(x, 'nextAt'), g(x, 'nextKind')) });
     });
     conn.on('SurgeWarn', surgeEv('warn'));
     conn.on('SurgeStart', surgeEv('start'));
     conn.on('SurgeStock', surgeEv('stock'));
     conn.on('SurgeEnd', surgeEv('end'));
+    conn.on('SurgeNext', safe(x => { const n = normNext(g(x, 'nextAt'), g(x, 'nextKind')); if (n !== undefined) ev.surgeNext?.(n); }));
     conn.on('BoatRescued', safe(x => ev.rescued({ boatId: num(g(x, 'boatId'), -1), seat: num(g(x, 'seat'), -1), by: String(g(x, 'by') ?? '') })));
   });
   let fetchGen = 0;
@@ -185,7 +189,7 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
   /** 魚群湧現：舊伺服器沒有這個方法就當沒有（不提示） */
   const fetchSurge = async () => {
     const r = await call('FishSurgeState');
-    if (r?.ok) ev.surgeState?.(normSurge(r.surge), !!r.allowed);
+    if (r?.ok) ev.surgeState?.(normSurge(r.surge), !!r.allowed, normNext(r.nextAt, r.nextKind));
   };
   /** 蚵棚：舊伺服器沒有就沒有蚵棚 */
   const fetchRacks = async () => {

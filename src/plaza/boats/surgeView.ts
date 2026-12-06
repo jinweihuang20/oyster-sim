@@ -2,13 +2,14 @@
  * 魚群湧現的畫面（fishSurge.ts 是純邏輯）：
  * - 海面：一片靜態白色浪花（一張貼圖，不動）＋中間一顆標示浮球（不動）
  * - 頂列正下方的一條細條（#pzTopStack 裡）：種類（效果短語）・地點・剩餘數量・倒數（每 0.25 秒更新文字，沒有動畫、沒有毛玻璃）；直式窄螢幕隱藏效果短語，避免溢出；不在畫面中間、不蓋其他面板
+ *   沒有湧現時，離下一波不到 15 分鐘才在同一條細條顯示「下一波魚群 20:40」（種類知道就「下一波 22:00 巨物出沒」），更久以前不佔畫面（圖鑑頂端有一行）
  * - 公告：預告／開始／巨物被釣到／結束用 toastTop
  * - 雷達標記：plazaRacks 透過 surgeRadar() 拿
  */
 import * as THREE from 'three';
 import { toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
-import { SURGE_KIND_EFFECT, SURGE_KIND_NAME, surgeEndMsg, surgeHudText, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeState } from './fishSurge';
+import { SURGE_KIND_EFFECT, SURGE_KIND_NAME, nextStripText, setNextWave, surgeEndMsg, surgeHudText, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeNext, type SurgeState } from './fishSurge';
 import type { SurgeEvt } from './boatNet';
 import { TOP_STACK_ID, syncTopStackVars } from './topStack';
 
@@ -16,6 +17,8 @@ type View = { scene: THREE.Scene; root: HTMLElement; hud: HTMLDivElement; g: THR
 let V: View | null = null;
 let cur: SurgeState | null = null;
 let allowed = false;
+/** 伺服器預先決定的下一波（null＝不知道或舊伺服器） */
+let next: SurgeNext | null = null;
 let foamTex: THREE.CanvasTexture | null = null;
 
 /** 浪花貼圖：程式畫一次（白色碎點，外圈漸淡）；沒有 canvas（測試環境）就不用貼圖 */
@@ -79,15 +82,19 @@ function sync(now = Date.now()) {
   const ph = cur ? surgePhaseAt(cur, now) : 'over';
   if (ph === 'over') { cur = null; dropMarker(); }
   else if (!V.g) { V.g = buildMarker(cur!); V.scene.add(V.g); }
-  const s = cur ? surgeHudText(cur, now) : '';
+  const sg = cur ? surgeHudText(cur, now) : '';
+  // 沒有湧現：15 分鐘內才顯示下一波（同一條細條）
+  const s = sg || nextStripText(next, now);
+  const isNext = !sg && !!s;
   if (s !== V.text) {
     const wasOn = !!V.text;
     V.text = s;
-    fillSurgeHud(V.hud, cur, s);
+    if (isNext) V.hud.textContent = s; else fillSurgeHud(V.hud, cur, s);
     V.hud.classList.toggle('on', !!s);
     if (wasOn !== !!s) syncTopStackVars();
   }
-  V.hud.classList.toggle('warn', ph === 'warn');
+  V.hud.classList.toggle('warn', ph === 'warn' && !isNext);
+  V.hud.classList.toggle('nx', isNext);
 }
 
 /** 種類名後面加效果短語（.surgeHudFx）；窄畫面用 CSS 藏起來，文字本身不用 innerHTML，避免地點名稱被當成標記。 */
@@ -109,18 +116,28 @@ export function openSurgeView(scene: THREE.Scene, root: HTMLElement) {
   const stack = document.getElementById(TOP_STACK_ID) ?? root;
   stack.insertBefore(hud, stack.firstChild);
   V = { scene, root, hud, g: null, hudT: 0, text: '' };
-  cur = null; allowed = false;
+  cur = null; allowed = false; next = null; setNextWave(null);
 }
 export function closeSurgeView() {
   if (!V) return;
   dropMarker();
   V.hud.remove();
-  V = null; cur = null; allowed = false;
+  V = null; cur = null; allowed = false; next = null; setNextWave(null);
+}
+function setNext(n: SurgeNext | null | undefined) {
+  if (n === undefined) return; // 舊伺服器沒帶：不動
+  next = n; setNextWave(n);
+}
+/** 伺服器廣播：下一波時間變了 */
+export function onSurgeNext(n: SurgeNext | null) {
+  setNext(n);
+  sync();
 }
 
 /** 進場／重連拿到的狀態：只更新畫面，不放公告（中途進場就直接看到倒數） */
-export function onSurgeState(s: SurgeState | null, ok: boolean) {
+export function onSurgeState(s: SurgeState | null, ok: boolean, n?: SurgeNext | null) {
   allowed = ok;
+  setNext(n);
   if (cur && (!s || s.id !== cur.id)) dropMarker();
   cur = s;
   sync();
@@ -128,6 +145,7 @@ export function onSurgeState(s: SurgeState | null, ok: boolean) {
 export function onSurgeEvt(e: SurgeEvt) {
   if (!V) return;
   if (cur && cur.id !== e.surge.id) dropMarker();
+  setNext(e.next);
   if (e.type === 'end') { cur = null; sync(); toastTop(surgeEndMsg(e.surge, e.reason), 3); return; }
   cur = e.surge;
   sync();

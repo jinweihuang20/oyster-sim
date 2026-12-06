@@ -7,6 +7,7 @@ import { FISH_SPECIES, FISH_DESC, FISH_TIER, FISH_PHOTO } from './fishModel';
 import { fishThumb, mountFishViewer, releaseFish3d, tackleThumbCached, fillTackleThumbs } from './fish3d';
 import { fishClue, fishSeenClue, fishRecItems, fishReqLine, FISH_REQ } from './fishHints';
 import { ITEM_NAME, type ItemKey } from './fishLogic';
+import { getNextWave, nextInfoText } from './fishSurge';
 import { directionOf, labelChips } from './baitCatalog';
 
 export type FishDexRow = { kg: number; n: number };
@@ -143,7 +144,8 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
       return;
     }
     const got = FISH_SPECIES.filter(s => m.has(s.id)).length;
-    host.innerHTML = `<p class="fdxHead">已經釣過 ${got}／${FISH_SPECIES.length} 種</p><div class="fdxGrid">${fishDexOrder().map(s => {
+    const nw = nextInfoText(getNextWave(), Date.now());
+    host.innerHTML = `<p class="fdxHead">已經釣過 ${got}／${FISH_SPECIES.length} 種</p>${nw ? `<p class="fdxNext">${esc(nw)}</p>` : ''}<div class="fdxGrid">${fishDexOrder().map(s => {
       const d = m.get(s.id);
       const photo = FISH_PHOTO[s.id];
       const img = photo

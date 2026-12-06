@@ -91,6 +91,7 @@ import {
 import { makeMeshHelpers } from './dm/mesh';
 import { RACK } from './plaza/boats/rackLogic';
 import { FISH, oysterLeft, taipeiDay } from './plaza/boats/fishLogic';
+import { refreshSurgeNote } from './plaza/boats/surgeNote';
 import { openPlazaFireworks, closePlazaFireworks, tickPlazaFireworks } from './plaza/fireworks/plazaFireworks';
 import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, fishInviteBusy, plazaBoatsLook, plazaBoatsLookYaw, plazaBoatsChaseCam, plazaBoatsFpCam, plazaFishFp, plazaFishFpVm } from './plaza/boats/plazaBoats';
 import { FP_PITCH, FP_VM_LAYER, fpPitchFromTp, fpPitchFromBoat } from './plaza/boats/fishFp';
@@ -4534,6 +4535,7 @@ function paintPlazaOnlineUi() {
   syncPlazaCardUi();
 }
 async function syncPlazaOnlineUi(force = false) {
+  void refreshSurgeNote(force);
   const n = await refreshPlazaOnline(force);
   if (n != null) paintPlazaOnlineUi();
   return n;

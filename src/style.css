@@ -1936,7 +1936,7 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
   font-weight:900;
   letter-spacing:.04em;
 }
-#overlay #nightNote{
+#overlay #nightNote,#overlay #surgeNote{
   display:inline-block;
   background:#1e3a5c var(--corr);
   color:var(--paint) !important;
@@ -2363,7 +2363,7 @@ body #locPick button.loc:not(.locPlaza):disabled,body #locPick button.loc.lock:n
 #overlay ul{background:rgba(255,255,255,.55)!important;border:1px solid rgba(40,50,60,.10)!important;border-radius:12px!important;box-shadow:0 2px 10px rgba(20,30,45,.06)!important;padding:12px 14px 12px 28px!important;color:#2a3440!important;line-height:1.7}
 #overlay ul li{margin:4px 0}
 #overlay ul li b{background:#e6eef6!important;color:#2a5a86!important;border:0!important;box-shadow:none!important;border-radius:6px!important;padding:1px 8px!important;margin-right:2px;text-shadow:none!important;font-weight:800}
-#overlay #nightNote{background:rgba(31,42,58,.08)!important;color:#2a3440!important;border:1px solid rgba(31,42,58,.12)!important;border-radius:10px!important;box-shadow:none!important;text-shadow:none!important}
+#overlay #nightNote,#overlay #surgeNote{background:rgba(31,42,58,.08)!important;color:#2a3440!important;border:1px solid rgba(31,42,58,.12)!important;border-radius:10px!important;box-shadow:none!important;text-shadow:none!important}
 #overlay #nightNote .ic{background-color:#4a5a70}
 
 /* ===== 地點卡：選取／未選取對比 ===== */
@@ -3444,7 +3444,7 @@ body #locPick button.loc.locked.cur:not(.locPlaza){background:#f3eee4!important;
   body.menuOn #overlay.panel.show #tempRow{
     margin:0!important;justify-content:center!important;gap:8px!important;flex-wrap:wrap!important;
   }
-  body.menuOn #overlay.panel.show #nightNote{
+  body.menuOn #overlay.panel.show #nightNote,body.menuOn #overlay.panel.show #surgeNote{
     margin:0!important;padding:4px 12px!important;font-size:12px!important;
     border-radius:999px!important;max-width:min(480px,100%);text-align:center;
     background:rgba(31,42,58,.45)!important;color:#eef2f8!important;border:1px solid rgba(255,255,255,.18)!important;
@@ -3485,7 +3485,7 @@ body #locPick button.loc.locked.cur:not(.locPlaza){background:#f3eee4!important;
   body.menuOn #overlay.panel.show #locPick .loc .ld{display:none!important}
   body.menuOn #overlay.panel.show #locPick .locHead small{display:none!important}
   body.menuOn #overlay.panel.show #tempRow .tempBtn{min-height:34px!important;padding:5px 12px!important}
-  body.menuOn #overlay.panel.show #nightNote{font-size:11px!important;padding:3px 10px!important}
+  body.menuOn #overlay.panel.show #nightNote,body.menuOn #overlay.panel.show #surgeNote{font-size:11px!important;padding:3px 10px!important}
 }
 
 /* 直向觸控：menuCenter 只當包一層，不改排版 */
@@ -3561,7 +3561,7 @@ body #locPick button.loc.locked.cur:not(.locPlaza){background:#f3eee4!important;
     border-radius:14px!important;
   }
   body.menuOn #overlay.panel.show #tempRow{gap:8px!important;margin:0!important}
-  body.menuOn #overlay.panel.show #nightNote{
+  body.menuOn #overlay.panel.show #nightNote,body.menuOn #overlay.panel.show #surgeNote{
     background:rgba(42,90,134,.10)!important;color:#2a4458!important;
     border:1px solid rgba(42,90,134,.18)!important;font-size:12px!important;font-weight:700!important;
   }
@@ -4587,6 +4587,7 @@ body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58p
 #surgeHud{display:none;box-sizing:border-box;max-width:100%;height:24px;line-height:22px;padding:0 12px;border-radius:12px;background:#0e343c;border:1px solid rgba(150,240,230,.55);color:#dffaf6;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #surgeHud.on{display:block}
 #surgeHud.warn{background:#142840;border-style:dashed}
+#surgeHud.nx{background:#16313a;border-color:rgba(150,240,230,.3)}
 #surgeHud .surgeHudFx{font-weight:700}
 /* 直式手機（360～540）隱藏效果短語，避免把倒數擠出 24px 細條；較寬畫面才顯示 */
 @media (max-width:540px){#surgeHud .surgeHudFx{display:none}}
@@ -4797,6 +4798,7 @@ body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boat
 /* 魚類圖鑑（釣魚面板＋主圖鑑「魚類」分頁共用）：卡片＝3D 縮圖；沒釣過＝灰剪影＋？？？ */
 #fishDexBody{text-align:left}
 #fishDexBody[hidden]{display:none!important}
+.fdxHost .fdxNext{margin:2px 0 0;font-size:12px;font-weight:700;opacity:.75}
 .fdxHost .fdxHead{margin:6px 0 0;font-size:13px;font-weight:700;color:inherit;opacity:.85;font-variant-numeric:tabular-nums}
 .fdxHost .fdxGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-top:8px}
 .fdxHost .fdxCard{position:relative;display:flex;flex-direction:column;gap:1px;padding:6px 8px 8px;border-radius:12px;background:#fff;border:1.5px solid #dbe4ec;color:#1d2b3a;cursor:pointer;text-align:left;min-width:0}
@@ -5093,7 +5095,7 @@ html body #overlay.gate.panel.show #start.plazaGo{background:#3a9a44!important;b
 html body #overlay.gate.panel.show #start.locked{background:#9aa1a8!important;border-color:#8a9198!important;box-shadow:0 3px 0 #7a8188!important}
 html body #overlay.gate.panel.show #start:disabled{background:#9aa1a8!important;border-color:#8a9198!important;box-shadow:0 3px 0 #7a8188!important}
 html body #overlay.gate.panel.show #start:active{transform:translateY(2px)!important}
-html body #overlay.gate.panel.show #nightNote{
+html body #overlay.gate.panel.show #nightNote,html body #overlay.gate.panel.show #surgeNote{
   margin:0 auto!important;padding:3px 12px!important;font-size:12px!important;border-radius:999px!important;text-align:center;
   background:rgba(42,90,134,.1)!important;color:#2a4458!important;border:1px solid rgba(42,90,134,.18)!important;
 }
@@ -5367,4 +5369,18 @@ body:is(.plazaMode,.plazaRoam) #hint{top:max(var(--pz-hint-top, calc(var(--sa-to
   /* 拖釣船速框改放頂列那排、離開／地圖鈕右邊（釣魚時那一排中間是空的），不佔左側搖桿上方的位置 */
   body #boatSpd{margin-top:0;top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px));left:calc(var(--sa-left,0px) + 96px)}
   body #boatSpd .bspTip{display:none!important}
+}
+
+/* 開始畫面「下一波魚群」小字（surgeNote.ts）：長度不限一行、窄螢幕自動換行；沒資料就藏起來；矮橫向螢幕藏掉省空間 */
+html body #overlay #surgeNote,
+html body #overlay.gate.panel.show #surgeNote,
+body.menuOn #overlay.panel.show #surgeNote{
+  display:block!important;margin:6px auto 0!important;max-width:min(420px,100%);box-sizing:border-box;
+  line-height:1.35;border-radius:12px!important;text-align:center;font-weight:700!important;word-break:keep-all;text-wrap:balance;
+}
+html body #overlay #surgeNote[hidden],
+html body #overlay.gate.panel.show #surgeNote[hidden],
+body.menuOn #overlay.panel.show #surgeNote[hidden]{display:none!important}
+@media (orientation:landscape) and (max-height:430px){
+  html body #overlay #surgeNote,html body #overlay.gate.panel.show #surgeNote,body.menuOn #overlay.panel.show #surgeNote{display:none!important}
 }
