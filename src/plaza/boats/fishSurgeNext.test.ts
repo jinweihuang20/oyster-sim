@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HubConnectionState } from '@microsoft/signalr';
-import { normNext, fmtHm, fmtWhen, nextStripText, nextInfoText, normNextInfo, startNoteText, surgeEndMsg, normSurge, NEXT_STRIP_MS, type SurgeState } from './fishSurge';
+import { normNext, fmtHm, fmtWhen, nextStripText, nextInfoText, normNextInfo, startCardNextText, startCardSlotsText, surgeEndMsg, normSurge, NEXT_STRIP_MS, type SurgeState } from './fishSurge';
 import { fetchSurgeNoteText } from './surgeNote';
 import { makeBoatNet } from './boatNet';
 
@@ -59,35 +59,52 @@ describe('下一波魚群：時間文字（裝置本地 HH:mm）', () => {
   });
 });
 
-describe('開始畫面一行：HTTP /s/plaza/fish-surge/next', () => {
+describe('開始畫面釣魚卡副標：HTTP /s/plaza/fish-surge/next', () => {
   const body = (o: Record<string, unknown> = {}) => ({
     now: 1, nextAt: L(20, 40), nextKind: -1, tz: 'Asia/Taipei',
     goldenSlots: [{ time: '22:00', kind: 3, at: L(22, 0) }, { time: '20:00', kind: 2, at: L(20, 0) }], ...o,
   });
-  it('「下一波魚群約 20:40｜每天 20:00 大魚覓食、22:00 巨物出沒」：時段從伺服器資料組、依時間排序', () => {
-    expect(startNoteText(normNextInfo(body()), L(19, 0))).toBe('下一波魚群約 20:40｜每天 20:00 大魚覓食、22:00 巨物出沒');
+  const empty = { next: '', slots: '' };
+  it('種類知道就寫「下一波 22:00 巨物出沒」，不知道寫「下一波魚群 20:40」；時段另成第二行、依時間排序', () => {
+    const info = normNextInfo(body());
+    expect(startCardNextText(info, L(19, 0))).toBe('下一波魚群 20:40');
+    expect(startCardSlotsText(info)).toBe('每天 20:00 大魚覓食・22:00 巨物出沒');
+    expect(startCardNextText(normNextInfo(body({ nextAt: L(22, 0), nextKind: 3 })), L(19, 0))).toBe('下一波 22:00 巨物出沒');
+    expect(startCardNextText(normNextInfo(body({ nextAt: L(20, 0), nextKind: 2 })), L(19, 0))).toBe('下一波 20:00 大魚覓食');
   });
-  it('沒有時段只留下一波；沒有下一波只留時段；時段沒有種類寫「魚群」；時間已過不顯示下一波', () => {
-    expect(startNoteText(normNextInfo(body({ goldenSlots: [] })), L(19, 0))).toBe('下一波魚群約 20:40');
-    expect(startNoteText(normNextInfo(body({ nextAt: 0 })), L(19, 0))).toBe('每天 20:00 大魚覓食、22:00 巨物出沒');
-    expect(startNoteText(normNextInfo(body({ goldenSlots: [{ time: '21:30', kind: -1, at: L(21, 30) }] })), L(19, 0))).toBe('下一波魚群約 20:40｜每天 21:30 魚群');
-    expect(startNoteText(normNextInfo(body({ nextAt: L(18, 0) })), L(19, 0))).toBe('每天 20:00 大魚覓食、22:00 巨物出沒');
+  it('沒有時段只留下一波；沒有下一波／已過＝第一行空（畫面改回直達廣場碼頭），第二行仍留時段；時段沒有種類寫「魚群」', () => {
+    expect(startCardNextText(normNextInfo(body({ goldenSlots: [] })), L(19, 0))).toBe('下一波魚群 20:40');
+    expect(startCardSlotsText(normNextInfo(body({ goldenSlots: [] })))).toBe('');
+    expect(startCardNextText(normNextInfo(body({ nextAt: 0 })), L(19, 0))).toBe('');
+    expect(startCardSlotsText(normNextInfo(body({ nextAt: 0 })))).toBe('每天 20:00 大魚覓食・22:00 巨物出沒');
+    expect(startCardNextText(normNextInfo(body({ goldenSlots: [{ time: '21:30', kind: -1, at: L(21, 30) }] })), L(19, 0))).toBe('下一波魚群 20:40');
+    expect(startCardSlotsText(normNextInfo(body({ goldenSlots: [{ time: '21:30', kind: -1, at: L(21, 30) }] })))).toBe('每天 21:30 魚群');
+    expect(startCardNextText(normNextInfo(body({ nextAt: L(18, 0) })), L(19, 0))).toBe('');
+    expect(startCardSlotsText(normNextInfo(body({ nextAt: L(18, 0) })))).toBe('每天 20:00 大魚覓食・22:00 巨物出沒');
   });
-  it('只有 time 沒有 at 也能用；壞格式不顯示', () => {
-    expect(startNoteText(normNextInfo(body({ nextAt: 0, goldenSlots: [{ time: '20:00', kind: 2 }, { time: 'abc', kind: 1 }] })), L(19, 0))).toBe('每天 20:00 大魚覓食');
+  it('隔天／更遠用 fmtWhen；只有 time 沒有 at 也能用；壞格式不顯示', () => {
+    expect(startCardNextText(normNextInfo(body({ nextAt: L(1, 5, 7), nextKind: 3 })), L(23, 50))).toBe('下一波 明天 01:05 巨物出沒');
+    expect(startCardNextText(normNextInfo(body({ nextAt: L(20, 0, 9), nextKind: 0 })), L(12, 0))).toBe('下一波魚群 12/9 20:00');
+    expect(startCardSlotsText(normNextInfo(body({ nextAt: 0, goldenSlots: [{ time: '20:00', kind: 2 }, { time: 'abc', kind: 1 }] })))).toBe('每天 20:00 大魚覓食');
     expect(normNextInfo(null)).toBeNull();
     expect(normNextInfo({ foo: 1 })).toBeNull();
-    expect(startNoteText(null, 0)).toBe('');
+    expect(startCardNextText(null, 0)).toBe('');
+    expect(startCardSlotsText(null)).toBe('');
   });
-  it('舊伺服器（404）、連不上、回傳不是 JSON：悄悄空字串，不丟錯', async () => {
+  it('舊伺服器（404）、連不上、回傳不是 JSON：兩行都空，不丟錯', async () => {
     const json = (o: unknown, ok = true) => (async () => ({ ok, json: async () => o })) as unknown as typeof fetch;
-    expect(await fetchSurgeNoteText('x', json(body()), L(19, 0))).toContain('每天 20:00 大魚覓食');
-    expect(await fetchSurgeNoteText('x', json({}, false))).toBe('');
-    expect(await fetchSurgeNoteText('x', (async () => { throw new TypeError('fail'); }) as unknown as typeof fetch)).toBe('');
-    expect(await fetchSurgeNoteText('x', (async () => ({ ok: true, json: async () => { throw new Error('bad'); } })) as unknown as typeof fetch)).toBe('');
+    expect(await fetchSurgeNoteText('x', json(body()), L(19, 0))).toEqual({ next: '下一波魚群 20:40', slots: '每天 20:00 大魚覓食・22:00 巨物出沒' });
+    expect(await fetchSurgeNoteText('x', json(body({ nextAt: L(22, 0), nextKind: 3 })), L(19, 0))).toEqual({ next: '下一波 22:00 巨物出沒', slots: '每天 20:00 大魚覓食・22:00 巨物出沒' });
+    expect(await fetchSurgeNoteText('x', json({}, false))).toEqual(empty);
+    expect(await fetchSurgeNoteText('x', (async () => { throw new TypeError('fail'); }) as unknown as typeof fetch)).toEqual(empty);
+    expect(await fetchSurgeNoteText('x', (async () => ({ ok: true, json: async () => { throw new Error('bad'); } })) as unknown as typeof fetch)).toEqual(empty);
     let url = '';
     await fetchSurgeNoteText('https://h/s', (async (u: string) => { url = u; return { ok: false }; }) as unknown as typeof fetch);
     expect(url).toBe('https://h/s/plaza/fish-surge/next');
+  });
+  it('副標文字沒有表情符號', () => {
+    expect(EMOJI.test(startCardNextText(normNextInfo(body({ nextAt: L(22, 0), nextKind: 3 })), L(19, 0)))).toBe(false);
+    expect(EMOJI.test(startCardSlotsText(normNextInfo(body())))).toBe(false);
   });
 });
 
@@ -148,16 +165,30 @@ describe('魚群湧現分頁只給 #5636，下一波資訊不佔固定畫面', (
     const bn = read('./boatNet.ts');
     expect(bn).toContain('ev.surgeState?.(normSurge(r.surge), !!r.allowed');
   });
-  it('頂端細條用同一個 #surgeHud；開始畫面小字沒有動畫／毛玻璃／表情符號', () => {
+  it('頂端細條用同一個 #surgeHud；開始畫面改放釣魚卡副標，沒有獨立灰框、動畫、毛玻璃', () => {
     const css = read('../../style.css');
-    for (const l of css.split('\n').filter(x => x.includes('#surgeNote') || x.includes('#surgeHud.nx'))) {
+    expect(css).not.toContain('#surgeNote');
+    for (const l of css.split('\n').filter(x => x.includes('#oFishSub') || x.includes('.fsNext') || x.includes('.fsSlots') || x.includes('.fsNw') || x.includes('#surgeHud.nx'))) {
       expect(l).not.toContain('backdrop-filter'); expect(l).not.toMatch(/animation|transition/);
     }
     const html = read('../../../index.html');
-    expect(html).toContain('<p id="surgeNote" hidden></p>');
+    expect(html).not.toContain('surgeNote');
+    expect(html).toContain('id="oFishSub"');
+    expect(html).toContain('直達廣場碼頭');
+    const note = read('./surgeNote.ts');
+    expect(note).toContain("const SUB_ID = 'oFishSub'");
+    expect(note).toContain('直達廣場碼頭');
+    expect(note).toContain('startCardNextText');
+    expect(note).toContain('startCardSlotsText');
     const v = read('./surgeView.ts');
     expect(v).toContain('nextStripText(next, now)');
     expect(v).not.toMatch(/requestAnimationFrame|performance\.now/);
     expect(read('./fishDex.ts')).toContain('nextInfoText(getNextWave(), Date.now())');
+    const main = read('../../main.ts');
+    expect(main).toContain("return '隨便坐、無倒數'");
+    expect(main).toContain("return '休閒多人・不趕時間'");
+    expect(main).toContain('return `工錢 ×${plazaPayMult().toFixed(1)}`');
+    expect(main).not.toContain('人在內');
+    expect(main).not.toContain('人在廣場');
   });
 });

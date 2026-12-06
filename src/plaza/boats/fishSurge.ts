@@ -108,13 +108,15 @@ export function normNextInfo(o: unknown): SurgeNextInfo | null {
   }
   return { next: nx, slots };
 }
-/** 開始畫面一行：「下一波魚群約 20:40｜每天 20:00 大魚覓食、22:00 巨物出沒」；時段從伺服器來，不寫死 */
-export function startNoteText(info: SurgeNextInfo | null, now: number): string {
-  if (!info) return '';
-  const parts: string[] = [];
-  if (info.next && info.next.at > now) parts.push(`下一波魚群約 ${fmtWhen(info.next.at, now)}`);
-  if (info.slots.length) parts.push(`每天 ${info.slots.map(s => (s.kind ? `${s.hm} ${SURGE_KIND_NAME[s.kind]}` : `${s.hm} 魚群`)).join('、')}`);
-  return parts.join('｜');
+/** 釣魚卡副標第一行：種類知道就「下一波 22:00 巨物出沒」，不知道寫「下一波魚群 20:40」；沒有下一波＝空字串（畫面改回「直達廣場碼頭」） */
+export function startCardNextText(info: SurgeNextInfo | null, now: number): string {
+  if (!info?.next || info.next.at <= now) return '';
+  return info.next.kind ? `下一波 ${fmtWhen(info.next.at, now)} ${SURGE_KIND_NAME[info.next.kind]}` : `下一波魚群 ${fmtWhen(info.next.at, now)}`;
+}
+/** 釣魚卡副標第二行（夠寬才顯示）：「每天 20:00 大魚覓食・22:00 巨物出沒」；時段從伺服器來，不寫死 */
+export function startCardSlotsText(info: SurgeNextInfo | null): string {
+  if (!info?.slots.length) return '';
+  return `每天 ${info.slots.map(s => (s.kind ? `${s.hm} ${SURGE_KIND_NAME[s.kind]}` : `${s.hm} 魚群`)).join('・')}`;
 }
 
 /** 秒數 → m:ss（負的當 0） */

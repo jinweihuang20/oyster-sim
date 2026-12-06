@@ -4471,10 +4471,9 @@ const locPickedLocked = () => {
   const l = locPicked();
   return !!(l && l.need > 0 && !(save.locs ?? []).includes(l.id));
 };
-/** 主選單「其他玩法」的「廣場」卡副標：人數（有抓到才顯示）＋公開廣場工錢倍率 */
+/** 主選單「其他玩法」的「廣場」卡副標：只留工錢倍率（人數已在頂列與蚵仔廣場選卡） */
 function plazaCardSubTxt() {
-  const m = `工錢 ×${plazaPayMult().toFixed(1)}`;
-  return plazaOnlineN != null && plazaOnlineN > 0 ? `${plazaOnlineN} 人在線・${m}` : `休閒多人・${m}`;
+  return `工錢 ×${plazaPayMult().toFixed(1)}`;
 }
 function syncPlazaCardUi() {
   const sub = document.getElementById('oPlazaSub');
@@ -4508,16 +4507,10 @@ async function refreshPlazaOnline(force = false) {
   return plazaOnlineN;
 }
 function plazaCountLabel() {
-  if (plazaOnlineN == null) return '多人一起剝蚵，隨便坐、無倒數，離開再結算';
-  return plazaOnlineN > 0
-    ? `目前 <b>${plazaOnlineN}</b> 人在廣場・隨便坐、無倒數`
-    : '目前沒人・隨便坐、無倒數，離開再結算';
+  return '隨便坐、無倒數';
 }
 function plazaHeadCountTxt() {
-  if (plazaOnlineN == null) return '休閒多人・不趕時間';
-  return plazaOnlineN > 0
-    ? `目前 ${plazaOnlineN} 人在內・休閒多人・不趕時間`
-    : '目前沒人・休閒多人・不趕時間';
+  return '休閒多人・不趕時間';
 }
 /** 把廣場人數寫進主畫面地點卡（不重繪整排，避免打斷點選） */
 function paintPlazaOnlineUi() {
