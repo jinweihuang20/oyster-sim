@@ -133,7 +133,7 @@ export function closeWeaponPreview(): boolean {
 
 export function weaponPreviewCss(): string {
   return `
-.wpnPrev{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px;touch-action:none}
+.wpnPrev{position:fixed;inset:0;z-index:var(--z-panel-over);background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px;touch-action:none}
 .wpnPrevBox{position:relative;width:min(92vw,380px);background:rgba(28,20,12,.96);border:2px solid #d9952b;border-radius:14px;color:#fff4dc;padding:14px 14px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
 .wpnPrevX{position:absolute;right:8px;top:8px;width:40px;height:40px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:inherit;font-size:18px;cursor:pointer}
 .wpnPrevTitle{font-size:18px;font-weight:800;padding-right:44px}

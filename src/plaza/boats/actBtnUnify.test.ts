@@ -35,7 +35,7 @@ describe('廣場操作鈕：維持原排版、只統一外觀', () => {
     expect(css).toContain('#boatShell{right:calc(var(--sa-right,0px) + 18px);');
     expect(css).toContain('#boatDive{right:calc(var(--sa-right,0px) + 18px);');
     expect(css).toContain('#boatRackBar{position:absolute;z-index:2;right:calc(var(--sa-right,0px) + 18px);');
-    expect(css).toContain('body.plazaBoating.plazaBoatSmoke #puffBtn.on{display:block!important;visibility:visible!important;pointer-events:auto!important;position:fixed!important;right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 214px);z-index:8601;width:auto!important;min-width:0!important}');
+    expect(css).toContain('body.plazaBoating.plazaBoatSmoke #puffBtn.on{display:block!important;visibility:visible!important;pointer-events:auto!important;position:fixed!important;right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 214px);z-index:var(--z-hud-boat-btn);width:auto!important;min-width:0!important}');
     expect(css).toContain('right:calc(var(--sa-right,0px) + 12px)!important');
     expect(css).toContain('right:calc(var(--sa-right,0px) + 116px)!important');
     expect(css).toContain('right:calc(var(--sa-right,0px) + 180px)!important');

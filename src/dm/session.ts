@@ -46,7 +46,7 @@ export function openDeathmatch(U: DmUmb, onExit: () => void, cfg?: Partial<DmMat
   const isTouch = matchMedia('(pointer: coarse)').matches;
   const root = document.createElement('div'); root.id = 'dmRoot';
   root.innerHTML = `<style>
-#dmRoot{position:fixed;inset:0;z-index:9000;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;font-family:inherit}
+#dmRoot{position:fixed;inset:0;z-index:var(--z-hud-root);background:#000;touch-action:none;user-select:none;-webkit-user-select:none;font-family:inherit}
 #dmRoot canvas{position:absolute;inset:0;width:100%;height:100%}
 #dmRoot .dmb{position:absolute;background:#c8102e;color:#fff6d8;border:3px solid #ffd23f;border-radius:10px;font-weight:900;font-size:18px;padding:10px 16px;box-shadow:0 3px 0 #6b0010;letter-spacing:2px}
 #dmX{top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 10px);width:48px;height:48px;padding:0!important;font-size:24px!important}

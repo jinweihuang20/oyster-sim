@@ -1,3 +1,60 @@
+/* ===== 全遊戲層級表（唯一來源）：所有跨區塊的 z-index 一律用 var(--z-…)，不要再寫裸數字 =====
+   由低到高：世界 → 主畫面 → HUD → 背板 → 面板 → 對話框 → 確認／預覽 → 提示條 → 載入 → 開機。
+   規則：
+   1. 面板（.panel／.panel.sheet）一律 --z-panel，一定蓋過所有 HUD（HUD 最高 --z-hud-panel）。
+   2. 面板之上才是：從面板開出的子畫面、選單、橫幅、對話框、確認框、全螢幕預覽、提示條、載入、開機。
+   3. 元件內部的小層次（同一個父層內排順序）才可以寫 1–19 的小數字；父層本身必須用本表。
+   4. 住在 #plazaRoot／#boatUi 之類 HUD 容器裡的東西，跟著容器走（容器是 stacking context），不要在裡面寫大數字。
+   5. 加新層請改這張表；src/ui/layers.test.ts 會檢查順序、裸數字與 HUD／面板的關係。 */
+:root{
+  --z-world:0;            /* 3D 畫布、頭上泡泡 */
+  --z-world-fx:15;        /* 準星 */
+  --z-world-fx-top:16;    /* 偷蚵準星 */
+  --z-screen:20;          /* 主畫面／結算閘門 #overlay */
+  --z-hud:100;            /* 一般 HUD 按鈕：藥品效果列、偷／丟殼、動作鈕、潮汐 */
+  --z-hud-tip:105;        /* 教學列、操作提示 */
+  --z-hud-fx:108;         /* 受傷紅暈 */
+  --z-hud-over:110;       /* 月球瞄準層 */
+  --z-hud-pop:115;        /* 藥品清單、跑馬燈、暫停中 */
+  --z-hud-joy:120;        /* 廣場搖桿 */
+  --z-hud-boat:130;       /* #boatUi 船／釣魚 HUD */
+  --z-hud-boat-btn:135;   /* 船上抽一口 */
+  --z-hud-tags:140;       /* 名牌 */
+  --z-hud-card:145;       /* 座位卡 */
+  --z-hud-root:150;       /* #plazaRoot、工寮門、死鬥根 */
+  --z-hud-act:155;        /* 廣場右下動作類按鈕 */
+  --z-hud-act-pop:158;    /* 煙火選單 */
+  --z-hud-mode:160;       /* 休閒房／房內 HUD */
+  --z-hud-mode-top:162;   /* 房內倒數 */
+  --z-hud-bar:170;        /* 頂端狀態列 #top／#stats */
+  --z-hud-game:175;       /* 小遊戲／對戰 HUD */
+  --z-hud-count:177;      /* 對戰倒數 */
+  --z-hud-anchor:178;     /* 玩家列表開啟時的狀態列 */
+  --z-hud-popover:180;    /* 玩家列表下拉 */
+  --z-hud-panel:190;      /* 住在 #boatUi 裡的釣具／蚵架面板（開著時整個 #boatUi 抬到這層） */
+  --z-backdrop:200;       /* #pbd 暗色背板 */
+  --z-panel:210;          /* 所有面板與 sheet：成就、圖鑑、雜貨店、裝備、排行榜、好友、回饋、食材、煎台… */
+  --z-panel-over:220;     /* 面板上再開的面板（煎台上開圖鑑）、導覽、武器預覽 */
+  --z-takeover:225;       /* 全螢幕小遊戲（外海） */
+  --z-fx:228;             /* 飛金幣等特效（不吃點擊） */
+  --z-popover:235;        /* ≡ 選單 */
+  --z-popover-top:240;    /* 選單裡的選擇器（請阿婆吃） */
+  --z-banner:260;         /* 成就橫幅、組隊邀請 */
+  --z-dialog-backdrop:295;
+  --z-dialog:300;         /* 設定、房間 */
+  --z-dialog-lobby:310;   /* 休閒房／對戰大廳 */
+  --z-dialog-over-backdrop:315;
+  --z-dialog-over:320;    /* 兌換碼（設定上再開） */
+  --z-dialog-top-backdrop:325;
+  --z-dialog-top:330;     /* 進度衝突、登入完成 */
+  --z-viewer:335;         /* 試穿、寵物預覽、釣魚重播 */
+  --z-confirm:340;        /* 確認／訊息框、新版本通知 */
+  --z-toast:400;          /* 提示字、廣播橫幅、寵物／回饋 */
+  --z-toast-top:410;      /* 獎勵提示、釣獲卡 */
+  --z-loading:500;        /* 進場／回主畫面轉場 */
+  --z-badge:900;          /* 預覽版紅標（不吃點擊，蓋在面板上方不擋操作） */
+  --z-boot:1000;          /* 開機畫面 */
+}
 *{box-sizing:border-box}html,body{margin:0;height:100%;height:100dvh;overflow:hidden;background:#000;font-family:system-ui,"Noto Sans TC",sans-serif;color:#fff;touch-action:none;overscroll-behavior-x:none;user-select:none;-webkit-user-select:none}
 /* fixed + 100dvh：切 App 回來較不易跟錯舊的 100% 視窗高度 */
 #c{position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-height:100dvh}
@@ -35,7 +92,7 @@ body.menuOn #c,body.menuOn #bubbles{visibility:hidden}
 @media (prefers-reduced-motion:reduce){
   #menuBack .mwTrack{animation:none!important;transform:none!important}
 }
-#overlay{z-index:20}
+#overlay{z-index:var(--z-screen)}
 #hud{position:fixed;inset:0;pointer-events:none}
 #top{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:center;background:rgba(20,12,6,.55);padding:6px 14px;border-radius:20px;font-size:18px;white-space:nowrap}
 #top button{pointer-events:auto}
@@ -57,7 +114,7 @@ button{background:#d9952b;color:#2a1600;border:0;border-radius:14px;padding:8px 
 #bubbles{position:fixed;inset:0;pointer-events:none}
 .bub{position:absolute;transform:translate(-50%,-100%);background:#fff8e8;color:#3a2410;padding:6px 10px;border-radius:12px;font-size:14px;max-width:220px;box-shadow:0 2px 6px rgba(0,0,0,.5);transition:opacity .3s}
 .bub:after{content:"";position:absolute;left:50%;bottom:-8px;border:8px solid transparent;border-top-color:#fff8e8;border-bottom:0;transform:translateX(-50%)}
-.panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,460px);max-height:90vh;overflow:auto;background:rgba(36,22,10,.94);border:2px solid #d9952b;border-radius:18px;padding:18px 22px;display:none;text-align:center}
+.panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,460px);z-index:var(--z-panel);max-height:90vh;overflow:auto;background:rgba(36,22,10,.94);border:2px solid #d9952b;border-radius:18px;padding:18px 22px;display:none;text-align:center}
 .panel.show{display:block}.panel ul{text-align:left;padding-left:18px;line-height:1.6;font-size:15px}
 .row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.1)}
 .dexItem{display:flex;align-items:flex-start;gap:12px;text-align:left}.dot{width:40px;height:40px;border-radius:50%;flex:none}
@@ -74,7 +131,7 @@ button{background:#d9952b;color:#2a1600;border:0;border-radius:14px;padding:8px 
 .stCell.warn .stV{color:#ffb08a}
 #onHud,#giftHud{display:inline-flex;align-items:center;gap:4px;align-self:center}
 #onHud{font-size:13px;margin-right:2px}
-#reticle{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px;border:2px solid rgba(255,230,160,.85);border-radius:50%;display:none;box-shadow:0 0 0 1px rgba(0,0,0,.35);pointer-events:none;z-index:40;overflow:visible}
+#reticle{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px;border:2px solid rgba(255,230,160,.85);border-radius:50%;display:none;box-shadow:0 0 0 1px rgba(0,0,0,.35);pointer-events:none;z-index:var(--z-world-fx);overflow:visible}
 #reticle:before,#reticle:after{content:"";position:absolute;background:#ffe6a0;box-shadow:0 0 2px #0008}
 #reticle:before{left:50%;top:3px;bottom:3px;width:2px;margin-left:-1px}
 #reticle:after{top:50%;left:3px;right:3px;height:2px;margin-top:-1px}
@@ -83,7 +140,7 @@ button{background:#d9952b;color:#2a1600;border:0;border-radius:14px;padding:8px 
 #reticle.hot:before,#reticle.hot:after{background:#ff9a6a}
 #reticle .retPalm,#reticle .retStealLab{display:none!important}
 /* 可偷：手掌＋「偷!」（pseudo 備援，避免子節點被蓋掉） */
-#reticle.steal.on{display:flex!important;align-items:center;justify-content:center;width:56px;height:56px;margin:-28px;border:none!important;border-radius:0;box-shadow:none!important;background:transparent;z-index:55}
+#reticle.steal.on{display:flex!important;align-items:center;justify-content:center;width:56px;height:56px;margin:-28px;border:none!important;border-radius:0;box-shadow:none!important;background:transparent;z-index:var(--z-world-fx-top)}
 #reticle.steal:before,#reticle.steal:after{content:none!important;display:none!important;width:0!important;height:0!important;background:none!important}
 #reticle.steal .retPalm{display:flex!important;align-items:center;justify-content:center;width:44px;height:44px;filter:drop-shadow(0 1px 3px #000c)}
 #reticle.steal .retPalm .ic{width:40px;height:40px;color:#ffe36a}
@@ -92,7 +149,7 @@ button{background:#d9952b;color:#2a1600;border:0;border-radius:14px;padding:8px 
 #reticle.steal:not(.hot) .retPalm .ic,#reticle.steal:not(.hot) .retStealLab{color:#ff9a8a}
 #gauge.aim{border-color:#9fe0ff}#gauge.aim #zone{background:rgba(120,220,255,.7)}
 /* 放在 body（不在 #hud 裡），才蓋得過主選單 overlay */
-#toast{position:fixed;left:0;right:0;top:40%;width:100%;text-align:center;font-size:30px;font-weight:900;color:#ffe080;opacity:0;transition:opacity .25s,transform .25s;text-shadow:0 2px 6px #000;pointer-events:none;z-index:13500;padding:0 12px;box-sizing:border-box}
+#toast{position:fixed;left:0;right:0;top:40%;width:100%;text-align:center;font-size:30px;font-weight:900;color:#ffe080;opacity:0;transition:opacity .25s,transform .25s;text-shadow:0 2px 6px #000;pointer-events:none;z-index:var(--z-toast);padding:0 12px;box-sizing:border-box}
 #toast.on{opacity:1}
 /* 上方橫幅：對齊上工 HUD 深色毛玻璃；小字、無文字陰影 */
 #toast.top{
@@ -128,7 +185,7 @@ body.plazaMode #toast.top{
 #hpFill{display:block;height:100%;width:100%;background:#e8735a;transition:width .3s}
 #hpPct{display:none}
 /* 被擊中紅暈：與死鬥 #dmEdge 同款邊框閃爍 */
-#hurt{position:fixed;inset:0;z-index:45;pointer-events:none;opacity:0;box-shadow:inset 0 0 42px 6px rgba(200,40,40,.32);background:radial-gradient(ellipse at center,transparent 62%,rgba(180,0,0,.14) 100%);transition:opacity .4s}
+#hurt{position:fixed;inset:0;z-index:var(--z-hud-fx);pointer-events:none;opacity:0;box-shadow:inset 0 0 42px 6px rgba(200,40,40,.32);background:radial-gradient(ellipse at center,transparent 62%,rgba(180,0,0,.14) 100%);transition:opacity .4s}
 #hurt.on{opacity:1;transition:none}
 
 #btns{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:11.5em}
@@ -157,7 +214,7 @@ body.plazaMode #toast.top{
 @keyframes pp{0%{opacity:1;transform:translateX(-50%) scale(1.4)}20%{transform:translateX(-50%) scale(1)}70%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-20px)}}
 @media (max-width:600px){#hint{bottom:auto;top:84px;font-size:13px;padding:0 10px;box-sizing:border-box}}
 @media (pointer:fine){.mb{width:44px;height:44px;font-size:20px!important}}
-.kt{width:100%;border-collapse:collapse;font-size:13px}.kt td,.kt th{padding:4px 3px;border-bottom:1px solid rgba(255,255,255,.12);text-align:center}.kt td:first-child{text-align:left}.kt small{opacity:.7;font-size:11px}#shop{width:min(96vw,640px);z-index:30}
+.kt{width:100%;border-collapse:collapse;font-size:13px}.kt td,.kt th{padding:4px 3px;border-bottom:1px solid rgba(255,255,255,.12);text-align:center}.kt td:first-child{text-align:left}.kt small{opacity:.7;font-size:11px}#shop{width:min(96vw,640px);z-index:var(--z-panel)}
 .kt button:disabled{opacity:.35;cursor:not-allowed}
 /* ===== mobile / touch optimisation (desktop untouched: pointer:fine excluded) ===== */
 html,body{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
@@ -263,8 +320,8 @@ button{touch-action:manipulation}
 #joy{position:absolute;left:calc(var(--sa-left) + 24px);bottom:calc(var(--sa-bottom) + 28px);width:130px;height:130px;border-radius:50%;background:rgba(0,0,0,.3);border:2px solid rgba(255,230,180,.5);display:none;pointer-events:auto;touch-action:none}
 #joy.on{display:block}@media (pointer:fine){#joy.on{display:none}}
 #joyK{position:absolute;left:35px;top:35px;width:60px;height:60px;border-radius:50%;background:rgba(255,230,180,.7)}
-/* 高於 #plazaTags(8800) 人名；低於 #plazaRoot(9000)，座位／阿婆提示可被聊天蓋住 */
-#seatCard{position:fixed;left:50%;top:44%;transform:translateX(-50%);z-index:8900;background:rgba(36,22,10,.92);border:2px solid #9fe0ff;border-radius:14px;padding:10px 14px;font-size:15px;line-height:1.5;text-align:center;display:none;pointer-events:auto;max-width:calc(100vw - 24px)}
+/* 高於名牌 --z-hud-tags；低於 #plazaRoot（--z-hud-root），座位／阿婆提示可被聊天蓋住 */
+#seatCard{position:fixed;left:50%;top:44%;transform:translateX(-50%);z-index:var(--z-hud-card);background:rgba(36,22,10,.92);border:2px solid #9fe0ff;border-radius:14px;padding:10px 14px;font-size:15px;line-height:1.5;text-align:center;display:none;pointer-events:auto;max-width:calc(100vw - 24px)}
 #seatCard.on{display:block}
 #seatActions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
 #sitBtn,#sitAltBtn{margin:0;min-height:48px;padding:0 14px;border:0;border-radius:10px;color:#fff;pointer-events:auto;cursor:pointer}
@@ -279,7 +336,7 @@ button{touch-action:manipulation}
 .mbtns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:10px 0}
 .mbtns button{min-height:48px;min-width:96px;font-size:16px}
 #result button{min-height:44px}
-#shop,#dex{z-index:40}#settings,#settings.sheet,#settings.panel.sheet{z-index:13000!important}body:has(#settings.show) #pbd.show{z-index:12990!important}#redeem{z-index:13100!important;max-width:420px}body:has(#redeem.show) #pbd.show{z-index:13090!important}#rdInput{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:12px;font-size:20px;letter-spacing:2px;text-align:center;border-radius:10px;border:2px solid #d9952b;background:#fff8e8;color:#3a2410}#rdMsg{min-height:24px;margin:6px 0 10px;font-size:15px}#rdMsg.ok{color:#9fffa0}#rdMsg.bad{color:#ff9a8a}#rdSubmit{min-height:48px;min-width:120px;font-size:18px;font-weight:700;background:linear-gradient(#5fd35a,#2e9a35);color:#fff}
+#shop,#dex{z-index:var(--z-panel)}#settings,#settings.sheet,#settings.panel.sheet{z-index:var(--z-dialog)!important}body:has(#settings.show) #pbd.show{z-index:var(--z-dialog-backdrop)!important}#redeem{z-index:var(--z-dialog-over)!important;max-width:420px}body:has(#redeem.show) #pbd.show{z-index:var(--z-dialog-over-backdrop)!important}#rdInput{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:12px;font-size:20px;letter-spacing:2px;text-align:center;border-radius:10px;border:2px solid #d9952b;background:#fff8e8;color:#3a2410}#rdMsg{min-height:24px;margin:6px 0 10px;font-size:15px}#rdMsg.ok{color:#9fffa0}#rdMsg.bad{color:#ff9a8a}#rdSubmit{min-height:48px;min-width:120px;font-size:18px;font-weight:700;background:linear-gradient(#5fd35a,#2e9a35);color:#fff}
 /* 手機面板：標題＋✕ 黏佇頂懸 */
 .px{display:none}
 @media (pointer:coarse){
@@ -293,13 +350,13 @@ button{touch-action:manipulation}
 .daily small{display:block;font-size:12px;font-weight:400;opacity:.8}
 .daily.done{background:#3a3a3a;color:#ccc;border-color:#666;box-shadow:none;animation:none;cursor:default;font-size:15px}
 @keyframes dailyPulse{50%{transform:scale(1.04)}}
-.coinfx{position:fixed;z-index:99;font-size:26px;pointer-events:none;transform:translate(-50%,-50%);animation:coinFly 1.2s ease-out forwards}
+.coinfx{position:fixed;z-index:var(--z-fx);font-size:26px;pointer-events:none;transform:translate(-50%,-50%);animation:coinFly 1.2s ease-out forwards}
 @keyframes coinFly{0%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) rotate(540deg)}}
-.coinplus{position:fixed;z-index:99;pointer-events:none;transform:translate(-50%,-100%);font:700 28px sans-serif;color:#ffd76a;text-shadow:0 2px 4px #000;animation:coinUp 1.4s ease-out forwards}
+.coinplus{position:fixed;z-index:var(--z-fx);pointer-events:none;transform:translate(-50%,-100%);font:700 28px sans-serif;color:#ffd76a;text-shadow:0 2px 4px #000;animation:coinUp 1.4s ease-out forwards}
 @keyframes coinUp{to{opacity:0;transform:translate(-50%,-220%)}}
 @media (pointer:coarse){.daily{width:100%;max-width:360px;min-height:60px;font-size:19px;touch-action:manipulation}}
 
-#tut{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sa-top) + 64px);z-index:25;width:min(92vw,520px);background:rgba(30,18,8,.92);border:2px solid #ffd76a;border-radius:16px;padding:10px 14px;color:#fff;display:none;box-shadow:0 4px 18px #0008;pointer-events:auto}
+#tut{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sa-top) + 64px);z-index:var(--z-hud-tip);width:min(92vw,520px);background:rgba(30,18,8,.92);border:2px solid #ffd76a;border-radius:16px;padding:10px 14px;color:#fff;display:none;box-shadow:0 4px 18px #0008;pointer-events:auto}
 #tut.on{display:block}
 #tutStep{font-size:12px;color:#ffd76a;font-weight:700}#tutLine{font-size:16px;font-weight:700;margin:4px 0}#tutDo{font-size:14px;color:#ffe9b0;line-height:1.4}
 #tut .tb{display:flex;justify-content:space-between;gap:8px;margin-top:8px}#tutSkip{background:#555;color:#ddd;font-size:13px;padding:6px 12px}#tutNext{background:#9be37a;color:#1a3000}#tutStepSkip{background:#f2b705;color:#2a1a00;font-size:13px;padding:6px 12px;margin-left:auto}
@@ -331,12 +388,12 @@ body.tutOn #hint{display:none!important}
 .dexBar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7ecf7a,#f2b705)}
 .ntag{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;background:rgba(30,20,10,.65);color:#ffe9c0;border:1px solid rgba(255,220,160,.5);border-radius:10px;font-size:12px;padding:2px 8px;cursor:pointer;white-space:nowrap}
 body.tutOn .ntag{display:none!important}
-#npcTip{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:340px;width:90vw;z-index:60;display:none;font-size:14px;text-align:left}
+#npcTip{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:340px;width:90vw;z-index:var(--z-panel);display:none;font-size:14px;text-align:left}
 #npcTip.show{display:block}#npcTip ul{padding-left:18px;margin:6px 0}#npcTip li{margin:4px 0}
 
-#medList{display:none;position:fixed;left:0;right:0;margin:0 auto;width:min(320px,86vw);box-sizing:border-box;bottom:calc(18% + var(--sa-bottom));z-index:35;max-width:320px;max-height:55vh;overflow:auto;background:rgba(36,22,10,.96);border:1px solid #d9952b;border-radius:14px;padding:8px;pointer-events:auto}
+#medList{display:none;position:fixed;left:0;right:0;margin:0 auto;width:min(320px,86vw);box-sizing:border-box;bottom:calc(18% + var(--sa-bottom));z-index:var(--z-hud-pop);max-width:320px;max-height:55vh;overflow:auto;background:rgba(36,22,10,.96);border:1px solid #d9952b;border-radius:14px;padding:8px;pointer-events:auto}
 #medList.show{display:flex;flex-direction:column;gap:6px}#medList button{text-align:left;min-height:48px;font-size:15px}#medList small{display:block;font-size:11px;opacity:.8}#medList p{margin:6px;font-size:14px}
-#medAct{position:fixed;left:50%;top:calc(46px + var(--sa-top));transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;z-index:20}#medAct span{background:rgba(80,60,140,.8);color:#fff;border-radius:10px;padding:2px 8px;font-size:13px}
+#medAct{position:fixed;left:50%;top:calc(46px + var(--sa-top));transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;z-index:var(--z-hud)}#medAct span{background:rgba(80,60,140,.8);color:#fff;border-radius:10px;padding:2px 8px;font-size:13px}
 #shopTabs{display:flex;gap:6px;flex-wrap:wrap;padding:6px 0;position:sticky;top:-14px;z-index:6;background:rgba(36,22,10,.98)}#shopTabs button{flex:1;min-height:40px;min-width:70px;font-size:15px;opacity:.7}#shopTabs button.on{opacity:1;background:#d9952b;color:#2a1600;font-weight:700}
 @media (pointer:coarse){#shopTabs{position:static;padding:4px 0 2px}#shop .ph{padding-bottom:4px}}
 @media (pointer:coarse){#shop .ph .px{bottom:auto;top:calc(var(--sa-top) + 6px)}}
@@ -407,7 +464,7 @@ body.tutOn .ntag{display:none!important}
 #locPick .loc.locked{background:rgba(70,70,70,.85);opacity:.75}#locPick .loc.locked.can{opacity:1;border-color:#9be37a}
 #locPick .nb{background:#e8463a;color:#fff;font-size:11px;font-weight:800;border-radius:8px;padding:1px 6px;align-self:flex-start}
 #locPick .loc .nb{position:absolute;top:-6px;right:-4px}
-#back-toast{position:fixed;left:50%;bottom:calc(var(--sa-bottom) + 90px);transform:translateX(-50%);background:rgba(20,12,6,.92);color:#ffe080;padding:10px 16px;border-radius:14px;font-size:15px;z-index:99;pointer-events:none}#back-toast.hidden{display:none}
+#back-toast{position:fixed;left:50%;bottom:calc(var(--sa-bottom) + 90px);transform:translateX(-50%);background:rgba(20,12,6,.92);color:#ffe080;padding:10px 16px;border-radius:14px;font-size:15px;z-index:var(--z-toast);pointer-events:none}#back-toast.hidden{display:none}
 #quitBtn{background:#5a5a66!important}
 #radioBtn{position:relative;font-size:14px;padding:4px 10px;background:#3f8f5a;color:#fff}#radioBtn.off{background:#555;opacity:.6;text-decoration:line-through}#radioBtn:not(.off):after{content:'♪';position:absolute;right:-4px;top:-10px;color:#9be37a;animation:rnote 1.2s infinite}@keyframes rnote{0%{transform:translateY(4px);opacity:0}40%{opacity:1}100%{transform:translateY(-8px);opacity:0}}
 @media (pointer:coarse){#top #radioBtn{min-width:44px;padding:0 8px;font-size:13px}}
@@ -425,7 +482,7 @@ body.tutOn .ntag{display:none!important}
 .scrollHint b{display:block;animation:shb 1.6s ease-in-out 3}
 .scrollHint.on span{pointer-events:auto;cursor:pointer}
 @keyframes shb{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
-#pauseTag{position:fixed;left:50%;bottom:calc(var(--sa-bottom) + 8px);transform:translateX(-50%);z-index:200;pointer-events:none;display:none;background:rgba(0,0,0,.55);color:#fff;font-size:13px;padding:3px 12px;border-radius:12px}#pauseTag.on{display:block}
+#pauseTag{position:fixed;left:50%;bottom:calc(var(--sa-bottom) + 8px);transform:translateX(-50%);z-index:var(--z-hud-pop);pointer-events:none;display:none;background:rgba(0,0,0,.55);color:#fff;font-size:13px;padding:3px 12px;border-radius:12px}#pauseTag.on{display:block}
 /* 電腦版卷軸：鐵皮色、加寬 */
 @media (pointer:fine){
  .panel,.panel .pb,#shopList,#dexList,#achList,#lbList,#evLbBody,#svBody,#eqBody,#giftBody,#fbForm,#settings .setBody{
@@ -640,7 +697,7 @@ button:disabled{filter:grayscale(.8);opacity:.55}
 .rdGot{background:#f1e6cc;color:#2a3a4a;border:3px solid #2a3a4a;box-shadow:4px 4px 0 #2a3a4a;padding:10px 12px;text-align:left}.rdGot>b{display:block;background:#b8453a;color:#fff8e8;margin:-10px -12px 8px;padding:6px 12px;font-size:17px}.rdGot ul{list-style:none;margin:0;padding:0}.rdGot li{padding:4px 0;border-bottom:1px dashed #2a3a4a55;font-size:15px}.trialTag{display:inline-block;background:#ffd76a;color:#2a1a08;border:2px solid #2a1a08;padding:0 5px;font-size:12px;font-weight:700}
 
 /* 全服跑馬燈 */
-#feed{position:fixed;left:0;right:0;top:calc(var(--sa-top) + 46px);height:30px;overflow:hidden;z-index:150;pointer-events:none;display:none;background:var(--iron);border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);box-shadow:0 3px 0 var(--ink)}
+#feed{position:fixed;left:0;right:0;top:calc(var(--sa-top) + 46px);height:30px;overflow:hidden;z-index:var(--z-hud-pop);pointer-events:none;display:none;background:var(--iron);border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);box-shadow:0 3px 0 var(--ink)}
 #feed.on{display:block}
 #fdTrack{position:absolute;left:0;top:0;bottom:0;right:38px;overflow:hidden}
 #fdX{position:absolute;right:0;top:0;bottom:0;width:38px;height:auto;box-sizing:border-box;min-height:0;margin:0;padding:0;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:manipulation;background:var(--iron);color:var(--paint);border:none;border-left:3px solid var(--ink);border-radius:0;box-shadow:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -711,7 +768,7 @@ body.tutOn #feed{display:none!important}
 @media (max-width:500px){#overlay #daily{min-height:44px;font-size:14px;padding:4px 8px}#overlay #daily small{font-size:11px}}
 
 /* 主畫面導覽 */
-#hg{position:fixed;inset:0;z-index:90;display:none;touch-action:none}#hg.show{display:block}
+#hg{position:fixed;inset:0;z-index:var(--z-panel-over);display:none;touch-action:none}#hg.show{display:block}
 #hgHole{position:fixed;border:3px solid #f2b705;box-shadow:0 0 0 9999px rgba(10,18,28,.72),4px 4px 0 #0008;transition:all .25s;pointer-events:none}
 #hgCall{position:fixed;left:12px;right:12px;max-width:420px;margin:0 auto;background:#fff4dc;color:#2a1c10;border:3px solid #1b2a3a;box-shadow:5px 5px 0 #1b2a3a;padding:12px 14px;font-size:16px;line-height:1.5}
 #hgCall b{background:#b8352a;color:#fff4dc;padding:1px 8px;margin-right:6px}.hgN{float:right;font-size:13px;color:#6a5a48}
@@ -761,15 +818,15 @@ body.tutOn #feed{display:none!important}
 .authSum{background:#fff8e8;border:2px solid #1b2a3a;box-shadow:3px 3px 0 #1b2a3a;padding:10px 12px;text-align:left}
 .authSum h3{margin:0 0 8px;font-size:15px}
 .authSum pre{margin:0;font:600 14px/1.55 ui-sans-serif,system-ui,sans-serif;white-space:pre-wrap}
-#authConflict,#authSafariHint{z-index:13200!important}
-body:has(#authConflict.show) #pbd.show,body:has(#authSafariHint.show) #pbd.show{z-index:13190!important}
+#authConflict,#authSafariHint{z-index:var(--z-dialog-top)!important}
+body:has(#authConflict.show) #pbd.show,body:has(#authSafariHint.show) #pbd.show{z-index:var(--z-dialog-top-backdrop)!important}
 #authConflict .mbtns,#authSafariHint .mbtns{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
 #authKeepCloud,#authKeepDevice{min-height:48px;flex:1}
 #authSafariHint p{font-size:16px;line-height:1.55;text-align:left}
 
 /* ===== 共用外框 .panel.sheet（圖鑑／雜貨店／排行榜／兌換碼／回饋／設定）：標題列貼齊頂端、內容 16px 內距、暗色背板 ===== */
-#pbd{position:fixed;inset:0;z-index:40;background:rgba(10,14,20,.72);display:none;touch-action:none}#pbd.show{display:block}
-.panel.sheet{z-index:50;padding:0!important;box-sizing:border-box;text-align:left;scroll-padding-top:64px}
+#pbd{position:fixed;inset:0;z-index:var(--z-backdrop);background:rgba(10,14,20,.72);display:none;touch-action:none}#pbd.show{display:block}
+.panel.sheet{z-index:var(--z-panel);padding:0!important;box-sizing:border-box;text-align:left;scroll-padding-top:64px}
 .panel.sheet>.ph{position:sticky!important;top:0!important;margin:0!important;padding:10px 12px!important;border-radius:0;z-index:5;background:var(--iron) var(--corr);border-bottom:3px solid var(--ink);text-align:center;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto auto;align-items:center;column-gap:8px;box-sizing:border-box}
 .panel.sheet>.ph h2{margin:0!important;font-size:20px;line-height:1.4;color:var(--paint);grid-column:1;grid-row:1;justify-self:center;width:100%;text-align:center}
 .panel.sheet>.ph .px{position:relative!important;top:auto!important;right:auto!important;bottom:auto!important;transform:none!important;grid-column:2;grid-row:1;justify-self:end;align-self:center;display:inline-flex!important;align-items:center;justify-content:center;line-height:1;padding:0!important;width:44px;height:44px}
@@ -841,7 +898,7 @@ body:has(#authConflict.show) #pbd.show,body:has(#authSafariHint.show) #pbd.show{
 #lbNickSave{flex:0 0 96px;height:44px;min-height:44px!important;min-width:0!important;margin:0!important;padding:0;box-sizing:border-box}
 .lbNote{margin:0;font-size:12px}
 #shop.sheet>.ph .px{position:relative!important;top:auto!important;transform:none!important}
-.panel.sheet{z-index:50!important}#redeem.sheet,#redeem.panel.sheet{z-index:13100!important}#settings.sheet,#settings.panel.sheet{z-index:13000!important}.panel.sheet>.pb>:first-child>:first-child{margin-top:0!important}
+.panel.sheet{z-index:var(--z-panel)!important}#redeem.sheet,#redeem.panel.sheet{z-index:var(--z-dialog-over)!important}#settings.sheet,#settings.panel.sheet{z-index:var(--z-dialog)!important}.panel.sheet>.pb>:first-child>:first-child{margin-top:0!important}
 #shop.sheet #shopList{padding-top:16px!important;margin-top:0!important}#shop.sheet #shopList>div:first-child>:first-child{margin-top:0!important}
 
 /* 防止面板左移／橫向捲動 */
@@ -856,7 +913,7 @@ html,body{overflow-x:hidden;max-width:100%}
 .clTabs{display:flex;gap:4px;margin:6px 0}.clTabs button{flex:1;min-height:36px;font-size:14px;opacity:.7}.clTabs button.on{opacity:1;background:#d9952b;color:#2a1600}
 .eqStage{position:relative;width:100%;max-width:340px;margin:0 auto;aspect-ratio:3/4}.eqFig{position:absolute;left:25%;top:0;width:50%;height:100%}.eqSlot{position:absolute;min-width:84px;padding:4px 6px;font-size:12px;display:flex;flex-direction:column;align-items:flex-start;background:rgba(240,230,200,.95);color:#1b1b1b;border:2px solid #1b1b1b}.eqSlot.on{background:#ffd25a}.eqSlot b{font-size:13px}
 .eqList{display:flex;flex-direction:column;gap:6px;margin:8px 0}.eqList button{display:flex;gap:8px;align-items:center;text-align:left}.eqList button.on{background:#d9952b;color:#2a1600}.eqList small{display:block;opacity:.85}.eqHint{font-size:12px;opacity:.8;text-align:center}.eqSets{font-size:13px;margin:8px 0;display:flex;flex-direction:column;gap:4px}.eqSets div{opacity:.6}.eqSets div.on{opacity:1;color:#ffd25a}#eqShare{width:100%;margin-top:6px}.btnLike{display:block;text-align:center;padding:10px;margin-top:6px;border:2px solid #1b1b1b;background:#d9952b;color:#2a1600;text-decoration:none;border-radius:6px}
-#nameAsk{z-index:50}#nameAsk input{width:100%;font-size:18px;padding:8px;margin:8px 0}
+#nameAsk{z-index:var(--z-panel)}#nameAsk input{width:100%;font-size:18px;padding:8px;margin:8px 0}
 .gfRow{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px dashed rgba(255,255,255,.3)}.gfRow small{display:block;opacity:.85}.giftBtn{background:#ffd25a!important;color:#2a1600!important}
 .slBtns{flex-wrap:wrap}.slBtns button{min-width:0!important;padding:4px 2px!important;flex:1 1 40%}.eqSlot{min-width:0!important;max-width:38%;padding:4px!important}.eqSlot b{white-space:normal}
 .clTabs{display:grid!important;grid-template-columns:repeat(5,1fr);gap:4px}.clTabs button{min-width:0!important;padding:6px 2px!important;font-size:13px!important;white-space:nowrap}
@@ -968,7 +1025,7 @@ body:has(.panel.sheet.show) #feed{display:none!important}
 .eqSetI .no .eqThumb,.eqSetI .no img,.eqSetI .no svg{filter:grayscale(1);opacity:.48}
 .eqSet p{margin:0;font-size:12px}
 .eqStamp{position:absolute;right:8px;top:30px;transform:rotate(-14deg);font:900 18px var(--sign);font-style:normal;color:var(--red);border:3px double var(--red);padding:2px 8px;opacity:.85;pointer-events:none;background:rgba(255,243,207,.5)}
-.eqDock{position:sticky;bottom:0;z-index:30;isolation:isolate;display:flex;gap:8px;margin:8px -16px 0;padding:10px 12px calc(10px + var(--sa-bottom));background:var(--paint2);border-top:3px solid var(--ink)}
+.eqDock{position:sticky;bottom:0;z-index:10;isolation:isolate;display:flex;gap:8px;margin:8px -16px 0;padding:10px 12px calc(10px + var(--sa-bottom));background:var(--paint2);border-top:3px solid var(--ink)}
 .panel .eqDock button{flex:1;margin:0!important;min-width:0!important;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;font:900 17px var(--sign);border:3px solid var(--ink);box-shadow:3px 3px 0 var(--ink);border-radius:2px}
 #eqShare{background:var(--red)!important;color:var(--paint)!important}#eqShop{background:var(--iron)!important;color:var(--paint)!important}
 .eqDock .ic{width:20px;height:20px;background:currentColor}
@@ -1008,7 +1065,7 @@ body:has(.panel.sheet.show) #feed{display:none!important}
 #tnBody p{margin:6px 0 12px;font-size:16px;line-height:1.5}
 #tnBody b{color:#b3261e;font-size:20px}
 
-.giftMsg{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(10,8,4,.55);padding:16px}
+.giftMsg{position:fixed;inset:0;z-index:var(--z-confirm);display:flex;align-items:center;justify-content:center;background:rgba(10,8,4,.55);padding:16px}
 .giftMsg .gmBox{position:relative;width:min(88vw,360px);max-height:80vh;overflow:auto}
 .giftMsg.bad .gmBox>b{background:#5a4a3a}
 .giftMsg .gmX{position:sticky;top:0;float:right;margin:-4px -6px 0 0;width:32px;height:32px;padding:0;background:#fff8e8;color:#2a3a4a;border:2px solid #2a3a4a;font-size:16px;line-height:1;z-index:2}
@@ -1042,7 +1099,7 @@ body:has(.panel.sheet.show) #feed{display:none!important}
 #medList .mlH{position:sticky;top:-8px;z-index:2;display:flex;align-items:center;justify-content:space-between;margin:-8px -8px 0;padding:6px 10px;background:rgba(36,22,10,.98);border-bottom:2px solid #d9952b;font-size:15px;letter-spacing:2px}
 #medList .mlH+.mlH,#medList p+.mlH,#medList button+.mlH{margin-top:4px}
 #medList .mlX{min-height:36px!important;width:36px;padding:0;text-align:center!important;font-size:18px}
-#moonAim{display:none;position:fixed;inset:0;z-index:70;pointer-events:auto;background:radial-gradient(transparent 55%,rgba(120,0,0,.35))}
+#moonAim{display:none;position:fixed;inset:0;z-index:var(--z-hud-over);pointer-events:auto;background:radial-gradient(transparent 55%,rgba(120,0,0,.35))}
 #moonAim.on{display:block}
 #moonAim .maTip{position:absolute;left:0;right:0;top:calc(var(--sa-top) + 70px);margin:0 auto;width:max-content;max-width:86vw;padding:8px 16px;background:#ffd25a;color:#2a1600;border:3px solid #2a1600;border-radius:6px;font-weight:800;font-size:18px;letter-spacing:2px}
 #moonAim .maX{position:absolute;right:12px;top:calc(var(--sa-top) + 12px);width:48px;height:48px;padding:0;font-size:22px;background:#fff8e8;color:#2a1600;border:3px solid #2a1600;border-radius:8px}
@@ -1268,12 +1325,12 @@ body.menuOn #overlay .sysGrid>#oParty{
 #locPick .loc.locPlaza:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)!important}
 @keyframes pzPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.85)}}
 /* 廣場玩家頭上名字 */
-#plazaTags{position:fixed;inset:0;pointer-events:none;z-index:8800}
+#plazaTags{position:fixed;inset:0;pointer-events:none;z-index:var(--z-hud-tags)}
 .plazaTag{position:absolute;transform:translate(-50%,-100%);pointer-events:none;background:rgba(20,12,6,.82);color:#ffe9c0;border:1.5px solid rgba(217,149,43,.85);border-radius:10px;font-size:13px;font-weight:800;padding:3px 10px;white-space:nowrap;text-shadow:0 1px 0 #000;box-shadow:2px 2px 0 rgba(0,0,0,.35)}
 .plazaChatBub{position:absolute;transform:translate(-50%,-100%);pointer-events:none;max-width:min(42vw,220px);background:rgba(255,246,216,.95);color:#2a1600;border:2px solid #d9952b;border-radius:12px 12px 12px 4px;font-size:13px;font-weight:800;padding:5px 10px;line-height:1.25;text-align:center;box-shadow:2px 2px 0 rgba(0,0,0,.28);word-break:break-word}
 
 /* 進廣場／工寮／回主畫面 轉場遮罩 */
-#plazaLoad,#shedLoad,#menuLoad{position:fixed;inset:0;z-index:12000;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:linear-gradient(165deg,#1a1008 0%,#2a1810 45%,#1e140c 100%);color:#ffe9c0;pointer-events:auto}
+#plazaLoad,#shedLoad,#menuLoad{position:fixed;inset:0;z-index:var(--z-loading);display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:linear-gradient(165deg,#1a1008 0%,#2a1810 45%,#1e140c 100%);color:#ffe9c0;pointer-events:auto}
 #plazaLoad.on,#shedLoad.on,#menuLoad.on{display:flex}
 #plazaLoad .pzLoadTitle,#shedLoad .shedLoadTitle,#menuLoad .menuLoadTitle{font-size:22px;font-weight:900;letter-spacing:1px;color:#ffd23f}
 #plazaLoad .pzLoadSub,#shedLoad .shedLoadSub,#menuLoad .menuLoadSub{font-size:14px;opacity:.85}
@@ -1282,8 +1339,8 @@ body.menuOn #overlay .sysGrid>#oParty{
 #plazaLoad #plazaLoadCancel{margin-top:8px;min-height:44px;padding:8px 20px;border:2px solid #d9952b;border-radius:12px;background:#2a1810;color:#ffd23f;font-weight:800;font-size:15px}
 @keyframes pzLoadSlide{0%{transform:translateX(-100%)}100%{transform:translateX(280%)}}
 
-/* 廣場：狀態列蓋過 #plazaRoot(9000)，避免地圖鈕擋到 #top／#stats */
-body.plazaMode #top,body.plazaMode #stats,body.plazaRoam #top,body.plazaRoam #stats{z-index:9100}
+/* 廣場：狀態列（--z-hud-bar）蓋過 #plazaRoot，避免地圖鈕擋到 #top／#stats */
+body.plazaMode #top,body.plazaMode #stats,body.plazaRoam #top,body.plazaRoam #stats{z-index:var(--z-hud-bar)}
 /* 次要按鈕收進「選單」（#hudMenuBtn），按鈕本身留著給選單和教學用 */
 #top #shopBtn,#top #dexBtn,#top #eqBtn,#top #rankBtn,#top #setBtn{display:none!important}
 body.plazaMode #hpWrap,body.plazaRoam #hpWrap{display:none!important}
@@ -1537,7 +1594,7 @@ body.plazaRoam.plazaSmokeSit #standBtn.on,body.plazaRoam.plazaSmokeSit #puffBtn.
 #mgFireBtn,#mgReloadBtn{display:none}
 body.plazaRoam.plazaMgSit #standBtn.on,body.plazaRoam.plazaMgSit #mgFireBtn,body.plazaRoam.plazaMgSit #mgReloadBtn{visibility:visible!important;pointer-events:auto!important;display:block!important}
 body.plazaRoam.plazaMgSit #throwBtn,body.plazaRoam.plazaMgSit #stealBtn,body.plazaRoam.plazaMgSit #umbBtn,body.plazaRoam.plazaMgSit #puffBtn{display:none!important;visibility:hidden!important;pointer-events:none!important}
-#mgHud{display:none;position:fixed;top:calc(var(--sa-top) + 72px);left:50%;transform:translateX(-50%);z-index:9200;pointer-events:none;gap:10px;align-items:center;font-weight:800;font-size:15px;color:#fff4dc;text-shadow:0 1px 4px #000;background:rgba(20,12,8,.55);border:1px solid rgba(255,200,120,.35);padding:8px 14px;border-radius:12px}
+#mgHud{display:none;position:fixed;top:calc(var(--sa-top) + 72px);left:50%;transform:translateX(-50%);z-index:var(--z-hud-game);pointer-events:none;gap:10px;align-items:center;font-weight:800;font-size:15px;color:#fff4dc;text-shadow:0 1px 4px #000;background:rgba(20,12,8,.55);border:1px solid rgba(255,200,120,.35);padding:8px 14px;border-radius:12px}
 body.plazaRoam.plazaMgSit #mgHud{display:flex}
 #mgHud .mgTime{min-width:3.2em;text-align:center;color:#ffd76a}
 #mgHud .mgAmmo{min-width:4.5em;text-align:center;color:#9fe0ff}
@@ -1552,7 +1609,7 @@ body.plazaMode #pzCamCluster.on,body.plazaRoam #pzCamCluster.on{display:inline-f
 /* 開啟時整條狀態列抬到名牌／機關槍 HUD 之上，避免選單被蓋 */
 /* 玩家列表開啟：整層 #top 抬到最上，列表才能蓋過離開／地圖／聊天 */
 body:is(.plazaMode,.plazaRoam).pzPlayersOpen #top,
-body:is(.plazaMode,.plazaRoam).pzPlayersOpen #stats{z-index:12000!important;overflow:visible!important}
+body:is(.plazaMode,.plazaRoam).pzPlayersOpen #stats{z-index:var(--z-hud-anchor)!important;overflow:visible!important}
 #pzPlayersWrap.open{z-index:2}
 #pzPlayersBtn{
   display:inline-flex!important;align-items:center;justify-content:center;gap:4px;
@@ -1568,7 +1625,7 @@ body:is(.plazaMode,.plazaRoam).pzPlayersOpen #stats{z-index:12000!important;over
 #pzPlayersBtn .key{display:none;opacity:.8;font-size:11px;font-weight:800}
 #pzPlayersDrop{
   display:none;position:fixed;
-  /* 掛 body 後蓋過 #plazaRoot(9000)／離開地圖聊天；滿寬、左右留白 */
+  /* 掛 body 後蓋過 #plazaRoot／離開地圖聊天；滿寬、左右留白 */
   top:calc(var(--sa-top) + 48px);
   left:calc(var(--sa-left) + 12px);
   right:calc(var(--sa-right) + 12px);
@@ -1577,7 +1634,7 @@ body:is(.plazaMode,.plazaRoam).pzPlayersOpen #stats{z-index:12000!important;over
   overflow:auto;padding:8px;border-radius:12px;box-sizing:border-box;
   background:rgba(22,28,36,.92);border:1.5px solid rgba(232,246,255,.28);
   box-shadow:0 8px 22px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-  color:#e8f6ff;z-index:12500;pointer-events:auto;
+  color:#e8f6ff;z-index:var(--z-hud-popover);pointer-events:auto;
 }
 /* 手機橫向：寬度 45% 螢幕、靠右 */
 @media (pointer:coarse) and (orientation:landscape){
@@ -1591,7 +1648,7 @@ body:is(.plazaMode,.plazaRoam).pzPlayersOpen #stats{z-index:12000!important;over
 }
 body.pzPlayersOpen #pzPlayersDrop,
 #pzPlayersWrap.open ~ #pzPlayersDrop,
-body > #pzPlayersDrop{z-index:12500}
+body > #pzPlayersDrop{z-index:var(--z-hud-popover)}
 /* wrap.open 時：若仍在 wrap 內也顯示；portal 到 body 後靠 body.pzPlayersOpen */
 #pzPlayersWrap.open #pzPlayersDrop,
 body.pzPlayersOpen > #pzPlayersDrop{display:block}
@@ -1653,7 +1710,7 @@ body.pzPlayersOpen > #pzPlayersDrop{display:block}
 }
 /* 橫向：視角改在上方 #top，勿再浮右下 */
 /* 方向搖桿貼近底部，略留空隙 */
-body.plazaRoam #joy{z-index:8400;left:calc(var(--sa-left) + 16px)!important;bottom:calc(var(--sa-bottom) + 14px)!important}
+body.plazaRoam #joy{z-index:var(--z-hud-joy);left:calc(var(--sa-left) + 16px)!important;bottom:calc(var(--sa-bottom) + 14px)!important}
 @media (pointer:coarse) and (orientation:landscape){body.plazaRoam #joy{bottom:calc(var(--sa-bottom) + 12px)!important;left:calc(var(--sa-left) + 12px)!important}}
 
 /* 安全區（瀏海、動態島、Home 指示條、橫向瀏海側）：統一用變數，桌機為 0 不影響 */
@@ -1699,7 +1756,7 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
 .evEntry button:disabled{opacity:.55;filter:grayscale(.6)}
 
 /* ---------- 問卷調查 ---------- */
-#sv{z-index:46}
+#sv{z-index:var(--z-panel)}
 .svEntry{margin:10px 0 4px;padding:10px 12px;border:2px solid var(--ink);background:linear-gradient(#1a4a6e,#0f2f48);color:#dcefff;box-shadow:3px 3px 0 var(--ink);text-align:left}
 .svEntry button{pointer-events:auto;cursor:pointer}
 .svEntry.svNeed{animation:svPulse 1.4s ease-in-out infinite;border-color:#5ec8ff;box-shadow:3px 3px 0 var(--ink),0 0 0 2px #5ec8ff55}
@@ -1757,7 +1814,7 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
 .achTip{font-size:13px;margin:0 0 4px;opacity:.85}
 .achCard.ttl.lock{opacity:.6}.achCard.ttl.on{background:#fff3cf;border-color:var(--red)}
 .achEq{min-height:40px;padding:4px 14px;font-size:14px}.achCard.ttl.on .achEq{background:var(--red);color:#fff}
-#achBan{position:fixed;left:50%;top:calc(var(--sa-top) + 70px);z-index:10050;pointer-events:none;display:flex;align-items:center;gap:10px;padding:8px 16px 8px 12px;max-width:86vw;background:var(--iron) var(--corr);color:var(--paint);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);opacity:0;visibility:hidden;transform:translate(-50%,-20px);transition:opacity .3s,transform .3s,visibility 0s .3s}
+#achBan{position:fixed;left:50%;top:calc(var(--sa-top) + 70px);z-index:var(--z-banner);pointer-events:none;display:flex;align-items:center;gap:10px;padding:8px 16px 8px 12px;max-width:86vw;background:var(--iron) var(--corr);color:var(--paint);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);opacity:0;visibility:hidden;transform:translate(-50%,-20px);transition:opacity .3s,transform .3s,visibility 0s .3s}
 #achBan.on{opacity:1;visibility:visible;transform:translate(-50%,0);transition:opacity .3s,transform .3s}
 #achBan .ic{width:30px;height:30px;background-color:#ffd25a;flex-shrink:0}
 #achBan span{display:flex;flex-direction:column;line-height:1.2}#achBan small{font-size:12px;opacity:.85}#achBan b{font:900 18px var(--sign)}#achBan em{font-style:normal;font-size:13px;color:#ffd25a}
@@ -2140,7 +2197,7 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
 .dcNote{font-size:12px;margin:10px 0 8px;opacity:.85}
 .dcGo{width:100%;min-height:50px;font-size:19px;background:var(--red);color:var(--paint);border:1.5px solid var(--redD);border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.25);touch-action:manipulation}
 .dcGo:disabled{background:#8a8378;border-color:#6a645a;box-shadow:none}
-.dcCoin{position:fixed;z-index:10000;pointer-events:none;font-size:22px;color:#ffd76a}
+.dcCoin{position:fixed;z-index:var(--z-fx);pointer-events:none;font-size:22px;color:#ffd76a}
 #menuMoney.bump{animation:mmBump .35s ease-out}@keyframes mmBump{40%{transform:scale(1.15)}}
 @media (prefers-reduced-motion:reduce){.dcCell.now,#menuMoney.bump{animation:none}}
 
@@ -2550,7 +2607,7 @@ body #locPick button.loc.cur::after{top:6px!important;right:6px!important}
 #shopList table.kt b[style*="ff8a7a"]{color:#c0503f!important}
 
 /* ===== 寵物剝蚵提示：右下角小膠囊，不走大 toast ===== */
-#petToasts{position:fixed;right:14px;bottom:120px;display:flex;flex-direction:column-reverse;gap:6px;pointer-events:none;z-index:13200;max-width:62vw}
+#petToasts{position:fixed;right:14px;bottom:120px;display:flex;flex-direction:column-reverse;gap:6px;pointer-events:none;z-index:var(--z-toast);max-width:62vw}
 #petToasts .petToast{padding:6px 12px;background:rgba(10,18,28,0.72);color:#9be37a;font-size:13px;font-weight:700;border-radius:999px;border:1px solid rgba(255,255,255,.1);box-shadow:0 2px 8px rgba(0,0,0,.3);opacity:0;transform:translateY(8px);transition:opacity .3s ease,transform .3s ease;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em}
 #petToasts .petToast.on{opacity:1;transform:translateY(0)}
 @media (pointer:coarse){#petToasts{bottom:150px}}
@@ -2593,13 +2650,13 @@ body #locPick button.loc.cur::after{top:6px!important;right:6px!important}
   50%{box-shadow:0 0 0 8px rgba(42,90,134,0),3px 3px 0 var(--ink, #1b2a3a)}
 }
 #start.plazaHint{outline:2px solid #2a5a86;outline-offset:2px}
-#calTip{position:fixed;z-index:60;display:flex;align-items:center;gap:8px;max-width:240px;padding:9px 10px 9px 12px;background:#fbf7ee;color:#2b3138;border:1.5px solid #e2d3a8;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:14px;line-height:1.4;cursor:pointer;animation:calTipIn .3s ease-out}
+#calTip{position:fixed;z-index:var(--z-hud-tip);display:flex;align-items:center;gap:8px;max-width:240px;padding:9px 10px 9px 12px;background:#fbf7ee;color:#2b3138;border:1.5px solid #e2d3a8;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:14px;line-height:1.4;cursor:pointer;animation:calTipIn .3s ease-out}
 #calTip::before{content:"";position:absolute;top:-7px;right:var(--ax,14px);width:12px;height:12px;background:#fbf7ee;border-left:1.5px solid #e2d3a8;border-top:1.5px solid #e2d3a8;transform:rotate(45deg)}
 #calTip .calTipX{all:unset;flex:none;width:22px;height:22px;border-radius:50%;background:#e9e6df;color:#6b7480;font-size:12px;display:grid;place-items:center;cursor:pointer}
 @keyframes calTipIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 
 /* 手機：拖曳轉蚵提示（蚵仔上／橫向左側） */
-#rotTip,#rotTipL{position:fixed;z-index:40;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:10px;opacity:0;transition:opacity .35s}
+#rotTip,#rotTipL{position:fixed;z-index:var(--z-hud-tip);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:10px;opacity:0;transition:opacity .35s}
 #rotTip{transform:translate(-50%,-50%)}
 #rotTipL{left:max(10px,calc(var(--sa-left,0px) + 14px));top:48%;transform:translateY(-50%);max-width:min(38vw,200px)}
 #rotTip.on,#rotTipL.on{opacity:1}
@@ -2637,7 +2694,7 @@ body .clTabs button{
   padding:5px 9px!important;font-size:12px!important;margin:0!important;
 }
 
-#lookTip{position:fixed;left:50%;top:46%;z-index:40;pointer-events:none;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transition:opacity .35s}
+#lookTip{position:fixed;left:50%;top:46%;z-index:var(--z-hud-tip);pointer-events:none;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transition:opacity .35s}
 #lookTip.on{opacity:1}
 #lookTip .ltHand{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.78);border:1.5px solid rgba(255,255,255,.95);box-shadow:0 3px 10px rgba(0,0,0,.25);animation:ltSwipe 2s ease-in-out infinite}
 #lookTip .ltTxt{padding:5px 12px;border-radius:999px;background:rgba(22,28,36,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:13px;white-space:nowrap}
@@ -2669,7 +2726,7 @@ body .clTabs button{
   font-size:16px!important;font-weight:700;color:#fff!important;white-space:nowrap;
   background:rgba(28,32,38,.55)!important;border:1px solid rgba(255,255,255,.35)!important;
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 8px rgba(0,0,0,.2);
-  z-index:30;pointer-events:auto
+  z-index:var(--z-hud);pointer-events:auto
 }
 #poseBtn.on:active,#jumpBtn.on:active,#crouchBtn.on:active,#lieBtn.on:active{background:rgba(28,32,38,.75)!important}
 #poseBtn .ic,#jumpBtn .ic,#crouchBtn .ic,#lieBtn .ic{background:currentColor}
@@ -2685,7 +2742,7 @@ body .clTabs button{
   font-size:16px!important;font-weight:700;color:#fff!important;
   background:rgba(28,32,38,.55)!important;border:1px solid rgba(255,255,255,.35)!important;
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 8px rgba(0,0,0,.2);
-  z-index:30;pointer-events:auto
+  z-index:var(--z-hud);pointer-events:auto
 }
 #flagBtn.on:active,#flagPullBtn.on:active{background:rgba(28,32,38,.75)!important}
 #flagBtn .ic,#flagPullBtn .ic{flex:0 0 auto;width:18px;height:18px}
@@ -2716,13 +2773,13 @@ body.poseOpen #lieBtn.on{bottom:calc(var(--sa-bottom,0px) + 244px)!important}
   body.plazaRoam #poseBtn.on{
     display:flex!important;
     bottom:calc(var(--sa-bottom,0px) + 18px)!important;
-    z-index:9010;
+    z-index:var(--z-hud-act);
   }
   body.plazaRoam #flagBtn.on,body.plazaRoam #flagPullBtn.on{
     display:flex!important;
     bottom:calc(var(--sa-bottom,0px) + 18px)!important;
     right:calc(var(--sa-right,0px) + 180px)!important;
-    z-index:9010;
+    z-index:var(--z-hud-act);
   }
   body.plazaRoam #jumpBtn.on,body.plazaRoam #crouchBtn.on,body.plazaRoam #lieBtn.on{display:none!important}
   body.plazaRoam.poseOpen #jumpBtn.on,body.plazaRoam.poseOpen #crouchBtn.on,body.plazaRoam.poseOpen #lieBtn.on{display:flex!important}
@@ -2731,7 +2788,7 @@ body.poseOpen #lieBtn.on{bottom:calc(var(--sa-bottom,0px) + 244px)!important}
   body.plazaRoam.poseOpen #lieBtn.on{bottom:calc(var(--sa-bottom,0px) + 186px)!important}
   body.plazaRoam #medBtn.on{
     position:fixed!important;right:calc(var(--sa-right,0px) + 12px)!important;left:auto!important;top:auto!important;
-    bottom:calc(var(--sa-bottom,0px) + 74px)!important;z-index:9010;
+    bottom:calc(var(--sa-bottom,0px) + 74px)!important;z-index:var(--z-hud-act);
     min-width:160px!important;min-height:48px!important;margin:0!important;
     padding:0 16px!important;white-space:nowrap!important;
     display:flex!important;align-items:center;justify-content:center;gap:6px;
@@ -2759,7 +2816,7 @@ body.poseOpen #lieBtn.on{bottom:calc(var(--sa-bottom,0px) + 244px)!important}
   /* 閒逛藥品固定在右欄動作鈕上面（不要停在左下格線／左下列，否則程式一拉就會閃到別的位置） */
   body.plazaRoam #medBtn.on{
     position:fixed!important;right:calc(var(--sa-right,0px) + 12px)!important;left:auto!important;top:auto!important;
-    bottom:calc(var(--sa-bottom,0px) + 72px)!important;z-index:30;
+    bottom:calc(var(--sa-bottom,0px) + 72px)!important;z-index:var(--z-hud);
     min-width:96px!important;height:48px!important;min-height:48px!important;margin:0!important;padding:0 14px!important;
     display:flex!important;align-items:center;justify-content:center;gap:6px;white-space:nowrap!important;
   }
@@ -2771,7 +2828,7 @@ body.poseOpen #lieBtn.on{bottom:calc(var(--sa-bottom,0px) + 244px)!important}
   body.plazaRoam.plazaMgSit:not(.plazaBoating) #mgFireBtn,
   body.plazaRoam.plazaMgSit:not(.plazaBoating) #mgReloadBtn{
     position:fixed!important;right:calc(var(--sa-right,0px) + 12px)!important;left:auto!important;top:auto!important;
-    margin:0!important;z-index:30;box-sizing:border-box;
+    margin:0!important;z-index:var(--z-hud);box-sizing:border-box;
     height:48px!important;min-height:48px!important;padding:0 14px!important;
     display:flex!important;align-items:center;justify-content:center;gap:6px;white-space:nowrap!important;
   }
@@ -2798,7 +2855,7 @@ body.poseOpen #lieBtn.on{bottom:calc(var(--sa-bottom,0px) + 244px)!important}
 
 #moonAim .maT{background:none!important;border:0!important;box-shadow:none!important;animation:none!important;filter:none!important;color:#e0302a!important;padding:0!important}#moonAim .maT svg{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.25)}#moonAim .maT span{margin-top:4px}
 
-#medList.show{z-index:80!important}
+#medList.show{z-index:var(--z-hud-pop)!important}
 
 #seatCard.mini{top:auto;bottom:calc(var(--sa-bottom) + 210px);max-width:none;display:none;flex-direction:column;align-items:center;gap:6px;padding:8px 10px 10px;border:1px solid rgba(255,255,255,.18);border-radius:16px;background:rgba(20,24,30,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 4px 14px rgba(0,0,0,.25);font-size:12px;color:rgba(255,255,255,.8);white-space:nowrap}
 #seatCard.mini.on{display:flex}
@@ -2811,7 +2868,7 @@ body.poseOpen #lieBtn.on{bottom:calc(var(--sa-bottom,0px) + 244px)!important}
 @media (pointer:coarse){
   #stealBtn.on,#throwBtn.on{
     position:fixed!important;left:auto!important;right:calc(var(--sa-right,0px) + 10px)!important;top:auto!important;
-    margin:0!important;z-index:28;
+    margin:0!important;z-index:var(--z-hud);
   }
   /* 互換後：偷在下、丟殼在上；偷再略往上 */
   #stealBtn.on{bottom:calc(var(--sa-bottom,0px) + 148px)!important}
@@ -2852,19 +2909,18 @@ body.poseOpen #lieBtn.on{bottom:calc(var(--sa-bottom,0px) + 244px)!important}
 }
 
 /* 廣場裡開商店／圖鑑／裝備要蓋過廣場名牌、HUD 與按鈕 */
-body:is(.plazaMode,.plazaRoam) :is(#shop,#dex,#equip,#lb).show{z-index:9600!important}
 /* 旗幟樣式：選中的要一眼看得出來 */
 #shop .flagShop .flagChip{min-height:34px!important;min-width:0!important;opacity:.78}
 #shop .flagShop .flagChip.on{opacity:1;background:#2a5a86!important;border-color:#e9d9a8!important;color:#fff!important;font-weight:700;box-shadow:0 0 0 2px rgba(233,217,168,.55),0 2px 8px rgba(0,0,0,.25)!important;padding-left:24px!important;position:relative}
 #shop .flagShop .flagChip.on::before{content:"";position:absolute;left:10px;top:50%;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:translate(0,-60%) rotate(45deg)}
 /* 提示訊息永遠在最上層（蓋過商店、圖鑑、設定等視窗） */
-#toast{z-index:13500!important}
+#toast{z-index:var(--z-toast)!important}
 .flagShop .flagMsg{min-height:1.3em;margin:6px 0 4px;font-size:13px;font-weight:700}
 .flagShop .flagMsg.ok{color:#9be37a}
 .flagShop .flagMsg.bad{color:#ffb08a}
 /* 插旗／收旗收進「動作」：展開後排在跳／蹲那一列的左邊 */
 body:not(.poseOpen) #flagBtn.on,body:not(.poseOpen) #flagPullBtn.on{display:none!important}
-body.poseOpen #flagBtn.on,body.poseOpen #flagPullBtn.on{display:flex!important;right:calc(var(--sa-right,0px) + 116px)!important;min-width:96px!important;z-index:9010}
+body.poseOpen #flagBtn.on,body.poseOpen #flagPullBtn.on{display:flex!important;right:calc(var(--sa-right,0px) + 116px)!important;min-width:96px!important;z-index:var(--z-hud-act)}
 body.poseOpen #flagBtn.on{bottom:calc(var(--sa-bottom,0px) + 132px)!important}
 body.poseOpen #flagPullBtn.on{bottom:calc(var(--sa-bottom,0px) + 188px)!important}
 @media (pointer:fine){
@@ -2914,7 +2970,7 @@ body.poseOpen #flagPullBtn.on{bottom:calc(var(--sa-bottom,0px) + 188px)!importan
 .eqThumb .slv{width:100%;height:auto;max-height:90px;object-fit:contain}
 #shop .slPeek b{font-weight:800}
 #shop .slPeekT{font-size:11px;font-style:normal;font-weight:700;color:#2a5a86;opacity:.88;letter-spacing:0}
-.clothTry{position:fixed;inset:0;z-index:14000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,14,20,.55)}
+.clothTry{position:fixed;inset:0;z-index:var(--z-viewer);display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,14,20,.55)}
 .clothTryBox{
   position:relative;width:min(92vw,380px);
   background:rgba(22,28,36,.72);
@@ -2972,7 +3028,7 @@ body.poseOpen #flagPullBtn.on{bottom:calc(var(--sa-bottom,0px) + 188px)!importan
 #locPick .loc.locRoom .rmBtns button:active{transform:translate(1px,1px)}
 
 /* 好友房開／加入視窗、場內狀態列 */
-#roomModal{position:fixed;inset:0;z-index:13000;display:none;align-items:center;justify-content:center;background:rgba(8,12,18,.55);padding:16px}
+#roomModal{position:fixed;inset:0;z-index:var(--z-dialog);display:none;align-items:center;justify-content:center;background:rgba(8,12,18,.55);padding:16px}
 #roomModal.show{display:flex}
 #roomModal .rmCard,#roomLayer .rmHud{
   width:min(92vw,420px);max-height:min(86vh,640px);overflow:auto;
@@ -2998,7 +3054,7 @@ body.poseOpen #flagPullBtn.on{bottom:calc(var(--sa-bottom,0px) + 188px)!importan
 }
 #roomModal button.rmScene.on::before,#roomModal button.rmMode.on::before,
 #roomLayer button.rmScene.on::before,#roomLayer button.rmMode.on::before{content:'\2713';margin-right:4px;font-weight:900}
-#roomLayer{position:fixed;z-index:9050;top:calc(var(--sa-top) + 8px);left:50%;transform:translateX(-50%);width:min(96vw,420px);right:auto;bottom:auto;display:none;pointer-events:none}
+#roomLayer{position:fixed;z-index:var(--z-hud-mode);top:calc(var(--sa-top) + 8px);left:50%;transform:translateX(-50%);width:min(96vw,420px);right:auto;bottom:auto;display:none;pointer-events:none}
 #roomLayer.show{display:block}
 #roomLayer .rmHud{pointer-events:auto;width:100%;padding:0;overflow:hidden}
 #roomLayer .rmHead{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin:0;padding:6px 10px;min-height:44px;border:none;border-radius:0;background:transparent;color:inherit;box-shadow:none}
@@ -3010,7 +3066,7 @@ body.poseOpen #flagPullBtn.on{bottom:calc(var(--sa-bottom,0px) + 188px)!importan
 #roomLayer.rmOpen .rmChev{transform:rotate(-135deg);margin-top:4px}
 #roomLayer:not(.rmOpen) .rmDetail{display:none}
 #roomLayer .rmDetail{padding:0 10px 10px}
-#roomLayer .rmCount{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font-size:72px;font-weight:900;line-height:1;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.45);pointer-events:none;z-index:9060}
+#roomLayer .rmCount{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font-size:72px;font-weight:900;line-height:1;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.45);pointer-events:none;z-index:var(--z-hud-mode-top)}
 #roomLayer .rmList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:min(40vh,280px);overflow:auto}
 #roomLayer .rmList li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:6px 8px;border:1px solid rgba(255,255,255,.2);border-radius:6px}
 #roomLayer .rmList li.me{border-color:#ffe08a}
@@ -3038,7 +3094,7 @@ input[type=range]#rmEdSeats,input[type=range]#rmEdDur,input[type=range]#rmEdGoal
 }
 
 /* 多人休閒房 */
-#partyModal{position:fixed;inset:0;z-index:13050;display:none;align-items:center;justify-content:center;background:rgba(8,12,18,.55);padding:16px}
+#partyModal{position:fixed;inset:0;z-index:var(--z-dialog-lobby);display:none;align-items:center;justify-content:center;background:rgba(8,12,18,.55);padding:16px}
 #partyModal.show{display:flex}
 #partyModal .ptCard{
   width:min(92vw,380px);padding:16px 18px;border-radius:14px;
@@ -3068,7 +3124,7 @@ input[type=range]#rmEdSeats,input[type=range]#rmEdDur,input[type=range]#rmEdGoal
 #partyModal .ptEmpty{opacity:.75;font-size:13px;padding:8px 0}
 /* 休閒房 HUD：緊貼 #top 底緣（廣場已併成一列，不再為舊 #stats 留空） */
 #partyHud{
-  position:fixed;z-index:9050;
+  position:fixed;z-index:var(--z-hud-mode);
   top:var(--party-hud-top, calc(var(--sa-top) + 52px));left:50%;transform:translateX(-50%);
   width:max-content;max-width:min(96vw,400px);display:none;pointer-events:none;box-sizing:border-box
 }
@@ -3110,7 +3166,7 @@ input[type=range]#rmEdSeats,input[type=range]#rmEdDur,input[type=range]#rmEdGoal
 #partyHud .ptNpc button:disabled{opacity:.35;cursor:default}
 body.partyMode #partyHud.on{display:block}
 /* 頂部狀態列永遠蓋過休閒房列（點擊／視線優先） */
-body.partyMode #top,body.partyMode #stats{z-index:9100}
+body.partyMode #top,body.partyMode #stats{z-index:var(--z-hud-bar)}
 /* 休閒房改走 #partyHud 離開／邀請；藏廣場左上地圖＋離開，避免再擋頂列 */
 /* 休閒房有自己的離開／邀請；地圖／離開藏起，聊天鈕仍留在左上 */
 body.partyMode #pzX,body.partyMode #pzMapFab{display:none!important}
@@ -3160,7 +3216,7 @@ body.partyMode #hint{top:calc(var(--party-hud-top, calc(var(--sa-top) + 52px)) +
 
 /* 廣場右上角：好友休閒房邀請（非全螢幕、無毛玻璃、無持續動畫） */
 #partyPlazaInvite{
-  position:fixed;z-index:12850;
+  position:fixed;z-index:var(--z-banner);
   top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px));
   right:calc(var(--sa-right,0px) + 10px);
   width:min(252px, calc(100vw - 20px));
@@ -3196,7 +3252,7 @@ body.plazaFishing #partyPlazaInvite,body.fishPanelOpen #partyPlazaInvite{
 
 
 /* 1v1 單挑競速 */
-#raceModal{position:fixed;inset:0;z-index:13050;display:none;align-items:center;justify-content:center;background:rgba(8,12,18,.55);padding:16px}
+#raceModal{position:fixed;inset:0;z-index:var(--z-dialog-lobby);display:none;align-items:center;justify-content:center;background:rgba(8,12,18,.55);padding:16px}
 #raceModal.show{display:flex}
 #raceModal .rcCard{
   width:min(92vw,380px);padding:16px 18px;border-radius:14px;
@@ -3219,7 +3275,7 @@ body.plazaFishing #partyPlazaInvite,body.fishPanelOpen #partyPlazaInvite{
 }
 @keyframes rcSpin{to{transform:rotate(360deg)}}
 #raceHud{
-  position:fixed;z-index:9200;top:calc(var(--sa-top) + 8px);left:50%;transform:translateX(-50%);
+  position:fixed;z-index:var(--z-hud-game);top:calc(var(--sa-top) + 8px);left:50%;transform:translateX(-50%);
   width:min(96vw,420px);display:none;pointer-events:none
 }
 #raceHud.on{display:block}
@@ -3240,7 +3296,7 @@ body.raceMode #medList,
 body.raceMode #medAct{display:none!important;visibility:hidden!important;pointer-events:none!important}
 #raceCount{
   position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);
-  z-index:12500;display:none;pointer-events:none;
+  z-index:var(--z-hud-count);display:none;pointer-events:none;
   font-size:clamp(64px,18vw,120px);font-weight:900;line-height:1;color:#fff;
   text-shadow:0 4px 18px rgba(0,0,0,.55),0 0 2px #0a121c;
   letter-spacing:.04em;text-align:center
@@ -3281,7 +3337,7 @@ body.raceWait #diff{visibility:hidden!important;pointer-events:none!important}
 .panel .eqList button.eqLi.on{background:#eef4fa;color:var(--ink);border-color:#2a5a86}
 
 /* ===== 廣場北碼頭：工寮門口面板（選班別／提早解鎖） ===== */
-#shedDoor{position:fixed;left:50%;bottom:calc(var(--sa-bottom, 0px) + 200px);transform:translateX(-50%);z-index:9000;width:min(340px,calc(100vw - 24px));pointer-events:auto}
+#shedDoor{position:fixed;left:50%;bottom:calc(var(--sa-bottom, 0px) + 200px);transform:translateX(-50%);z-index:var(--z-hud-root);width:min(340px,calc(100vw - 24px));pointer-events:auto}
 #shedDoor .sdBox{background:#f7f4ee;color:#1b2430;border:1.5px solid #16191d;border-radius:14px;padding:12px 14px 10px;box-shadow:0 8px 24px rgba(10,20,35,.22),0 2px 6px rgba(10,20,35,.10);display:flex;flex-direction:column;gap:8px}
 #shedDoor .sdHead{display:flex;align-items:baseline;gap:8px}
 #shedDoor .sdHead b{font:900 19px var(--sign);letter-spacing:.04em}
@@ -3321,7 +3377,7 @@ body #locPick button.loc.locked.cur:not(.locPlaza){background:#f3eee4!important;
     margin:0!important;padding:0!important;transform:none!important;
     background:transparent!important;border:0!important;border-radius:0!important;
     box-shadow:none!important;overflow:hidden!important;text-align:left!important;
-    display:block!important;z-index:20!important;
+    display:block!important;z-index:var(--z-screen)!important;
   }
 
   /* 頂列：滿寬，簽到／金錢才能靠右 */
@@ -4017,7 +4073,7 @@ body #locPick button.loc.locked.cur:not(.locPlaza){background:#f3eee4!important;
   #eqBody > .eqDock button{min-height:44px!important;font-size:15px!important}
 }
 /* 食材 */
-#food{z-index:40;text-align:left}
+#food{z-index:var(--z-panel);text-align:left}
 #food h2{text-align:center}
 #food #foodClose{display:block;margin:12px auto 0}
 .fdHead{background:#fff;border:1px solid #d5dde6;border-radius:10px;padding:10px 12px;margin:6px 0 10px;box-shadow:0 2px 8px rgba(20,40,60,.08)}
@@ -4039,8 +4095,7 @@ body #locPick button.loc.locked.cur:not(.locPlaza){background:#f3eee4!important;
 .fdExp.warn{color:#c0392b;font-weight:700}
 .fdRow.soon .fdHow{color:#2a5a86;font-weight:700}
 /* 廣場食材攤 */
-#foodStall,#foodStall.sheet,#foodStall.panel.sheet{z-index:12000!important}
-body:has(#foodStall.show) #pbd.show{z-index:11990!important}
+#foodStall,#foodStall.sheet,#foodStall.panel.sheet{z-index:var(--z-panel)!important}
 #foodStall h2.shopH{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;padding-right:56px}
 #foodStallMoneyW{display:flex;align-items:center;gap:6px;margin-left:auto;padding:2px 8px;font-size:14px;font-weight:900;white-space:nowrap;background:#fff;color:#2a5a86;border:1px solid #c7d5e3;border-radius:8px;box-shadow:0 1px 4px rgba(20,40,60,.1)}
 #foodStallMoneyW b{color:#2a5a86}
@@ -4073,9 +4128,9 @@ body:has(#foodStall.show) #pbd.show{z-index:11990!important}
 #foodStall .fsTimer.low{color:#b23a2a;background:#fbeeea;border-color:#ecc3b9}
 #foodStall .fsTimer[hidden]{display:none}
 /* 蚵仔煎：煎台面板與圖鑑（窄螢幕 320–430px 不溢出） */
-#cook{z-index:12000!important;text-align:left;width:min(94vw,460px)!important;box-sizing:border-box}
+#cook{z-index:var(--z-panel)!important;text-align:left;width:min(94vw,460px)!important;box-sizing:border-box}
 #dexTabs{margin:4px 0 8px!important}#dexTabs button{flex:1 1 0!important}
-body:has(#cook.show) #dex{z-index:12510!important}
+body:has(#cook.show) #dex{z-index:var(--z-panel-over)!important}
 #cookDexBody{text-align:left}
 #cookDexBody[hidden],#dexList[hidden]{display:none!important}
 .dxVirt{position:relative;height:min(56vh,520px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -4213,7 +4268,7 @@ body:has(#cook.show) #dex{z-index:12510!important}
 .ckPrev{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 0;padding:6px 10px;font-size:13px;color:#2a5a86;background:#eef4fa;border:1px solid #c7d5e3;border-radius:8px}
 .ckPrev span{font-weight:700}
 /* ===== 煎蚵仔煎全螢幕：標題列／步驟在上、預覽撐滿中間、操作固定在下 ===== */
-#cook.panel.show{position:fixed!important;inset:0!important;left:0!important;top:0!important;transform:none!important;width:100vw!important;max-width:none!important;height:100vh;height:100dvh;max-height:none!important;margin:0!important;border-radius:0!important;border:0!important;box-shadow:none!important;padding:calc(8px + var(--sa-top,0px)) calc(12px + var(--sa-right,0px)) calc(10px + var(--sa-bottom,0px)) calc(12px + var(--sa-left,0px))!important;display:flex!important;flex-direction:column;overflow:hidden;background:#f3f5f7!important;z-index:12500!important}
+#cook.panel.show{position:fixed!important;inset:0!important;left:0!important;top:0!important;transform:none!important;width:100vw!important;max-width:none!important;height:100vh;height:100dvh;max-height:none!important;margin:0!important;border-radius:0!important;border:0!important;box-shadow:none!important;padding:calc(8px + var(--sa-top,0px)) calc(12px + var(--sa-right,0px)) calc(10px + var(--sa-bottom,0px)) calc(12px + var(--sa-left,0px))!important;display:flex!important;flex-direction:column;overflow:hidden;background:#f3f5f7!important;z-index:var(--z-panel)!important}
 #cook h2.ckH2,#cook #cookClose{display:none!important}
 #cook #cookBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;width:100%;max-width:560px;margin:0 auto}
 #cook .ckHead{flex:0 0 auto;height:40px;margin:0 0 6px}
@@ -4227,7 +4282,6 @@ body:has(#cook.show) #dex{z-index:12510!important}
 #cook .ckCtl>.ckAct:last-child{margin-top:auto;padding-top:10px;position:sticky;bottom:-10px;margin-bottom:-10px;padding-bottom:10px;background:#fff;z-index:1}
 #cook .ckCtl.s6{height:auto;min-height:226px;max-height:58%}
 #cook.solo .ckViewW{background:radial-gradient(ellipse at 50% 55%,#4c5157 0%,#33373b 75%);border:2px solid #a4acb4}
-body:has(#cook.show) #pbd.show{z-index:12490!important}
 @media (min-width:700px){#cook .ckViewW{min-height:220px}}
 /* ===== 起鍋特效（約 1.2 秒）：彈一下、光圈、金色光暈、火花、蒸氣；隱藏款／新稱號加橫幅 ===== */
 #cook .ckViewW{position:relative}
@@ -4327,7 +4381,7 @@ body.menuOn #overlay .sysGrid>#oFood{
 @media (max-width:340px){#overlay .sysGrid>#oCook span,#overlay .sysGrid>#oParty span{font-size:12px;letter-spacing:-.4px}#overlay .sysGrid>#oCook::before{content:"自家"}}
 @media (max-width:340px){#overlay .sysGrid>#oParty span{font-size:11px;letter-spacing:-.5px}}
 /* 請阿婆吃蚵仔煎 */
-#feedPick{position:fixed;inset:0;z-index:12600;display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(12px + var(--sa-bottom,0px));box-sizing:border-box;background:rgba(15,25,35,.35)}
+#feedPick{position:fixed;inset:0;z-index:var(--z-popover-top);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(12px + var(--sa-bottom,0px));box-sizing:border-box;background:rgba(15,25,35,.35)}
 @media (min-width:600px){#feedPick{align-items:center}}
 #feedPick .fpCard{width:min(420px,100%);max-height:min(72dvh,560px);display:flex;flex-direction:column;background:#fff;border:1px solid #d6e0ea;border-radius:14px;box-shadow:0 8px 28px rgba(20,40,60,.22);overflow:hidden;color:#1d2731;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
 #feedPick .fpHead{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 10px 10px 16px;border-bottom:1px solid #e3e9ef}
@@ -4356,7 +4410,7 @@ body.menuOn #overlay .sysGrid>#oFood{
 #top #hudMenuBtn.hasReq .frDot{display:block}
 #top #hudMenuBtn.hasReq:has(.newDot) .frDot{right:14px}
 @media (max-width:360px){#top #hudMenuBtn{padding:0 9px!important;font-size:13px!important}}
-#hudMenu{position:fixed;inset:0;z-index:12550;display:flex;align-items:flex-start;justify-content:flex-end;padding:calc(var(--sa-top,0px) + 52px) calc(var(--sa-right,0px) + 10px) 10px 10px;box-sizing:border-box;background:rgba(15,25,35,.25)}
+#hudMenu{position:fixed;inset:0;z-index:var(--z-popover);display:flex;align-items:flex-start;justify-content:flex-end;padding:calc(var(--sa-top,0px) + 52px) calc(var(--sa-right,0px) + 10px) 10px 10px;box-sizing:border-box;background:rgba(15,25,35,.25)}
 #hudMenu .hmCard{width:min(340px,100%);background:#fff;border:1px solid #d6e0ea;border-radius:14px;box-shadow:0 8px 28px rgba(20,40,60,.22);overflow:hidden;color:#1d2731;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
 #hudMenu .hmHead{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 16px;border-bottom:1px solid #e3e9ef}
 #hudMenu .hmHead b{font-size:16px;font-weight:800}
@@ -4384,8 +4438,10 @@ body.menuOn #overlay .sysGrid>#oFood{
 
 /* 選單或從選單開的畫面（圖鑑、食材、雜貨店、裝備、排行榜、設定…）開著時，廣場／工寮的浮動按鈕不要蓋在上面 */
 body.uiCovered:is(.onShift,.plazaMode,.plazaRoam) :is(#btns,#btnsL,#btnsCorner,#pzLeftFabs,#pzX,#fishActs,#pzChatFab,#pzChatPeek,#pzChat,#pzMap,#pzHud,#pzWx,#pzNet,#pzCamCluster,#pzPlayersDrop,#flagBtn,#flagPullBtn,#seatCard,#sitBtn,#sitAltBtn,#camBtn,#joy,#hint,#boatSpd){visibility:hidden!important;pointer-events:none!important}
+/* 面板開著時，船／釣魚 HUD（#boatUi 整串子孫）也不能被點穿；只擋點擊，外觀交給層級表（面板與背板本來就蓋在它上面） */
+body.uiCovered:is(.plazaMode,.plazaRoam) :is(#boatUi,#boatUi *){pointer-events:none!important}
 /* 全服廣播橫幅（全服首創、阿婆好評）：上方置中，一則 4 秒 */
-#bcBanner{position:fixed;left:50%;top:calc(var(--sa-top,0px) + 56px);z-index:13050;display:flex;align-items:center;gap:10px;width:max-content;max-width:min(92vw,460px);padding:9px 14px;box-sizing:border-box;background:rgba(255,255,255,.7);-webkit-backdrop-filter:blur(8px) saturate(1.2);backdrop-filter:blur(8px) saturate(1.2);color:#1d2731;border:1px solid rgba(199,213,227,.7);border-left:4px solid #2a5a86;border-radius:12px;box-shadow:0 3px 12px rgba(20,40,60,.12);font:600 14px/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;opacity:0;transform:translate(-50%,-10px);transition:opacity .3s,transform .3s;pointer-events:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#bcBanner{position:fixed;left:50%;top:calc(var(--sa-top,0px) + 56px);z-index:var(--z-toast);display:flex;align-items:center;gap:10px;width:max-content;max-width:min(92vw,460px);padding:9px 14px;box-sizing:border-box;background:rgba(255,255,255,.7);-webkit-backdrop-filter:blur(8px) saturate(1.2);backdrop-filter:blur(8px) saturate(1.2);color:#1d2731;border:1px solid rgba(199,213,227,.7);border-left:4px solid #2a5a86;border-radius:12px;box-shadow:0 3px 12px rgba(20,40,60,.12);font:600 14px/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;opacity:0;transform:translate(-50%,-10px);transition:opacity .3s,transform .3s;pointer-events:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 #bcBanner.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #bcBanner.on:active{transform:translate(-50%,0) scale(.98)}
 #bcBanner .bcIc{flex:0 0 auto;display:inline-flex;color:#2a5a86}
@@ -4479,11 +4535,11 @@ body.uiCovered:is(.onShift,.plazaMode,.plazaRoam) :is(#btns,#btnsL,#btnsCorner,#
   #installApp .installSteps li.installEm{grid-column:1/-1}
 }
 /* 外傘頂洲：漲潮提示 */
-#tidePill{display:none;position:fixed;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 86px);z-index:30;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.92);color:#2a5a86;font-size:13px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;animation:tidePulse 1.6s ease-in-out infinite}
+#tidePill{display:none;position:fixed;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 86px);z-index:var(--z-hud);align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.92);color:#2a5a86;font-size:13px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;animation:tidePulse 1.6s ease-in-out infinite}
 body.tideOn #tidePill{display:flex}
 @keyframes tidePulse{0%,100%{opacity:1}50%{opacity:.7}}
 /* 外傘頂洲：出海採蚵 */
-#seaRoot{position:fixed;inset:0;z-index:10050;touch-action:none;user-select:none;-webkit-user-select:none;font-family:inherit;color:#1d2a36;overflow:hidden;background:#bfdcea}
+#seaRoot{position:fixed;inset:0;z-index:var(--z-takeover);touch-action:none;user-select:none;-webkit-user-select:none;font-family:inherit;color:#1d2a36;overflow:hidden;background:#bfdcea}
 #seaRoot button{all:unset;box-sizing:border-box;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent}
 #seaCv{position:absolute;inset:0;width:100%;height:100%;display:block}
 #seaRoot svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -4537,7 +4593,7 @@ body.tideOn #tidePill{display:flex}
 #seaRoot.ended #seaAct,#seaRoot.ended #seaDrop,#seaRoot.ended #seaToast,#seaRoot.ended #seaBanner,#seaRoot.ended #seaJoy,#seaRoot.ended .seaQuit{display:none!important}
 
 /* ---------- 廣場海面：上船／下船／丟殼／跳水 ---------- */
-#boatUi{position:fixed;inset:0;pointer-events:none;z-index:8600}
+#boatUi{position:fixed;inset:0;pointer-events:none;z-index:var(--z-hud-boat)}
 #boatUi .boatBtn{position:absolute;display:none;align-items:center;gap:8px;pointer-events:auto;touch-action:none;padding:12px 18px!important;border-radius:16px!important;border:2px solid #fff!important;background:#2a5a86!important;color:#fff!important;font-size:16px;font-weight:700;letter-spacing:0;box-shadow:0 3px 12px rgba(0,0,0,.28)!important;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;white-space:nowrap;flex-shrink:0;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;line-height:1.2;writing-mode:horizontal-tb}
 #boatUi .boatBtn .lbl,#boatUi .boatBtn .key{white-space:nowrap}
 #boatUi .boatBtn.on{display:flex}
@@ -4623,7 +4679,7 @@ body.poseOpen:not(.plazaBoating) #boatUi #boatAct,body.poseOpen:not(.plazaBoatin
 @media (max-height:500px){#boatDockInd{left:-18px;top:-18px}#boatDockInd .dockArrow,#boatDockInd .dockArrow svg{width:36px;height:36px}#boatDockInd .dockLbl{font-size:11px}}
 /* 漂流箱指示：比碼頭指示低調（小、半透明、沒有底圈） */
 /* 船上抽菸：吸菸區同一顆「抽一口」，放在丟殼上面 */
-body.plazaBoating.plazaBoatSmoke #puffBtn.on{display:block!important;visibility:visible!important;pointer-events:auto!important;position:fixed!important;right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 214px);z-index:8601;width:auto!important;min-width:0!important}
+body.plazaBoating.plazaBoatSmoke #puffBtn.on{display:block!important;visibility:visible!important;pointer-events:auto!important;position:fixed!important;right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 214px);z-index:var(--z-hud-boat-btn);width:auto!important;min-width:0!important}
 @media (max-height:500px){body.plazaBoating.plazaBoatSmoke #puffBtn.on{bottom:calc(var(--sa-bottom,0px) + 172px)}}
 /* 在船上／水裡：跳／蹲／躺／動作／換位置／丟殼（座位版）這些按鈕先收起來 */
 /* 電腦版 plazaRoam 會把動作／藥品強制 display:flex：在船上／水裡／釣魚時也要收起來（手機本來就收），不然疊在跳水／拋竿上 */
@@ -4876,7 +4932,7 @@ body.fishPanelOpen #fishBar,body.fishPanelOpen #fishMeter,body.fishPanelOpen #fi
 @media (prefers-reduced-motion:reduce){#fishActs.hasRp .fhRp.fresh{animation:none}}
 /* 白底「精彩回放」浮動卡改為不跳出；回放改從上方按鈕開啟 */
 #fishCatchCard,#fishCatchCard.on{display:none!important;pointer-events:none!important}
-#fishCatchCard{position:fixed;z-index:13650;left:50%;transform:translateX(-50%);bottom:calc(var(--sa-bottom,0px) + 150px);align-items:center;gap:10px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:8px 8px 8px 14px;border-radius:14px;background:#fff;color:#1d2b3a;border:2px solid #2a5a86;box-shadow:0 4px 14px rgba(0,0,0,.3);touch-action:none;font-family:inherit}
+#fishCatchCard{position:fixed;z-index:var(--z-toast-top);left:50%;transform:translateX(-50%);bottom:calc(var(--sa-bottom,0px) + 150px);align-items:center;gap:10px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:8px 8px 8px 14px;border-radius:14px;background:#fff;color:#1d2b3a;border:2px solid #2a5a86;box-shadow:0 4px 14px rgba(0,0,0,.3);touch-action:none;font-family:inherit}
 #fishCatchCard .fccTx{display:flex;flex-direction:column;min-width:0;line-height:1.25}
 #fishCatchCard .fccName{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fishCatchCard .fccSub{font-size:12px;color:#4a5d70;white-space:nowrap}
@@ -4886,7 +4942,7 @@ body.fishPanelOpen #fishBar,body.fishPanelOpen #fishMeter,body.fishPanelOpen #fi
 #fishCatchCard .fccX{width:34px!important;height:34px!important;padding:0!important;background:#eef3f8!important;color:#2a5a86!important}
 #fishCatchCard svg,#fishReplay svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 body.fishReplayOn #fishCatchCard,body.fishReplayOn #fishBar,body.fishReplayOn #fishMeter,body.fishReplayOn #fishHud,body.fishReplayOn #fishActs,body.fishReplayOn #fishPanel,body.fishReplayOn #boatUi .boatBtn,body.fishReplayOn :is(#btns,#btnsL,#btnsCorner,#pzLeftFabs,#pzX,#pzChatFab,#pzChatPeek,#pzMap,#pzHud,#pzWx,#pzCamCluster,#pzPlayersDrop,#flagBtn,#flagPullBtn,#seatCard,#sitBtn,#sitAltBtn,#camBtn,#joy,#hint,#hud,#top,#boatSpd){visibility:hidden!important;pointer-events:none!important}
-#fishReplay{position:fixed;inset:0;z-index:14000;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;font-family:inherit;color:#fff}
+#fishReplay{position:fixed;inset:0;z-index:var(--z-viewer);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;font-family:inherit;color:#fff}
 #fishReplay:active{cursor:grabbing}
 #fishReplay .frTop{position:absolute;left:calc(var(--sa-left,0px) + 12px);right:calc(var(--sa-right,0px) + 12px);top:calc(var(--sa-top,0px) + 10px);display:flex;align-items:center;gap:10px;pointer-events:none}
 #fishReplay .frTag{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;background:#2a5a86;font-size:15px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.3)}
@@ -4932,7 +4988,7 @@ body.fishReplayOn #fishCatchCard,body.fishReplayOn #fishBar,body.fishReplayOn #f
   #fishMeter{bottom:calc(var(--sa-bottom,0px) + 22px);width:min(300px,40vw)}
   #fishPanel{top:calc(var(--sa-top,0px) + 8px);max-height:calc(100vh - 16px)}
 }
-#rewardToasts{position:fixed;left:50%;top:max(calc(var(--plaza-toast-top,calc(var(--sa-top,0px) + 56px)) + 34px),calc(var(--stk-b,0px) + 6px));transform:translateX(-50%);z-index:13600;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:max-content;max-width:92vw}
+#rewardToasts{position:fixed;left:50%;top:max(calc(var(--plaza-toast-top,calc(var(--sa-top,0px) + 56px)) + 34px),calc(var(--stk-b,0px) + 6px));transform:translateX(-50%);z-index:var(--z-toast-top);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:max-content;max-width:92vw}
 #rewardToasts .rwT{opacity:0;transform:translateY(-6px) scale(.96);transition:opacity .22s ease-out,transform .22s ease-out;font-variant-numeric:tabular-nums;text-shadow:none;filter:none;-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-font-smoothing:antialiased;white-space:nowrap}
 #rewardToasts .rwT.on{opacity:1;transform:none}
 #rewardToasts .rwT.out{opacity:0;transform:translateY(-4px);transition:opacity .35s ease-in,transform .35s ease-in}
@@ -4989,7 +5045,7 @@ body.plazaFishing #bcBanner,body.plazaFishing #rewardToasts{
   }
 }
 /* 蚵棚升級面板打開：面板最上層；動作按鈕、碼頭箭頭、船貨條、名牌先收起來；面板放在頂列和「離開／地圖」那排下面 */
-body.rackPanelOpen #boatUi{z-index:13700}
+body.rackPanelOpen #boatUi{z-index:var(--z-hud-panel)}
 body.rackPanelOpen #boatRackBar,body.rackPanelOpen #boatUi>.boatBtn,body.rackPanelOpen #boatDockInd,body.rackPanelOpen #boatCargo,body.rackPanelOpen #rackTag,body.plazaBoating.rackPanelOpen #puffBtn.on,body.rackPanelOpen #puffBtn,body.rackPanelOpen #boatNote,body.rackPanelOpen #boatRadar{display:none!important}
 #rackUpPanel{top:calc(var(--sa-top,0px) + 102px);max-height:calc(100vh - var(--sa-top,0px) - var(--sa-bottom,0px) - 112px);max-height:calc(100dvh - var(--sa-top,0px) - var(--sa-bottom,0px) - 112px);box-sizing:border-box;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #rackUpPanel .rkTx{min-width:0}
@@ -5000,7 +5056,7 @@ body.rackPanelOpen #boatRackBar,body.rackPanelOpen #boatUi>.boatBtn,body.rackPan
   #rackUpPanel{top:calc(var(--sa-top,0px) + 54px);max-height:calc(100vh - var(--sa-top,0px) - var(--sa-bottom,0px) - 62px);max-height:calc(100dvh - var(--sa-top,0px) - var(--sa-bottom,0px) - 62px);width:min(380px,calc(100vw - 140px))}
 }
 /* 釣具／圖鑑面板：跟蚵棚面板一樣放最上層，放在頂列和「離開／地圖」那排下面 */
-body.fishPanelOpen #boatUi{z-index:13700}
+body.fishPanelOpen #boatUi{z-index:var(--z-hud-panel)}
 body.fishPanelOpen #boatUi>.boatBtn,body.fishPanelOpen #boatRackBar,body.fishPanelOpen #boatDockInd,body.fishPanelOpen #boatCargo,body.fishPanelOpen #rackTag,body.fishPanelOpen #puffBtn,body.plazaBoating.plazaBoatSmoke.fishPanelOpen #puffBtn.on,body.fishPanelOpen #boatRadar{display:none!important}
 #fishPanel{top:calc(var(--sa-top,0px) + 102px);max-height:calc(100vh - var(--sa-top,0px) - var(--sa-bottom,0px) - 112px);max-height:calc(100dvh - var(--sa-top,0px) - var(--sa-bottom,0px) - 112px);box-sizing:border-box;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 @media (max-height:500px){
@@ -5039,7 +5095,7 @@ html body #overlay.gate.panel.show{
   padding:calc(var(--sa-top,0px) + 8px) calc(var(--sa-right,0px) + 12px) calc(var(--sa-bottom,0px) + 10px) calc(var(--sa-left,0px) + 12px)!important;
   display:flex!important;flex-direction:column!important;gap:8px!important;
   overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;touch-action:pan-y;
-  text-align:center!important;color:#1f2a36!important;z-index:20!important;
+  text-align:center!important;color:#1f2a36!important;z-index:var(--z-screen)!important;
 }
 html body #overlay.gate.panel.show>ul,
 html body #overlay.gate.panel.show>p{display:none!important}
@@ -5264,8 +5320,8 @@ html body #overlay.gate.panel.show #locPick .loc.cur:not(.locPlaza) .lm{color:#8
   html body #overlay.gate.panel.show .gModes{gap:6px}
   html body #overlay.gate.panel.show .gDock{gap:4px!important}
 }
-/* 回主畫面／進工寮的轉場要蓋過廣場所有 UI（釣具面板等最高到 14000），拆場景時才不會露出來 */
-#menuLoad.on,#shedLoad.on{z-index:15000!important}
+/* 回主畫面／進工寮的轉場（--z-loading）要蓋過廣場所有 UI 與提示條，拆場景時才不會露出來 */
+#menuLoad.on,#shedLoad.on{z-index:var(--z-loading)!important}
 /* 外海煙火（白名單號碼才有）：收進「動作」，展開後排在插旗／收旗上面；選單不用毛玻璃 */
 #fwBtn{display:none}
 body:not(.poseOpen) #fwBtn.on{display:none!important}
@@ -5276,7 +5332,7 @@ body.poseOpen #fwBtn.on{
   border-radius:12px!important;display:flex!important;align-items:center;justify-content:center;gap:6px;
   font-size:16px!important;font-weight:700;color:#fff!important;
   background:rgba(28,32,38,.72)!important;border:1px solid rgba(255,214,122,.55)!important;box-shadow:0 2px 8px rgba(0,0,0,.2);
-  z-index:9010;pointer-events:auto
+  z-index:var(--z-hud-act);pointer-events:auto
 }
 body.poseOpen #fwBtn.on:active{background:rgba(28,32,38,.88)!important}
 #fwBtn .ic{flex:0 0 auto;width:18px;height:18px;color:#ffd27a}
@@ -5292,7 +5348,7 @@ body.poseOpen #fwBtn.on:active{background:rgba(28,32,38,.88)!important}
   body.plazaRoam.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 166px)!important}
 }
 #fwPick{
-  display:none;position:fixed;z-index:9020;left:50%;transform:translateX(-50%);
+  display:none;position:fixed;z-index:var(--z-hud-act-pop);left:50%;transform:translateX(-50%);
   bottom:calc(var(--sa-bottom,0px) + 84px);width:min(360px,calc(100vw - 24px));box-sizing:border-box;
   padding:12px 14px 12px;border-radius:14px;color:#f4f0e8;
   background:rgba(18,22,30,.94);border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 22px rgba(0,0,0,.35);

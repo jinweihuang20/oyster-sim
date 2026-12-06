@@ -1554,8 +1554,8 @@ function buildUi() {
   ui.id = 'plazaRoot';
   ui.innerHTML = `
 <style>
-/* 高於 #plazaTags(8800)、#seatCard(8900)：聊天蓋過座位／阿婆提示；設定、衝突對話等仍在 9999+ */
-#plazaRoot{position:fixed;inset:0;z-index:9000;pointer-events:none;font-family:inherit}
+/* 層級見 style.css :root 的 --z-*：--z-hud-root 高於名牌、座位卡；面板／對話框都在它之上 */
+#plazaRoot{position:fixed;inset:0;z-index:var(--z-hud-root);pointer-events:none;font-family:inherit}
 #plazaRoot *{box-sizing:border-box}
 /* 人數提示改走遊戲 #top；此層僅保留作內部狀態字串，預設隱藏以免蓋住 HUD */
 #pzHud{display:none}

@@ -27,7 +27,7 @@ function btn(el: HTMLElement, f: () => void) {
 function show() {
   if (!pending) return; shown = true; const p = pending;
   if (!document.getElementById('updCss')) { const st = document.createElement('style'); st.id = 'updCss'; st.textContent = `
-#updNote{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(10,20,30,.55);padding:16px}
+#updNote{position:fixed;inset:0;z-index:var(--z-confirm);display:flex;align-items:center;justify-content:center;background:rgba(10,20,30,.55);padding:16px}
 #updNote .box{width:min(340px,100%);background:#efe9dc;border:3px solid #2f5b7c;box-shadow:6px 6px 0 #1d2f3d;color:#26323a;font-family:inherit;text-align:center}
 #updNote .hd{background:repeating-linear-gradient(90deg,#3d6f93 0 10px,#33607f 10px 20px);color:#efe9dc;padding:12px;font-size:20px;font-weight:800;letter-spacing:2px;display:flex;align-items:center;justify-content:center;gap:8px;border-bottom:3px solid #2f5b7c}
 #updNote .tt{padding:16px 14px 6px;font-size:15px;line-height:1.5;word-break:break-word}

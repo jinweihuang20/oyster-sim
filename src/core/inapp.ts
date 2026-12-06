@@ -67,7 +67,7 @@ const ICO = (p: string) => `<svg width="22" height="22" viewBox="0 0 24 24" fill
 function hint(url: string) {
   if (document.getElementById('iaNote')) return;
   const st = document.createElement('style'); st.textContent = `
-#iaNote{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(10,20,30,.55);padding:16px}
+#iaNote{position:fixed;inset:0;z-index:var(--z-confirm);display:flex;align-items:center;justify-content:center;background:rgba(10,20,30,.55);padding:16px}
 #iaNote .box{width:min(350px,100%);max-height:100%;overflow:auto;background:#efe9dc;border:3px solid #2f5b7c;box-shadow:6px 6px 0 #1d2f3d;color:#26323a;font-family:inherit}
 #iaNote .hd{position:sticky;top:0;background:repeating-linear-gradient(90deg,#3d6f93 0 10px,#33607f 10px 20px);color:#efe9dc;padding:12px 44px 12px 12px;font-size:19px;font-weight:800;letter-spacing:2px;display:flex;align-items:center;gap:8px;border-bottom:3px solid #2f5b7c}
 #iaNote .x{position:absolute;right:6px;top:6px;width:36px;height:36px;min-height:0;padding:0;background:transparent;color:#efe9dc;border:0;box-shadow:none;display:flex;align-items:center;justify-content:center}

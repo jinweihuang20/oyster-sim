@@ -141,7 +141,7 @@ installNoZoom();
 { const s = document.createElement('style'); s.textContent = weaponPreviewCss(); document.head.appendChild(s); }
 const LS_P = __PREVIEW__ ? 'preview:' : '';
 const LS = { getItem: (k: string) => localStorage.getItem(LS_P + k), setItem: (k: string, v: string) => localStorage.setItem(LS_P + k, v), removeItem: (k: string) => localStorage.removeItem(LS_P + k) };
-if (__PREVIEW__) document.addEventListener('DOMContentLoaded', () => { const t = document.createElement('div'); t.id = 'previewBadge'; t.textContent = `預覽版 ${__VERSION__}`; t.title = __VERSION__; t.style.cssText = 'position:fixed;left:0;bottom:0;z-index:99999;background:#d8402f;color:#fff4dc;font:bold 11px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:3px 8px;pointer-events:none;box-shadow:2px -2px 0 #1b2a3a;max-width:min(92vw,28rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; document.body.appendChild(t); });
+if (__PREVIEW__) document.addEventListener('DOMContentLoaded', () => { const t = document.createElement('div'); t.id = 'previewBadge'; t.textContent = `預覽版 ${__VERSION__}`; t.title = __VERSION__; t.style.cssText = 'position:fixed;left:0;bottom:0;z-index:var(--z-badge);background:#d8402f;color:#fff4dc;font:bold 11px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:3px 8px;pointer-events:none;box-shadow:2px -2px 0 #1b2a3a;max-width:min(92vw,28rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; document.body.appendChild(t); });
 
 
 // ---------- 基本設定 ----------
