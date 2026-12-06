@@ -30,12 +30,12 @@ export type OyKind = {
   food: 'oyster' | 'bigoy' | 'rockoy';
   /** 重量範圍（克） */
   g: [number, number];
-  /** 臉盆裡的帶殼 3D 模型（剝之前） */
+  /** 帶殼外形資料（圖鑑加入時留下；臉盆／手上已改回原始殼，不再用這裡換外觀） */
   model: OyModelSpec;
   /** 剝出來的蚵仔肉 3D 模型（圖鑑用） */
   meat: OyMeatSpec;
 };
-/** 剝出來的蚵仔肉（圖鑑、縮圖、反應卡、分享卡用；臉盆裡的帶殼模型仍用 model） */
+/** 剝出來的蚵仔肉（圖鑑詳情、縮圖、反應卡、分享卡用） */
 export type OyMeatMat = 'wet' | 'matte' | 'shiny' | 'glass' | 'neon';
 export type OyMeatFeat = 'dots' | 'sand' | 'leafHat' | 'beard' | 'crown' | 'double' | 'strap' | 'wig' | 'blush' | 'craters' | 'moonRim'
   | 'standing' | 'wrinkles' | 'pebble' | 'seeThrough' | 'stripes' | 'lopsided';

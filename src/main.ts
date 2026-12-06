@@ -35,12 +35,10 @@ import { mountFishDex, fishDexMerge, type FishDexView } from './plaza/boats/fish
 import { OY_KINDS, OY_BY_ID, OY_BIG_ID, oyIndex } from './oyster/oyKinds';
 import { rollOyKind, rollOySize, oyGrams, oyPay, oySpecial } from './oyster/oyRoll';
 import { setOyStore, oyDex, oyHave, oyRecord, oyPity, setOyPity } from './oyster/oyDex';
-import { makeOyMesh } from './oyster/oyModel';
 import { mountOyDex, oyDate, type OyDexView } from './oyster/oyDexUi';
 import { showOyPop } from './oyster/oyPop';
 import { shareOyCard } from './oyster/oyShare';
 import { inDriftTide } from './plaza/tideClock';
-import { geoLowDetail } from './core/geo';
 import { fish3dDbg, fillTackleThumbs, tackleThumbCached } from './plaza/boats/fish3d';
 import { initFeed, openFeed } from './cook/feed';
 import { initHudMenu } from './ui/hudMenu';
@@ -1498,7 +1496,6 @@ function holdOyster(dd: number, big = false) {
   curOy = tut ? null : pendingOy; pendingOy = null; oyPaid = false;
   oysterToHand();
   if (bigNow) oyster.scale.setScalar(1.25);
-  else if (curOy) { const b = OY_BY_ID[curOy.id]?.model.basin ?? 1; if (b !== 1) oyster.scale.setScalar(Math.max(0.6, Math.min(1.35, b))); }
   oyster.visible = true; oyster.rotation.set(0, 0, 0); rot = rnd(0, 6.28); crackedNow = false;
   seamA = rnd(0, 6.28); const r = 0.115; seamMark.position.set(Math.cos(seamA) * r, 0.012, Math.sin(seamA) * r); seamMark.rotation.y = -seamA + Math.PI / 2; seamGlow.position.copy(seamMark.position); seamGlow.rotation.copy(seamMark.rotation); seamRing.position.set(seamMark.position.x, 0.02, seamMark.position.z); sweet = false;
   seamMark.scale.set(1, 1, 1);
@@ -1506,8 +1503,6 @@ function holdOyster(dd: number, big = false) {
   seamMark.visible = seamGlow.visible = !grill;
   shellTop.visible = true; shellTop.position.set(0, 0.025, 0); shellTop.rotation.set(0, 0, 0); meatInHand.visible = true; meatInHand.material = meatMat; pearlMesh.visible = false; oddMeshes.forEach(m => m.visible = false);
   { const base = [0xffffff, 0xeeeae8, 0xdcd6d4, 0xc8c2c0][diff]; shellTopMat.color.setHex(base); shellBotMat.color.setHex(base).multiplyScalar(0.92); const gi = Math.floor(Math.random() * 6); shellTop.geometry = HALF_GEOS[gi]; shellBot.geometry = HALF_GEOS[(gi + 3) % 6]; }
-  // 名蚵：手上的殼帶一點牠的顏色
-  if (curOy && curOy.id !== 'plain') { const k = OY_BY_ID[curOy.id]; if (k) { const c = new THREE.Color(k.model.col[0]); shellTopMat.color.lerp(c, 0.55); shellBotMat.color.lerp(c, 0.35); } }
   placeBarn(barnacles, diff, 0.032);
   meatsLeft = 1; showExtra();
   // 烤位：開獎改在搶到肉時（同剝殼桌）；拿起待烤時不抽，以免白耗保底
@@ -2139,7 +2134,7 @@ function makeBasinOyster(dd: number) {
   m.castShadow = true;
   m.renderOrder = 2; // 蓋過殼堆，避免埋進堆裡難認
   const bl: THREE.Mesh[] = []; for (let i = 0; i < BARN_N[dd]; i++) { const b = new THREE.Mesh(BARN_GEO, BARN_MAT); m.add(b); bl.push(b); } placeBarn(bl, dd, 0.04);
-  oyAssign(m, dd, bl);
+  oyAssign(m, dd);
   return m;
 }
 /** 臉盆裡這顆變成大蚵（放大、殼色偏黃）；已經是別的名蚵就不變 */
@@ -2150,16 +2145,12 @@ function markBig(m: THREE.Mesh) {
   m.userData.big = true; m.scale.multiplyScalar(1.35);
   if (o) m.userData.oy = { ...o, id: OY_BIG_ID, noBonus: true };
 }
-// ---------- 蚵仔圖鑑：臉盆裡每一顆先決定品種（一般蚵仔外觀照舊，其他換成自己的 3D 模型） ----------
-/** 換外觀時原本的殼留著當點擊範圍，但不畫出來 */
-const OY_PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });
-/** 舊殼（mkShell）的長度，新模型長度 1 → 縮成一樣大 */
-const OY_BASIN_LEN = 0.234;
+// ---------- 蚵仔圖鑑：臉盆裡每一顆先決定品種，外觀仍用圖鑑加入前的原始殼 ----------
 type OyHeld = { id: string; size: number; g: number; noBonus: boolean };
 let pendingOy: OyHeld | null = null, curOy: OyHeld | null = null, oyPaid = false, oyBonusDay = 0;
 /** 教學、單挑競速（雙方要同一串亂數）、烤台不抽品種 */
 const oyRollOn = () => !tut && !(plazaMode && isPlazaRaceMode()) && !plazaOnGrill();
-function oyAssign(m: THREE.Mesh, dd: number, bl: THREE.Mesh[]) {
+function oyAssign(m: THREE.Mesh, dd: number) {
   if (!oyRollOn()) return;
   const pity = oyPity();
   let id: string;
@@ -2170,17 +2161,6 @@ function oyAssign(m: THREE.Mesh, dd: number, bl: THREE.Mesh[]) {
   }
   const k = OY_BY_ID[id]; const size = rollOySize();
   m.userData.oy = { id, size, g: oyGrams(k, size), noBonus: !!m.userData.big } satisfies OyHeld;
-  if (id === 'plain' || m.userData.big) return;
-  const tint = new THREE.Color(0xffffff).lerp(new THREE.Color(BASIN_SHELL_COLS[dd] ?? BASIN_SHELL_COLS[0]), 0.55).getHex();
-  const vis = makeOyMesh(id, tint, geoLowDetail());
-  if (!vis) return;
-  m.material = OY_PROXY_MAT;
-  vis.scale.setScalar(OY_BASIN_LEN * (k.model.basin ?? 1));
-  vis.castShadow = true; vis.renderOrder = Math.max(vis.renderOrder, 2);
-  m.add(vis);
-  // 難度的藤壺照舊黏在殼頂；太小、玻璃、霓虹的不黏
-  if ((k.model.basin ?? 1) < 0.7 || k.model.mat === 'glass' || k.model.mat === 'neon') bl.forEach(b => b.visible = false);
-  else placeBarn(bl, dd, vis.geometry.boundingBox!.max.y * vis.scale.y * 0.85);
 }
 const basinCap = () => plazaMode ? 15 : 20;
 /** 臉盆本地座標（子物件），蚵仔永遠跟盆走 */
