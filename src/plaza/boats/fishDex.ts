@@ -10,6 +10,10 @@ import { ITEM_NAME, type ItemKey } from './fishLogic';
 import { getNextWave, nextInfoText } from './fishSurge';
 import { directionOf, labelChips } from './baitCatalog';
 import { goldRows, goldProgressText, goldStatText, GOLD_LABEL } from './fishGold';
+import {
+  FISH_DEX_TIER_LABELS, FISH_DEX_STATUS, FISH_DEX_STATUS_LABEL, FISH_DEX_FILTER_EMPTY,
+  loadFishDexFilter, saveFishDexFilter, toggleFishDexTier, setFishDexStatus, filterFishDex,
+} from './fishDexFilter';
 
 export type FishDexRow = { kg: number; n: number };
 const LS_KEY = 'oysterFishDex1';
@@ -147,14 +151,36 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
     }
     const got = FISH_SPECIES.filter(s => m.has(s.id)).length;
     const nw = nextInfoText(getNextWave(), Date.now());
-    host.innerHTML = `<p class="fdxHead">已經釣過 ${got}／${FISH_SPECIES.length} 種<span class="fdxGoldHead">${esc(goldProgressText(gm))}</span></p>${nw ? `<p class="fdxNext">${esc(nw)}</p>` : ''}<div class="fdxGrid">${fishDexOrder().map(s => {
+    const filt = loadFishDexFilter();
+    const list = filterFishDex(fishDexOrder(), m, gm, filt);
+    const tierAll = filt.tiers.length === 0;
+    const chip = (label: string, on: boolean, attr: string) =>
+      `<button type="button" class="fdxFiltChip${on ? ' on' : ''}" ${attr} aria-pressed="${on ? 'true' : 'false'}">${esc(label)}</button>`;
+    const filtHtml = `<div class="fdxFilt">
+      <div class="fdxFiltRow" role="group" aria-label="稀有度">${chip('全部', tierAll, 'data-ft="all"')}${FISH_DEX_TIER_LABELS.map((name, i) => chip(name, filt.tiers.includes(i), `data-ft="${i}"`)).join('')}</div>
+      <div class="fdxFiltRow" role="group" aria-label="收集狀態">${FISH_DEX_STATUS.map(st => chip(FISH_DEX_STATUS_LABEL[st], filt.status === st, `data-fs="${st}"`)).join('')}</div>
+    </div>`;
+    const gridHtml = list.length
+      ? `<div class="fdxGrid">${list.map(s => {
       const d = m.get(s.id);
       const photo = FISH_PHOTO[s.id];
       const img = photo
         ? `<img class="fdxPhoto${d ? '' : ' sil'}" alt="" data-sp="${s.id}" data-sil="${d ? 0 : 1}" src="${esc(photo)}">`
         : `<img alt="" data-sp="${s.id}" data-sil="${d ? 0 : 1}">`;
       return `<div class="fdxCard t${s.tier}${d ? '' : ' no'}" role="button" tabindex="0" data-sp="${s.id}"><span class="fdxTier">${TIER[s.tier] ?? ''}</span><span class="fdxGd${gm.has(s.id) ? ' on' : ''}" role="img" aria-label="${GOLD_LABEL}${gm.has(s.id) ? '已釣到' : '還沒釣到'}">金</span><span class="fdxImg">${img}</span><b>${d ? esc(s.name) : '？？？'}</b><small>${d ? `最大 ${kgS(d.kg)} kg・${d.n} 條` : '還沒釣過'}</small></div>`;
-    }).join('')}</div>`;
+    }).join('')}</div>`
+      : `<p class="fdxEmpty">${FISH_DEX_FILTER_EMPTY}</p>`;
+    host.innerHTML = `<p class="fdxHead">已經釣過 ${got}／${FISH_SPECIES.length} 種<span class="fdxGoldHead">${esc(goldProgressText(gm))}</span></p>${filtHtml}${nw ? `<p class="fdxNext">${esc(nw)}</p>` : ''}${gridHtml}`;
+    host.querySelectorAll<HTMLButtonElement>('.fdxFiltChip').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        const ft = btn.dataset.ft, fs = btn.dataset.fs;
+        const cur = loadFishDexFilter();
+        const next = ft != null ? toggleFishDexTier(cur, ft === 'all' ? 'all' : Number(ft)) : setFishDexStatus(cur, fs ?? 'all');
+        saveFishDexFilter(next);
+        render();
+      });
+    });
     host.querySelectorAll<HTMLElement>('.fdxCard').forEach(c => {
       const open = (e: Event) => { e.preventDefault(); e.stopPropagation(); saveList(); detail = c.dataset.sp!; opts.onOpenDetail?.(detail); render(); host.scrollTop = 0; const sc = listScroll?.el; if (sc && sc !== host) sc.scrollTop = 0; };
       c.addEventListener('click', open);

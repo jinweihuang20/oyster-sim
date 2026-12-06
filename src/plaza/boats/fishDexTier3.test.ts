@@ -36,9 +36,9 @@ describe('魚類圖鑑：魚種、巨物', () => {
     const n3 = FISH_SPECIES.filter(s => s.tier === 3).length;
     const n2 = FISH_SPECIES.filter(s => s.tier === 2).length;
     expect((html.match(/fdxCard t3 no/g) || []).length).toBe(n3);
-    expect((html.match(/>巨物</g) || []).length).toBe(n3);
-    expect((html.match(/>傳說</g) || []).length).toBe(n2);
-    expect((html.match(/>稀有</g) || []).length).toBe(17);
+    expect((html.match(/fdxTier">巨物</g) || []).length).toBe(n3);
+    expect((html.match(/fdxTier">傳說</g) || []).length).toBe(n2);
+    expect((html.match(/fdxTier">稀有</g) || []).length).toBe(17);
     v.stop(false);
   });
   it('釣到巨物之後：名字、重量出現，卡片是 t3', () => {

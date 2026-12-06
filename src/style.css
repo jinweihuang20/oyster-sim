@@ -4800,6 +4800,12 @@ body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boat
 #fishDexBody[hidden]{display:none!important}
 .fdxHost .fdxNext{margin:2px 0 0;font-size:12px;font-weight:700;opacity:.75}
 .fdxHost .fdxHead{margin:6px 0 0;font-size:13px;font-weight:700;color:inherit;opacity:.85;font-variant-numeric:tabular-nums}
+.fdxHost .fdxFilt{display:flex;flex-direction:column;gap:6px;margin:8px 0 0}
+.fdxHost .fdxFiltRow{display:flex;flex-wrap:wrap;gap:5px}
+.fdxHost .fdxFiltChip{appearance:none;-webkit-appearance:none;box-sizing:border-box;margin:0;min-width:0;min-height:32px;padding:5px 9px;font:inherit;font-size:12px;line-height:1.2;font-weight:700;white-space:nowrap;border-radius:10px;cursor:pointer;color:#2a5a86;background:#fff;border:1.5px solid #c9d3dd;box-shadow:none}
+.fdxHost .fdxFiltChip.on{color:#fff;background:#2a5a86;border-color:#2a5a86;font-weight:800}
+.fdxHost .fdxFiltChip:focus-visible{outline:2px solid #2a5a86;outline-offset:1px}
+.fdxHost .fdxEmpty{margin:12px 0 0;font-size:13px;font-weight:700;color:inherit;opacity:.75}
 .fdxHost .fdxGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-top:8px}
 .fdxHost .fdxCard{position:relative;display:flex;flex-direction:column;gap:1px;padding:6px 8px 8px;border-radius:12px;background:#fff;border:1.5px solid #dbe4ec;color:#1d2b3a;cursor:pointer;text-align:left;min-width:0}
 .fdxHost .fdxCard:active{background:#eef4fa}
