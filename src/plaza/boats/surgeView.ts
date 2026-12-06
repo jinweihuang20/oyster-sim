@@ -1,14 +1,14 @@
 /**
  * 魚群湧現的畫面（fishSurge.ts 是純邏輯）：
  * - 海面：一片靜態白色浪花（一張貼圖，不動）＋中間一顆標示浮球（不動）
- * - 頂列正下方的一條細條（#pzTopStack 裡）：種類・地點・剩餘數量・倒數（每 0.25 秒更新文字，沒有動畫、沒有毛玻璃）；不在畫面中間、不蓋其他面板
+ * - 頂列正下方的一條細條（#pzTopStack 裡）：種類（效果短語）・地點・剩餘數量・倒數（每 0.25 秒更新文字，沒有動畫、沒有毛玻璃）；直式窄螢幕隱藏效果短語，避免溢出；不在畫面中間、不蓋其他面板
  * - 公告：預告／開始／巨物被釣到／結束用 toastTop
  * - 雷達標記：plazaRacks 透過 surgeRadar() 拿
  */
 import * as THREE from 'three';
 import { toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
-import { surgeEndMsg, surgeHudText, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeState } from './fishSurge';
+import { SURGE_KIND_EFFECT, SURGE_KIND_NAME, surgeEndMsg, surgeHudText, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeState } from './fishSurge';
 import type { SurgeEvt } from './boatNet';
 import { TOP_STACK_ID, syncTopStackVars } from './topStack';
 
@@ -80,8 +80,26 @@ function sync(now = Date.now()) {
   if (ph === 'over') { cur = null; dropMarker(); }
   else if (!V.g) { V.g = buildMarker(cur!); V.scene.add(V.g); }
   const s = cur ? surgeHudText(cur, now) : '';
-  if (s !== V.text) { const wasOn = !!V.text; V.text = s; V.hud.textContent = s; V.hud.classList.toggle('on', !!s); if (wasOn !== !!s) syncTopStackVars(); }
+  if (s !== V.text) {
+    const wasOn = !!V.text;
+    V.text = s;
+    fillSurgeHud(V.hud, cur, s);
+    V.hud.classList.toggle('on', !!s);
+    if (wasOn !== !!s) syncTopStackVars();
+  }
   V.hud.classList.toggle('warn', ph === 'warn');
+}
+
+/** 種類名後面加效果短語（.surgeHudFx）；窄畫面用 CSS 藏起來，文字本身不用 innerHTML，避免地點名稱被當成標記。 */
+function fillSurgeHud(hud: HTMLDivElement, st: SurgeState | null, text: string) {
+  hud.replaceChildren();
+  if (!st || !text) return;
+  const fx = `（${SURGE_KIND_EFFECT[st.kind]}）`;
+  const name = SURGE_KIND_NAME[st.kind];
+  const span = document.createElement('span');
+  span.className = 'surgeHudFx';
+  span.textContent = fx;
+  hud.append(name, span, text.slice(name.length + fx.length));
 }
 
 export function openSurgeView(scene: THREE.Scene, root: HTMLElement) {

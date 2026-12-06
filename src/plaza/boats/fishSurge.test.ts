@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HubConnectionState } from '@microsoft/signalr';
-import { normSurge, surgeHudText, surgePhaseAt, fmtSurgeClock, inSurge, surgeWarnMsg, surgeStartMsg, surgeStockMsg, surgeEndMsg, SURGE_FISH, SURGE_KIND_NAME, type SurgeState } from './fishSurge';
+import { normSurge, surgeHudText, surgePhaseAt, fmtSurgeClock, inSurge, surgeWarnMsg, surgeStartMsg, surgeStockMsg, surgeEndMsg, SURGE_FISH, SURGE_KIND_NAME, SURGE_KIND_EFFECT, type SurgeState } from './fishSurge';
 import { makeBoatNet, type SurgeEvt } from './boatNet';
 import { buildRadarMarks } from './rackRadar';
 import { FISH_SPECIES, FISH_DESC, fishModelIds } from './fishModel';
@@ -18,7 +18,7 @@ describe('魚群湧現：伺服器資料正規化', () => {
     const s = normSurge(wire(), 1_000_000)!;
     expect(s).toMatchObject({ id: 7, kind: 1, phase: 'on', x: -50, z: 0, r: 12, left: 18, max: 40, place: '碼頭棧橋外', near: true });
     expect(s.startAt).toBe(940_000); expect(s.endAt).toBe(1_300_000);
-    const P = normSurge({ Id: 2, Kind: 3, Phase: 'warn', X: -82, Z: 10, R: 14, Left: 10, Max: 10, Mul: 1, StartIn: 60_000, EndIn: 540_000, Place: '外海中段偏南', Near: false }, 0)!;
+    const P = normSurge({ Id: 2, Kind: 3, Phase: 'warn', X: -82, Z: 10, R: 14, Left: 15, Max: 15, Mul: 1, StartIn: 60_000, EndIn: 540_000, Place: '外海中段偏南', Near: false }, 0)!;
     expect(P).toMatchObject({ id: 2, kind: 3, phase: 'warn', r: 14, startAt: 60_000, endAt: 540_000 });
   });
   it('壞資料＝null（不認得的種類、沒有座標、沒有半徑）', () => {
@@ -34,11 +34,13 @@ describe('魚群湧現：倒數與剩餘數量', () => {
   it('預告中：顯示幾秒後開始；進行中：顯示「魚群 18／40」和剩餘時間；結束：空字串', () => {
     const w = s({ phase: 'warn', startAt: 45_000, endAt: 525_000, left: 40 });
     expect(surgePhaseAt(w, 0)).toBe('warn');
-    expect(surgeHudText(w, 0)).toBe('小魚群・碼頭棧橋外　0:45 後開始');
+    expect(surgeHudText(w, 0)).toBe('小魚群（咬餌超快）・碼頭棧橋外　0:45 後開始');
+    expect(surgeHudText(w, 0, true)).toBe('小魚群・碼頭棧橋外　0:45 後開始');
     // 開始事件晚到：時間到了就當進行中
     expect(surgePhaseAt(w, 46_000)).toBe('on');
     const on = s({ endAt: 372_000 });
-    expect(surgeHudText(on, 0)).toBe('小魚群・碼頭棧橋外　魚群 18／40　剩 6:12');
+    expect(surgeHudText(on, 0)).toBe('小魚群（咬餌超快）・碼頭棧橋外　魚群 18／40　剩 6:12');
+    expect(surgeHudText(on, 0, true)).toBe('小魚群・碼頭棧橋外　魚群 18／40　剩 6:12');
     expect(surgeHudText(on, 372_000)).toBe('');
     expect(surgePhaseAt(s({ left: 0 }), 0)).toBe('over');
   });
@@ -54,10 +56,13 @@ describe('魚群湧現：倒數與剩餘數量', () => {
     expect(inSurge(null, 0, 0)).toBe(false);
   });
   it('公告：預告／開始／結束都有；只有巨物被釣到才全服公告；不用表情符號', () => {
-    const big = s({ kind: 3, place: '南側外海', near: false, max: 10 });
+    const big = s({ kind: 3, place: '南側外海', near: false, max: 15 });
+    const pred = s({ kind: 2, place: '南側外海', near: false, max: 25 });
     const msgs = [surgeWarnMsg(s()), surgeStartMsg(big), surgeEndMsg(big, 'empty'), surgeEndMsg(big, 'time'), surgeEndMsg(big, 'admin')];
     expect(msgs[0]).toContain('約 1 分鐘後'); expect(msgs[0]).toContain('碼頭棧橋外'); expect(msgs[0]).toContain('岸上也拋得到');
-    expect(msgs[1]).toContain('巨物出沒'); expect(msgs[1]).toContain('共 10 條');
+    expect(msgs[1]).toBe('魚群湧現開始：「巨物出沒」（巨物現身），在南側外海，全服共 15 條，釣完就結束');
+    expect(surgeStartMsg(pred)).toBe('魚群湧現開始：「大魚覓食」（稀有、傳說魚變多），在南側外海，全服共 25 條，釣完就結束');
+    expect(surgeStartMsg(s())).toContain('（咬餌超快）');
     expect(msgs[2]).toContain('釣完');
     expect(surgeStockMsg({ surge: big, by: '阿明 #21140', fish: '絲鯊', kg: 123.45, tier: 3 })).toBe('阿明 #21140 在「巨物出沒」釣到絲鯊 123.5 公斤！');
     expect(surgeStockMsg({ surge: s(), by: 'a', fish: '四破', kg: 0.3, tier: 0 })).toBe('');
@@ -122,6 +127,9 @@ describe('魚群湧現限定魚', () => {
     expect(FISH_SPECIES.slice(62)).toEqual([{ id: 'muroaji', name: '四破', tier: 0 }, { id: 'binnaga', name: '長鰭鮪', tier: 2 }, { id: 'kurotogari', name: '絲鯊', tier: 3 }]);
     expect(Object.values(SURGE_FISH)).toEqual(ids);
     expect(SURGE_KIND_NAME[1]).toBe('小魚群');
+    expect(SURGE_KIND_NAME[2]).toBe('大魚覓食');
+    expect(SURGE_KIND_NAME[3]).toBe('巨物出沒');
+    expect(SURGE_KIND_EFFECT).toEqual({ 1: '咬餌超快', 2: '稀有、傳說魚變多', 3: '巨物現身' });
   });
   it('有模型、外觀說明（不寫季節／餌／地點／湧現）、標籤、出沒條件（線索寫「魚群湧現時才出現」）', () => {
     for (const id of ids) {
@@ -154,10 +162,14 @@ describe('魚群湧現畫面：靜態、不加毛玻璃', () => {
     const rules = css.split('\n').filter(l => l.includes('#surgeHud'));
     expect(rules.length).toBeGreaterThan(0);
     for (const r of rules) { expect(r).not.toContain('backdrop-filter'); expect(r).not.toMatch(/animation|transition/); }
+    expect(css).toMatch(/@media \(max-width:540px\)\{#surgeHud \.surgeHudFx\{display:none\}\}/);
+    expect(v).toContain('surgeHudFx');
   });
   it('白名單面板可以叫出／結束湧現', () => {
     const fw = read('../fireworks/plazaFireworks.ts');
     expect(fw).toContain("call('FishSurgeTrigger'");
     expect(fw).toContain("call('FishSurgeStop')");
+    expect(fw).toContain("'大魚覓食'");
+    expect(fw).not.toContain('掠食者');
   });
 });

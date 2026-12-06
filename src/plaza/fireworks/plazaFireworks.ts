@@ -411,7 +411,7 @@ const DRONE_DESC: Record<DroneMode, string> = {
 };
 
 // ---- 魚群湧現（測試用，跟煙火同一份白名單；伺服器 PlazaHub.Surge.cs 會再檢查一次） ----
-const SURGE_KINDS: readonly [number, string][] = [[0, '隨機'], [1, '小魚群'], [2, '掠食者追獵'], [3, '巨物出沒']];
+const SURGE_KINDS: readonly [number, string][] = [[0, '隨機'], [1, '小魚群'], [2, '大魚覓食'], [3, '巨物出沒']];
 const SURGE_NEARS: readonly [number, string][] = [[-1, '隨機'], [1, '靠岸'], [0, '外海']];
 const surgePick = { kind: 0, near: -1 };
 let surgeBusy = false;

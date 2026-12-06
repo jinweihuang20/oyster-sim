@@ -4,9 +4,11 @@
  * 舊伺服器沒有 FishSurgeState／Surge* 事件：什麼都不顯示（不提示、不報錯）。
  */
 
-/** 1 小魚群、2 掠食者追獵、3 巨物出沒 */
+/** 1 小魚群、2 大魚覓食（內部 kind 仍是 2）、3 巨物出沒 */
 export type SurgeKind = 1 | 2 | 3;
-export const SURGE_KIND_NAME: Record<SurgeKind, string> = { 1: '小魚群', 2: '掠食者追獵', 3: '巨物出沒' };
+export const SURGE_KIND_NAME: Record<SurgeKind, string> = { 1: '小魚群', 2: '大魚覓食', 3: '巨物出沒' };
+/** 橫幅、開始公告用的效果短語；窄畫面橫幅會拿掉，避免擠掉倒數 */
+export const SURGE_KIND_EFFECT: Record<SurgeKind, string> = { 1: '咬餌超快', 2: '稀有、傳說魚變多', 3: '巨物現身' };
 /** 湧現限定魚（伺服器 FishReq MinV=4）：每一種湧現各一種 */
 export const SURGE_FISH: Record<SurgeKind, string> = { 1: 'muroaji', 2: 'binnaga', 3: 'kurotogari' };
 
@@ -58,10 +60,12 @@ export function surgePhaseAt(s: SurgeState, now: number): 'warn' | 'on' | 'over'
   return 'on';
 }
 
-/** 頂端提示列：預告「小魚群・碼頭棧橋外　0:45 後開始」；進行中「小魚群・碼頭棧橋外　魚群 18／40　剩 6:12」 */
-export function surgeHudText(s: SurgeState, now: number): string {
+/** 頂端提示列。compact＝窄畫面，不加效果短語，避免把倒數擠掉。
+ * 預告「小魚群（咬餌超快）・碼頭棧橋外　0:45 後開始」；進行中再加「魚群 18／40　剩 6:12」。 */
+export function surgeHudText(s: SurgeState, now: number, compact = false): string {
   const ph = surgePhaseAt(s, now);
-  const head = `${SURGE_KIND_NAME[s.kind]}・${s.place || '海上'}`;
+  const fx = compact ? '' : `（${SURGE_KIND_EFFECT[s.kind]}）`;
+  const head = `${SURGE_KIND_NAME[s.kind]}${fx}・${s.place || '海上'}`;
   if (ph === 'over') return '';
   if (ph === 'warn') return `${head}　${fmtSurgeClock(s.startAt - now)} 後開始`;
   return `${head}　魚群 ${s.left}／${s.max}　剩 ${fmtSurgeClock(s.endAt - now)}`;
@@ -70,16 +74,11 @@ export function surgeHudText(s: SurgeState, now: number): string {
 /** 在範圍內（用餌的位置；這裡用船／人的位置當近似，給提示用） */
 export const inSurge = (s: SurgeState | null, x: number, z: number) => !!s && Math.hypot(x - s.x, z - s.z) <= s.r;
 
-const kindLine: Record<SurgeKind, string> = {
-  1: '小魚群：咬餌快很多，以普通魚為主',
-  2: '掠食者追獵：稀有和傳說的魚變多',
-  3: '巨物出沒：有一兩條巨物，先釣到先贏',
-};
 export function surgeWarnMsg(s: SurgeState) {
   return `魚群湧現預告：「${SURGE_KIND_NAME[s.kind]}」約 1 分鐘後在${s.place || '海上'}出現${s.near ? '（岸上也拋得到）' : ''}，雷達上有標記`;
 }
 export function surgeStartMsg(s: SurgeState) {
-  return `魚群湧現開始：${kindLine[s.kind]}，在${s.place || '海上'}，全服共 ${s.max} 條，釣完就結束`;
+  return `魚群湧現開始：「${SURGE_KIND_NAME[s.kind]}」（${SURGE_KIND_EFFECT[s.kind]}），在${s.place || '海上'}，全服共 ${s.max} 條，釣完就結束`;
 }
 /** 有人在湧現裡釣到魚：只有巨物要全服公告 */
 export function surgeStockMsg(e: { surge: SurgeState; by: string; fish: string; kg: number; tier: number }) {

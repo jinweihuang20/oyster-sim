@@ -81,7 +81,7 @@ function srvHours(): Record<string, number[]> {
     for (let h = 0.25; h < 24; h += 0.5) {
       let ok = false;
       for (const Deep of [true, false]) for (const Troll of [true, false]) for (const Spot of ['', 'toilet', 'islet']) for (const Surge of [0, 1, 2, 3]) {
-        // Surge：魚群湧現種類（0＝沒有、1 小魚群、2 掠食者追獵、3 巨物出沒）
+        // Surge：魚群湧現種類（0＝沒有、1 小魚群、2 大魚覓食、3 巨物出沒）
         const c = { Hour: h, Deep, Troll, Tide: true, NearRack: true, Dock: !Deep, Spot, V: 3.2, Surge };
         if (where(c, dawnDusk, n19, deepN, 3.0, 1, 2, 3)) ok = true;
       }

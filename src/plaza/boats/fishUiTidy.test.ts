@@ -74,6 +74,8 @@ describe('魚群湧現細條', () => {
     const stack = css.match(/\n#pzTopStack\{[^}]+\}/)?.[0] ?? '';
     expect(stack).toContain('flex-direction:column');
     expect(stack).toContain('top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 46px)');
+    expect(css).toContain('@media (max-width:540px){#surgeHud .surgeHudFx{display:none}}');
+    expect(surge).toContain('surgeHudFx');
   });
   it('其他浮動提示讀 --stk-b／--stk-h 往下讓', () => {
     expect(css).toContain('body.plazaBoating #boatNote{margin-top:var(--stk-h,0px)}');

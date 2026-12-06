@@ -168,7 +168,7 @@ export const FISH_REQ: Readonly<Record<string, FishReqHint>> = {
   shirowani: { hint: '白天海上那座馬桶旁，長牙外露的鯊魚會咬整條魚，也會追會反光的鐵板', when: '白天 08–16・壽島馬桶（不能拖釣）', time: 'day', items: ['mackerel', 'sunjig', 'slowjig'], speed: 'no' },
   // 2026-12-06 魚群湧現限定（伺服器 FishReq MinV=4）：時段不限，只有那一種魚群湧現的範圍內才有
   muroaji: { hint: '魚群湧現時才出現：「小魚群」裡成群的藍綠色小魚，搶著吃小蝦和會游的小假魚', when: '魚群湧現・「小魚群」範圍內（任何時段）', time: 'any', items: ['shrimp', 'oyster', 'minnow', 'vib'] },
-  binnaga: { hint: '魚群湧現時才出現：「掠食者追獵」裡追著小魚衝的長胸鰭鮪魚，愛咬會游、會閃的假魚', when: '魚群湧現・「掠食者追獵」範圍內（任何時段）', time: 'any', items: ['minnow', 'vib', 'jig', 'stickbait', 'trollskirt', 'flyfish'] },
+  binnaga: { hint: '魚群湧現時才出現：「大魚覓食」裡追著小魚衝的長胸鰭鮪魚，愛咬會游、會閃的假魚', when: '魚群湧現・「大魚覓食」範圍內（任何時段）', time: 'any', items: ['minnow', 'vib', 'jig', 'stickbait', 'trollskirt', 'flyfish'] },
   kurotogari: { hint: '魚群湧現時才出現：「巨物出沒」裡繞著魚群打轉的灰色大鯊魚，聞到整條魚的血味就會過來', when: '魚群湧現・「巨物出沒」範圍內（任何時段）', time: 'any', items: ['mackerel', 'stickbait', 'trollskirt', 'flyfish', 'slowjig'] },
 };
 /** 釣過／到過對的時段地點：明確出沒條件 */
