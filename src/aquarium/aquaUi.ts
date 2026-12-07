@@ -4,7 +4,7 @@
  * 舊伺服器／沒網路：面板照開，說明原因，不會壞。
  */
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand, type AquaRes } from './aquaNet';
-import { aquaErrText, aquaOrder, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_NAME, TIER_NAME, type Aqua } from './aquaLogic';
+import { aquaErrText, aquaOrder, expandConfirmText, expandOffer, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_NAME, TIER_NAME, type Aqua } from './aquaLogic';
 import { mountAqua3d, type AquaView } from './aqua3d';
 
 export type AquaDeps = {
@@ -25,6 +25,7 @@ let view: AquaView | null = null;
 let aqua: Aqua | null = null;
 let busy = false;
 let confirmId: number | null = null;
+let expandAsk = false;
 /** 從圖鑑打開的：關閉後回到圖鑑「魚類」分頁 */
 let fromDex = false;
 let platesOn = false;
@@ -57,7 +58,7 @@ export function closeAquarium() {
   const back = fromDex;
   fromDex = false;
   view?.stop(); view = null;
-  box?.remove(); box = null; confirmId = null;
+  box?.remove(); box = null; confirmId = null; expandAsk = false;
   syncPbd();
   if (back) restoreDex();
 }
@@ -82,6 +83,7 @@ export function openAquarium() {
     <p class="aqTip">拖曳旋轉、雙指或滾輪縮放；點魚或清單跟拍，再點一次回全景。全景預設不顯示名牌。</p>
     <p class="aqStat">讀取中…</p><p class="aqHunger" hidden></p>
     <div class="aqActs"><button type="button" class="aqFeed">餵食</button><button type="button" class="aqExpand">擴充</button></div>
+    <div class="aqExpAsk" hidden><p class="aqExpAskT"></p><button type="button" class="aqExpYes">確定擴充</button><button type="button" class="aqExpNo">取消</button></div>
     <p class="aqFeedHint"></p>
     <ul class="aqList"></ul>
     <button type="button" class="aqClose">關閉</button>
@@ -90,7 +92,9 @@ export function openAquarium() {
   const q = <T extends HTMLElement>(s: string) => box!.querySelector<T>(s)!;
   box.querySelectorAll<HTMLButtonElement>('.aqClose').forEach(b => b.onclick = closeAquarium);
   q<HTMLButtonElement>('.aqFeed').onclick = () => void feed();
-  q<HTMLButtonElement>('.aqExpand').onclick = () => void expand();
+  q<HTMLButtonElement>('.aqExpand').onclick = () => askExpand();
+  q<HTMLButtonElement>('.aqExpYes').onclick = () => void doExpand();
+  q<HTMLButtonElement>('.aqExpNo').onclick = () => { expandAsk = false; paint(); };
   q<HTMLButtonElement>('.aqBack').onclick = () => { view?.follow(null); syncFollow(); };
   q<HTMLButtonElement>('.aqPlatesBtn').onclick = () => {
     platesOn = !platesOn; savePlatesOn(platesOn); view?.setPlatesAll(platesOn); syncPlatesBtn();
@@ -144,8 +148,9 @@ function paint(note = '') {
   const list = box.querySelector<HTMLUListElement>('.aqList')!;
   if (!aqua) {
     stat.textContent = note || '讀取中…'; hun.hidden = true; feedB.disabled = expB.disabled = true; list.innerHTML = '';
-    hint.hidden = !note; hint.textContent = note ? '' : '';
-    if (note) hint.hidden = true;
+    hint.hidden = true;
+    const ask = box.querySelector<HTMLElement>('.aqExpAsk'); if (ask) ask.hidden = true;
+    expB.hidden = false; expB.textContent = '擴充';
     view?.setFish([], 0); return;
   }
   const a = aqua, n = a.fish.length;
@@ -158,9 +163,19 @@ function paint(note = '') {
   feedB.textContent = h.btn;
   hint.hidden = false;
   hint.textContent = h.note;
-  const up = a.lv < a.caps.length - 1 ? a.upCost[a.lv] : undefined;
-  expB.hidden = up == null;
-  if (up != null) { expB.textContent = `擴充到 ${a.caps[a.lv + 1]} 尾（${fmtMoney(up)}）`; expB.disabled = busy || D.money() < up; }
+  const off = expandOffer(a, D.money());
+  expB.hidden = false;
+  expB.textContent = off.btn;
+  expB.disabled = busy || off.disabled;
+  const ask = box.querySelector<HTMLElement>('.aqExpAsk')!;
+  if (expandAsk && off.kind === 'ok') {
+    ask.hidden = false;
+    ask.querySelector('.aqExpAskT')!.textContent = expandConfirmText(off);
+    expB.disabled = true;
+  } else {
+    if (off.kind !== 'ok') expandAsk = false;
+    ask.hidden = true;
+  }
   view?.setFish(a.fish, a.hungry);
   view?.setPlatesAll(platesOn);
   list.innerHTML = aquaOrder(a.fish).map(f => `<li data-id="${f.id}" class="t${f.tier}${f.gold ? ' gold' : ''}" role="button" tabindex="0">
@@ -201,14 +216,24 @@ async function release(id: number) {
   await run(aquaRelease(D.pid(), id), () => `${f?.name ?? '魚'}放回海裡了`);
 }
 
-async function expand() {
+function askExpand() {
   if (!D || !aqua || busy) return;
-  const lv = aqua.lv + 1, cost = aqua.upCost[aqua.lv];
-  if (cost == null) return;
-  if (D.money() < cost) { D.toast(aquaErrText('money')); return; }
-  await run(aquaExpand(D.pid(), lv), r => {
-    const c = Math.max(0, Math.floor(r.cost ?? cost));
-    D!.spend(c, 'aquaUp');
-    return `魚缸擴充好了，可以養 ${aqua?.cap ?? ''} 尾`;
+  const off = expandOffer(aqua, D.money());
+  if (off.disabled) {
+    if (off.kind === 'need') D.toast(aquaErrText('money'));
+    return;
+  }
+  expandAsk = true; paint();
+}
+async function doExpand() {
+  if (!D || !aqua || busy) return;
+  const off = expandOffer(aqua, D.money());
+  if (off.kind !== 'ok') { expandAsk = false; paint(); if (off.kind === 'need') D.toast(aquaErrText('money')); return; }
+  expandAsk = false;
+  const r = await run(aquaExpand(D.pid(), off.toLv), r => {
+    const c = Math.max(0, Math.floor(r.cost ?? off.cost));
+    if (c && !D!.spend(c, 'aquaUp')) return '魚缸已擴充，但錢包扣款失敗，請再確認餘額';
+    return `魚缸擴充好了，可以養 ${aqua?.cap ?? off.toCap} 尾`;
   });
+  if (!r.ok) { /* run() 已用中文顯示原因 */ }
 }

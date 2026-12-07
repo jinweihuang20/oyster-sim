@@ -150,3 +150,22 @@ export const aquaOrder = (fish: readonly AquaFish[]) => [...fish].sort((a, b) =>
 export const TIER_NAME = ['普通', '稀有', '傳說', '巨物'];
 /** 銘牌文字（真名、公斤、金色） */
 export const plateText = (f: AquaFish) => `${f.gold ? '金色 ' : ''}${f.name}・${fmtKg(f.kg)} kg`;
+
+/**
+ * 伺服器 UpCost 是「還沒買的下一級起」的價錢，不是依 lv 對位的完整表。
+ * 例：lv=0 容量 8 → [8000, 20000]；lv=1 容量 12 → [20000]；lv=2 已滿 → []。
+ * 取下一級價錢要用 upCost[0]，不能用 upCost[lv]（第二段會拿到空的，按鈕失效）。
+ */
+export type ExpandOffer =
+  | { kind: 'max'; btn: string; disabled: true }
+  | { kind: 'need'; btn: string; disabled: true; cost: number; toLv: number; toCap: number }
+  | { kind: 'ok'; btn: string; disabled: false; cost: number; toLv: number; toCap: number };
+export function expandOffer(a: Pick<Aqua, 'lv' | 'cap' | 'caps' | 'upCost'>, money: number): ExpandOffer {
+  const toLv = a.lv + 1;
+  const cost = a.upCost[0];
+  const toCap = a.caps[toLv];
+  if (a.lv >= a.caps.length - 1 || cost == null || toCap == null) return { kind: 'max', btn: '已達上限', disabled: true };
+  if (money < cost) return { kind: 'need', btn: `需要 ${fmtMoney(cost)}`, disabled: true, cost, toLv, toCap };
+  return { kind: 'ok', btn: `擴充到 ${toCap} 尾（${fmtMoney(cost)}）`, disabled: false, cost, toLv, toCap };
+}
+export const expandConfirmText = (o: { cost: number; toCap: number }) => `花 ${fmtMoney(o.cost)} 把魚缸擴充到 ${o.toCap} 尾？`;

@@ -5540,8 +5540,12 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
 #aquaPanel .aqTip{margin:6px 0 0;font-size:12px;opacity:.75}
 #aquaPanel .aqStat{margin:8px 0 2px;font-weight:700}
 #aquaPanel .aqHunger{margin:2px 0;color:#b8571c;font-size:14px}
+#aquaPanel [hidden]{display:none!important}
 #aquaPanel .aqActs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
 #aquaPanel .aqActs button{padding:8px 14px;font-size:14px}
+#aquaPanel .aqExpAsk{margin:6px 0 8px;padding:8px;border:1px solid rgba(0,0,0,.18);border-radius:8px;text-align:center}
+#aquaPanel .aqExpAskT{margin:0 0 6px;font-size:14px}
+#aquaPanel .aqExpAsk button{margin:0 4px;padding:6px 12px;font-size:14px}
 #aquaPanel .aqList{list-style:none;margin:6px 0 10px;padding:0;text-align:left;max-height:32vh;overflow:auto}
 #aquaPanel .aqList li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 8px;border-bottom:1px solid rgba(0,0,0,.18);cursor:pointer}
 #aquaPanel .aqList li.on{background:rgba(64,150,200,.22)}

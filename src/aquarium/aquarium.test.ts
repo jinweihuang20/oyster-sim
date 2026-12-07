@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaErrText, plateText, OYSTER_DAY, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua } from './aquaLogic';
+import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, expandOffer, expandConfirmText, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaErrText, plateText, OYSTER_DAY, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua } from './aquaLogic';
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand } from './aquaNet';
 import { fishLenM } from '../plaza/boats/fishHoist';
 import { fishGearBodyHtml } from '../plaza/boats/plazaFish';
@@ -227,5 +227,38 @@ describe('水族箱鏡頭（全景與跟拍同一套球座標）', () => {
     almost(a.x / lenA, b.x / lenB);
     almost(a.y / lenA, b.y / lenB);
     almost(a.z / lenA, b.z / lenB);
+  });
+});
+
+describe('水族箱擴充價錢（伺服器 upCost 是剩餘價錢，不是依等級對位）', () => {
+  const base = { cap: 8, caps: [8, 12, 16], fed: '', today: '', hungry: 0, fish: [] as Aqua['fish'] };
+  it('第一段：lv 0、upCost[0] 是 8000，可擴到 12 尾', () => {
+    const o = expandOffer({ ...base, lv: 0, cap: 8, upCost: [8000, 20000] }, 8000);
+    expect(o).toMatchObject({ kind: 'ok', disabled: false, cost: 8000, toLv: 1, toCap: 12 });
+    expect(o.btn).toContain('12 尾'); expect(o.btn).toContain('$8,000');
+  });
+  it('第二段（12 尾再擴到 16）：不能用 upCost[lv]，要用剩餘價錢的第一筆', () => {
+    const a = { ...base, lv: 1, cap: 12, upCost: [20000] };
+    expect(a.upCost[a.lv]).toBeUndefined(); // 舊寫法會讓按鈕失效、按了沒反應
+    const o = expandOffer(a, 20000);
+    expect(o).toMatchObject({ kind: 'ok', disabled: false, cost: 20000, toLv: 2, toCap: 16 });
+    expect(o.btn).toBe('擴充到 16 尾（$20,000）');
+    expect(expandConfirmText(o as { cost: number; toCap: number })).toBe('花 $20,000 把魚缸擴充到 16 尾？');
+  });
+  it('後台改價也照伺服器回的剩餘價錢（例如 16000）', () => {
+    const o = expandOffer({ ...base, lv: 1, cap: 12, upCost: [16000] }, 16000);
+    expect(o).toMatchObject({ kind: 'ok', cost: 16000, toLv: 2, toCap: 16 });
+    expect(o.btn).toContain('$16,000');
+  });
+  it('錢不夠：鈕變灰，寫需要多少錢', () => {
+    const o = expandOffer({ ...base, lv: 1, cap: 12, upCost: [20000] }, 19999);
+    expect(o).toMatchObject({ kind: 'need', disabled: true, cost: 20000 });
+    expect(o.btn).toBe('需要 $20,000');
+  });
+  it('已達 16 尾：寫已達上限', () => {
+    const o = expandOffer({ ...base, lv: 2, cap: 16, upCost: [] }, 99999);
+    expect(o).toMatchObject({ kind: 'max', disabled: true });
+    expect(o.btn).toBe('已達上限');
+    expect(expandOffer({ ...base, lv: 2, cap: 16, upCost: [20000] }, 99999).kind).toBe('max');
   });
 });

@@ -44,10 +44,10 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
   const boxGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(TANK.w, TANK.h, TANK.d)), lineMat = new THREE.LineBasicMaterial({ color: 0x9fd8ec, transparent: true, opacity: 0.55 });
   own.push(boxGeo, lineMat);
   add(new THREE.LineSegments(boxGeo, lineMat)).position.set(0, TANK.h / 2, 0);
+  // 只要缸底基座，不要缸頂蓋板（從上方看會擋住魚）
   const frameGeo = new THREE.BoxGeometry(TANK.w + 0.3, TANK.wall, TANK.d + 0.3), frameMat = new THREE.MeshLambertMaterial({ color: 0x2b3238 });
   own.push(frameGeo, frameMat);
   add(new THREE.Mesh(frameGeo, frameMat)).position.set(0, -TANK.wall / 2, 0);
-  add(new THREE.Mesh(frameGeo, frameMat)).position.set(0, TANK.h + TANK.wall / 2, 0);
   const rockGeo = new THREE.DodecahedronGeometry(1, 0), rockMat = new THREE.MeshLambertMaterial({ color: 0x5d6660 });
   own.push(rockGeo, rockMat);
   for (const [x, z, s] of [[-4.6, -2.2, 0.8], [-3.9, -2.5, 0.5], [4.2, -2.1, 0.95], [1.2, -2.6, 0.45], [5.2, 1.8, 0.4]]) {
