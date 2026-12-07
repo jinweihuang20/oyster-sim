@@ -32,7 +32,7 @@ import {
 } from './boatAutopilot';
 import type { RadarPlayer } from './rackRadar';
 import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishApNeedsTrollSpeed, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow, fishPhaseNow, fishLureOut } from './plazaFish';
-import { TOP_STACK_ID, syncTopStackVars, clearTopStackVars, plazaTopStackKind, applyPlazaTopStackKind } from './topStack';
+import { TOP_STACK_ID, syncTopStackVars, clearTopStackVars, plazaTopStackKind, applyPlazaTopStackKind, plazaTopHudFlags } from './topStack';
 import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT, isLure, keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP, trollChipVisible, apPanelCat, apPanelShown, type ApPanelCat, type ItemKey } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
@@ -303,9 +303,9 @@ function syncUi() {
   document.body.classList.toggle('plazaSwimming', mode === 'swim');
   refreshTopStackPos();
 }
-/** 魚群細條與自駕列共用：走路／乘客上移，釣魚或自己開船維持在頂列鈕下方。 */
+/** 魚群細條與自駕列共用：依畫面上看得見的釣魚列／船貨決定位置，不只看「在船上」。 */
 export function refreshTopStackPos() {
-  applyPlazaTopStackKind(plazaTopStackKind({ fishing: document.body.classList.contains('plazaFishing'), driving: mode === 'boat' && mySeat === 0 }));
+  applyPlazaTopStackKind(plazaTopStackKind(plazaTopHudFlags()));
 }
 let actStackT = 0;
 /** 右下所有操作鈕排成同一欄（由下往上：動作、藥品…跳水、丟殼、抽一口、釣魚操作、釣魚／蚵棚欄），一顆接一顆不會疊 */

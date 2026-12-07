@@ -4640,13 +4640,15 @@ body.tideOn #tidePill{display:flex}
 @media (max-width:380px){#boatAp{gap:3px;padding:3px 4px;font-size:11px}#boatAp .bapToggle,#boatAp .bapChip{padding:5px 5px}#boatAp .bapGrp{gap:2px}}
 body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 118px)}
 /* 開船時船貨跟離開／地圖同一排置中；游泳提示在離開鈕下方；雷達在船速框下面留出間距 */
-body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 48px)}
+body.plazaBoating #boatNote{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 48px),calc(var(--stk-b,0px) + 6px))}
 body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px))}
 @media (pointer:coarse){#boatUi .key{display:none}}
 /* 魚群湧現：頂列附近的一條細條（住在 #pzTopStack 裡，跟自動駕駛列同一欄由上往下排，不會蓋到別的面板）。靜態，不用毛玻璃；上移／下移只做短的 top transition */
 #pzTopStack{position:absolute;z-index:4;left:calc(var(--sa-left,0px) + 8px);right:calc(var(--sa-right,0px) + 8px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 46px);display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;transition:top .18s ease}
-/* 走路／游泳／乘客：跟離開／地圖鈕同一列；左右內縮避免蓋到常駐鈕（自動駕駛列此時不會出現） */
+/* 沒有釣魚列、沒有船貨：跟離開／地圖鈕同一列；左右內縮避免蓋到常駐鈕 */
 #pzTopStack.stkUp{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px));padding-left:96px;padding-right:12px;box-sizing:border-box}
+/* 沒有釣魚列、有置中船貨、螢幕夠寬：同一列靠右，用釣魚工具列空出來的位置，不留空白給還沒出現的釣魚列 */
+#pzTopStack.stkUp.stkEnd{padding-left:0;padding-right:10px;align-items:flex-end;left:max(calc(var(--sa-left,0px) + 96px),50%);box-sizing:border-box}
 @media (prefers-reduced-motion:reduce){#pzTopStack{transition:none}}
 #surgeHud{display:none;box-sizing:border-box;max-width:100%;height:24px;line-height:22px;padding:0 12px;border-radius:12px;background:#0e343c;border:1px solid rgba(150,240,230,.55);color:#dffaf6;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #surgeHud.on{display:block}
@@ -4655,7 +4657,7 @@ body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58p
 #surgeHud .surgeHudFx{font-weight:700}
 /* 直式手機（360～540）隱藏效果短語，避免把倒數擠出 24px 細條；較寬畫面才顯示 */
 @media (max-width:540px){#surgeHud .surgeHudFx{display:none}}
-@media (max-height:500px){#pzTopStack{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px)}#pzTopStack.stkUp{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px));padding-left:88px}#surgeHud{height:22px;line-height:20px;font-size:11px;padding:0 10px}}
+@media (max-height:500px){#pzTopStack{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px)}#pzTopStack.stkUp{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px));padding-left:88px}#pzTopStack.stkUp.stkEnd{padding-left:0;padding-right:8px;left:max(calc(var(--sa-left,0px) + 88px),50%)}#surgeHud{height:22px;line-height:20px;font-size:11px;padding:0 10px}}
 @media (max-height:500px){
   #boatUi .boatBtn{padding:9px 14px!important;font-size:14px;border-radius:14px!important}
   #boatAct{bottom:calc(var(--sa-bottom,0px) + 96px)}
@@ -4663,13 +4665,13 @@ body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58p
   #boatDive{bottom:calc(var(--sa-bottom,0px) + 64px)}
   #boatNote{top:calc(var(--sa-top,0px) + 48px);font-size:12px}
   #boatSpd{font-size:12px;padding:4px 8px;top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 40px)}
-  body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px)}
+  body.plazaBoating #boatNote{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px),calc(var(--stk-b,0px) + 6px))}
   body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px))}
   body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 104px)}
 }
 @media (pointer:coarse) and (orientation:landscape){
   #boatSpd{left:calc(var(--sa-left,0px) + 8px);top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 42px);font-size:12px;padding:4px 8px}
-  body.plazaBoating #boatNote{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px)}
+  body.plazaBoating #boatNote{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 44px),calc(var(--stk-b,0px) + 6px))}
   body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px))}
   body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 104px)}
 }
@@ -5437,17 +5439,20 @@ body.uiCovered #fwBtn,body.uiCovered #fwPick,body.fishReplayOn #fwBtn,body.fishR
 
 /* ---------- 頂端堆疊（#pzTopStack：魚群細條、自動駕駛列）下方的東西往下讓 ----------
    plazaBoats 量堆疊底緣寫成 --stk-b（距畫面頂），高度＋10 寫成 --stk-h；堆疊沒有內容時兩個都是 0，版面跟以前一樣。 */
-body.plazaBoating #boatNote{margin-top:var(--stk-h,0px)}
+body.plazaBoating #boatNote{margin-top:0}
 body:is(.plazaMode,.plazaRoam) #hint{top:max(var(--pz-hint-top, calc(var(--sa-top) + 96px)),calc(var(--stk-b,0px) + 6px))!important}
 /* 窄螢幕：堆疊（自動駕駛列最寬約 320px）在窄螢幕幾乎佔滿一整列，左上的船速框、雷達改排在它下面 */
-@media (max-width:900px){body #boatSpd{margin-top:var(--stk-h,0px)}}
+@media (max-width:900px){body #boatSpd{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 42px),calc(var(--stk-b,0px) + 6px));margin-top:0}}
 @media (max-width:620px) and (orientation:portrait){body.plazaBoating #boatRadar{margin-top:var(--stk-h,0px)}}
 /* 很矮的橫放手機（約 340px 高以下，例如 Safari 橫放 iPhone SE）：堆疊靠左，讓出右邊給拋竿鈕上方的狀態卡 */
 @media (max-height:340px){
   #pzTopStack{align-items:flex-start}
+  #pzTopStack.stkUp.stkEnd{align-items:flex-end}
   body.plazaBoating #boatRadar{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 104px),calc(var(--stk-b,0px) + 6px))}
-  /* 拖釣船速框改放頂列那排、離開／地圖鈕右邊（釣魚時那一排中間是空的），不佔左側搖桿上方的位置 */
+  /* 拖釣船速框改放頂列那排、離開／地圖鈕右邊（釣魚時／堆疊在下方時那一排中間是空的），不佔左側搖桿上方的位置 */
   body #boatSpd{margin-top:0;top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px));left:calc(var(--sa-left,0px) + 96px)}
+  /* 堆疊也在頂列置中時（船上未釣魚、沒船貨），船速改到堆疊下面，避免跟提示／自駕列疊在同一格 */
+  body:has(#pzTopStack.stkUp:not(.stkEnd)) #boatSpd{top:max(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)),calc(var(--stk-b,0px) + 6px));left:calc(var(--sa-left,0px) + 10px)}
   body #boatSpd .bspTip{display:none!important}
 }
 

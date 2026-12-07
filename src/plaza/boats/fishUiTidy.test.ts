@@ -78,7 +78,8 @@ describe('魚群湧現細條', () => {
     expect(surge).toContain('surgeHudFx');
   });
   it('其他浮動提示讀 --stk-b／--stk-h 往下讓', () => {
-    expect(css).toContain('body.plazaBoating #boatNote{margin-top:var(--stk-h,0px)}');
+    expect(css).toContain('body.plazaBoating #boatNote{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 48px),calc(var(--stk-b,0px) + 6px))}');
+    expect(css).toContain('body.plazaBoating #boatNote{margin-top:0}');
     expect(css).toMatch(/#hint\{top:max\(var\(--pz-hint-top[^;]*--stk-b/);
     expect(css).toMatch(/#rewardToasts\{position:fixed;left:50%;top:max\([^;]*--stk-b/);
     expect(fish).toContain('topStackBox().bottom');
