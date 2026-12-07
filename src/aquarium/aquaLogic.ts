@@ -148,6 +148,16 @@ export function orbitCam(target: CamVec, yaw: number, pitch: number, dist: numbe
 /** 列表排序：巨物、傳說先，同級大的先 */
 export const aquaOrder = (fish: readonly AquaFish[]) => [...fish].sort((a, b) => b.tier - a.tier || b.kg - a.kg || a.id - b.id);
 export const TIER_NAME = ['普通', '稀有', '傳說', '巨物'];
+/** 清單分區（跟釣魚圖鑑同順序）：普通→稀有→傳說→巨物；區內金色先、再重的先；沒有魚的分區不出現 */
+export type AquaGroup = { tier: number; name: string; fish: AquaFish[] };
+export function aquaGroups(fish: readonly AquaFish[]): AquaGroup[] {
+  const out: AquaGroup[] = [];
+  for (let t = 0; t < TIER_NAME.length; t++) {
+    const fs = fish.filter(f => f.tier === t).sort((a, b) => Number(b.gold) - Number(a.gold) || b.kg - a.kg || a.id - b.id);
+    if (fs.length) out.push({ tier: t, name: TIER_NAME[t], fish: fs });
+  }
+  return out;
+}
 /** 銘牌文字（真名、公斤、金色） */
 export const plateText = (f: AquaFish) => `${f.gold ? '金色 ' : ''}${f.name}・${fmtKg(f.kg)} kg`;
 

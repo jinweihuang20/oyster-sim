@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, expandOffer, expandConfirmText, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaErrText, plateText, OYSTER_DAY, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua } from './aquaLogic';
+import { readFileSync } from 'node:fs';
+import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, expandOffer, expandConfirmText, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaGroups, aquaErrText, plateText, OYSTER_DAY, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua, type AquaFish } from './aquaLogic';
 import { habitOf, isBenthic, habitYRange, clampInTank, pushOutRocks, steerOffGlass, TANK_ROCKS, WATER_TOP, sandShadow, stepFood, foodTarget, foodEaten } from './aquaHabit';
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand } from './aquaNet';
 import { fishLenM } from '../plaza/boats/fishHoist';
@@ -21,6 +22,25 @@ describe('水族箱資料', () => {
   });
   it('列表：巨物先、同級大的先', () => {
     expect(aquaOrder(normAqua(srv)!.fish).map(f => f.id)).toEqual([3, 1]);
+  });
+  it('分區順序跟圖鑑一樣，普通→稀有→傳說→巨物；區內金色先、再重的先', () => {
+    const f = (o: Partial<AquaFish> & Pick<AquaFish, 'id' | 'tier' | 'kg'>): AquaFish => ({
+      sp: 'x', name: '魚', gold: false, val: 0, at: 0, ...o,
+    });
+    expect(aquaGroups([])).toEqual([]);
+    const g = aquaGroups([
+      f({ id: 1, name: '小傳說', tier: 2, kg: 2 }),
+      f({ id: 2, name: '大普通', tier: 0, kg: 3 }),
+      f({ id: 3, name: '小普通', tier: 0, kg: 1 }),
+      f({ id: 4, name: '金普通', tier: 0, kg: 0.5, gold: true }),
+      f({ id: 5, name: '巨物', tier: 3, kg: 40 }),
+      f({ id: 6, name: '稀有', tier: 1, kg: 5 }),
+    ]);
+    expect(g.map(x => x.name)).toEqual(['普通', '稀有', '傳說', '巨物']);
+    expect(g.map(x => x.fish.map(y => y.id))).toEqual([[4, 2, 3], [6], [1], [5]]);
+  });
+  it('沒有魚的分區不會出現', () => {
+    expect(aquaGroups([{ id: 1, sp: 'gt', name: '浪人鰺', tier: 3, kg: 40, gold: false, val: 0, at: 0 }]).map(x => x.tier)).toEqual([3]);
   });
   it('銘牌寫真名、公斤、金色', () => {
     expect(plateText(normAqua(srv)!.fish[0])).toBe('金色 浪人鰺・40.5 kg');
@@ -320,5 +340,50 @@ describe('水族箱習性（避壁、底棲、不出缸）', () => {
     expect(f.vy).toBe(0);
     expect(foodTarget({ x: 0, y: 2, z: 0 }, [f], 3)).toMatchObject({ x: 0, z: 0 });
     expect(foodEaten({ x: 0, y: f.y, z: 0 }, f, 0.3)).toBe(true);
+  });
+});
+
+describe('水族箱畫面：分區清單與單一捲動', () => {
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('./aquaUi.ts', import.meta.url), 'utf8');
+  const aquaCss = css.slice(css.indexOf('我的水族箱（aquarium/aquaUi.ts）'), css.indexOf('釣獲提示：留下來養'));
+  it('直向手機魚缸高度是 min(44vh, 340px)，不是舊的 52vh 或更矮的 36vh', () => {
+    expect(aquaCss).toMatch(/#aquaPanel \.aqStage\{[^}]*height:min\(44vh,340px\)/);
+    expect(aquaCss).not.toMatch(/min\(52vh,400px\)/);
+    expect(aquaCss).not.toMatch(/min\(36vh,280px\)/);
+  });
+  it('只有 .aqList 在捲，並有慣性、contain、pan-y；外框 overflow hidden', () => {
+    expect(aquaCss).toMatch(/#aquaPanel \.aqList\{[^}]*overflow-y:auto/);
+    expect(aquaCss).toMatch(/#aquaPanel \.aqList\{[^}]*-webkit-overflow-scrolling:touch/);
+    expect(aquaCss).toMatch(/#aquaPanel \.aqList\{[^}]*overscroll-behavior:contain/);
+    expect(aquaCss).toMatch(/#aquaPanel \.aqList\{[^}]*touch-action:pan-y/);
+    expect(aquaCss).not.toMatch(/#aquaPanel \.aqList\{[^}]*max-height:32vh/);
+    expect(aquaCss).toMatch(/#aquaPanel\.panel\.sheet\.show\{[^}]*overflow:hidden!important/);
+    expect(aquaCss).toMatch(/#aquaPanel\.panel\.sheet\.show>\.pb\.aqBody\{[^}]*overflow:hidden!important/);
+  });
+  it('分區標題 sticky，電腦／橫向改成左缸右清單', () => {
+    expect(aquaCss).toMatch(/#aquaPanel \.aqSecH\{[^}]*position:sticky/);
+    expect(aquaCss).toMatch(/@media \(orientation:landscape\),\(pointer:fine\)\{/);
+    expect(aquaCss).toMatch(/#aquaPanel\.panel\.sheet\.show>\.pb\.aqBody\{flex-direction:row/);
+    expect(aquaCss).toMatch(/#aquaPanel \.aqStage\{flex:1 1 auto;height:auto/);
+  });
+  it('重畫列表會先記住再還原捲動位置', () => {
+    expect(ui).toMatch(/const top = list\.scrollTop/);
+    expect(ui).toMatch(/list\.scrollTop = top/);
+    expect(ui).toMatch(/requestAnimationFrame\(put\)/);
+  });
+  it('空缸和連線失敗會在列表區寫說明', () => {
+    expect(ui).toMatch(/魚缸裡還沒有魚。出海釣到時，選「留下來養」就會出現在這裡。/);
+    expect(ui).toMatch(/aqEmpty.*note \|\| '讀取中…'/);
+  });
+  it('列表用分區卡片，放生確認還在', () => {
+    expect(ui).toMatch(/aquaGroups\(a\.fish\)/);
+    expect(ui).toMatch(/class="aqSecH"/);
+    expect(ui).toMatch(/class="aqCard/);
+    expect(ui).toMatch(/class="aqRelYes"/);
+    expect(ui).toMatch(/class="aqRelNo"/);
+  });
+  it('新樣式不加 backdrop-filter，也不改其他 sheet', () => {
+    expect(aquaCss).not.toMatch(/backdrop-filter/);
   });
 });

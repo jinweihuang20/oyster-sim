@@ -4,7 +4,7 @@
  * 舊伺服器／沒網路：面板照開，說明原因，不會壞。
  */
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand, type AquaRes } from './aquaNet';
-import { aquaErrText, aquaOrder, expandConfirmText, expandOffer, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_NAME, TIER_NAME, type Aqua } from './aquaLogic';
+import { aquaErrText, aquaGroups, expandConfirmText, expandOffer, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_NAME, TIER_NAME, type Aqua } from './aquaLogic';
 import { mountAqua3d, type AquaView } from './aqua3d';
 
 export type AquaDeps = {
@@ -75,18 +75,24 @@ export function openAquarium() {
   box.id = 'aquaPanel'; box.className = 'panel sheet show';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '我的水族箱');
   box.innerHTML = `<div class="ph"><h2>我的水族箱</h2><button type="button" class="px aqClose" aria-label="關閉">✕</button></div>
-    <div class="pb">
+    <div class="pb aqBody">
+    <div class="aqLeft">
     <div class="aqStage"><canvas class="aqCv" aria-label="魚缸 3D，拖曳旋轉、雙指或滾輪縮放、點魚跟拍"></canvas><div class="aqPlates"></div>
       <button type="button" class="aqBack" hidden>回全景</button>
       <button type="button" class="aqPlatesBtn" aria-pressed="false">顯示名牌</button>
       <p class="aqNo3d" hidden>這台裝置看不到 3D，清單照常可以用</p></div>
     <p class="aqTip">拖曳旋轉、雙指或滾輪縮放；點魚或清單跟拍，再點一次回全景。全景預設不顯示名牌。</p>
+    </div>
+    <div class="aqRight">
+    <div class="aqTop">
     <p class="aqStat">讀取中…</p><p class="aqHunger" hidden></p>
     <div class="aqActs"><button type="button" class="aqFeed">餵食</button><button type="button" class="aqExpand">擴充</button></div>
     <div class="aqExpAsk" hidden><p class="aqExpAskT"></p><button type="button" class="aqExpYes">確定擴充</button><button type="button" class="aqExpNo">取消</button></div>
     <p class="aqFeedHint"></p>
-    <ul class="aqList"></ul>
-    <button type="button" class="aqClose">關閉</button>
+    </div>
+    <div class="aqList" role="list" aria-label="魚缸裡的魚"></div>
+    <button type="button" class="aqClose aqCloseB">關閉</button>
+    </div>
     </div>`;
   document.body.appendChild(box);
   const q = <T extends HTMLElement>(s: string) => box!.querySelector<T>(s)!;
@@ -99,7 +105,8 @@ export function openAquarium() {
   q<HTMLButtonElement>('.aqPlatesBtn').onclick = () => {
     platesOn = !platesOn; savePlatesOn(platesOn); view?.setPlatesAll(platesOn); syncPlatesBtn();
   };
-  q<HTMLUListElement>('.aqList').addEventListener('click', e => {
+  const listEl = q<HTMLElement>('.aqList');
+  listEl.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const row = t.closest<HTMLElement>('[data-id]'); if (!row) return;
     const id = Number(row.dataset.id);
@@ -107,6 +114,14 @@ export function openAquarium() {
     if (t.closest('.aqRelNo')) { confirmId = null; paint(); return; }
     if (t.closest('.aqRelYes')) { void release(id); return; }
     view?.follow(view.following() === id ? null : id); syncFollow();
+  });
+  listEl.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const t = e.target as HTMLElement;
+    if (t.closest('button')) return;
+    const row = t.closest<HTMLElement>('[data-id]'); if (!row) return;
+    e.preventDefault();
+    row.click();
   });
   view = mountAqua3d(q<HTMLCanvasElement>('.aqCv'), q<HTMLElement>('.aqPlates'), { lo: D.lo(), onPick: () => syncFollow() });
   if (!view) q<HTMLElement>('.aqNo3d').hidden = false;
@@ -145,9 +160,10 @@ function paint(note = '') {
   const stat = box.querySelector<HTMLElement>('.aqStat')!, hun = box.querySelector<HTMLElement>('.aqHunger')!;
   const feedB = box.querySelector<HTMLButtonElement>('.aqFeed')!, expB = box.querySelector<HTMLButtonElement>('.aqExpand')!;
   const hint = box.querySelector<HTMLElement>('.aqFeedHint')!;
-  const list = box.querySelector<HTMLUListElement>('.aqList')!;
+  const list = box.querySelector<HTMLElement>('.aqList')!;
   if (!aqua) {
-    stat.textContent = note || '讀取中…'; hun.hidden = true; feedB.disabled = expB.disabled = true; list.innerHTML = '';
+    stat.textContent = note || '讀取中…'; hun.hidden = true; feedB.disabled = expB.disabled = true;
+    list.innerHTML = `<p class="aqEmpty">${esc(note || '讀取中…')}</p>`;
     hint.hidden = true;
     const ask = box.querySelector<HTMLElement>('.aqExpAsk'); if (ask) ask.hidden = true;
     expB.hidden = false; expB.textContent = '擴充';
@@ -178,10 +194,18 @@ function paint(note = '') {
   }
   view?.setFish(a.fish, a.hungry);
   view?.setPlatesAll(platesOn);
-  list.innerHTML = aquaOrder(a.fish).map(f => `<li data-id="${f.id}" class="t${f.tier}${f.gold ? ' gold' : ''}" role="button" tabindex="0">
-      <span class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</span><small>${TIER_NAME[f.tier] ?? ''}・${fmtKg(f.kg)} kg</small>
-      ${confirmId === f.id ? `<span class="aqConfirm">放回海裡，不會拿到錢<button type="button" class="aqRelYes">確定放生</button><button type="button" class="aqRelNo">取消</button></span>` : '<button type="button" class="aqRel">放生</button>'}
-    </li>`).join('');
+  // 重畫前記住捲動位置，畫完放回去（放生、餵食、擴充後不會跳回最上面）
+  const top = list.scrollTop;
+  list.innerHTML = n ? aquaGroups(a.fish).map(g => `<section class="aqSec t${g.tier}" aria-label="${g.name} ${g.fish.length} 尾">
+      <h3 class="aqSecH"><span class="aqSecN">${g.name}</span><span class="aqSecC">${g.fish.length} 尾</span></h3>
+      ${g.fish.map(f => `<div data-id="${f.id}" class="aqCard t${f.tier}${f.gold ? ' gold' : ''}" role="button" tabindex="0">
+        <span class="aqInfo"><span class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</span><small><span class="aqTier">${TIER_NAME[f.tier] ?? ''}</span>${fmtKg(f.kg)} kg</small></span>
+        ${confirmId === f.id ? `<span class="aqConfirm">放回海裡，不會拿到錢<button type="button" class="aqRelYes">確定放生</button><button type="button" class="aqRelNo">取消</button></span>` : '<button type="button" class="aqRel">放生</button>'}
+      </div>`).join('')}
+    </section>`).join('') : '<p class="aqEmpty">魚缸裡還沒有魚。出海釣到時，選「留下來養」就會出現在這裡。</p>';
+  const put = () => { if (box && list.isConnected) list.scrollTop = top; };
+  put();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(put);
   syncFollow();
 }
 
