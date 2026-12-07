@@ -4,7 +4,7 @@
  * 舊伺服器／沒網路：面板照開，說明原因，不會壞。
  */
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand, type AquaRes } from './aquaNet';
-import { aquaErrText, aquaGroups, expandConfirmText, expandOffer, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_NAME, TIER_NAME, type Aqua } from './aquaLogic';
+import { aquaErrText, aquaGroups, expandConfirmText, expandOffer, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_COOL_S, FEED_NAME, TIER_NAME, type Aqua } from './aquaLogic';
 import { mountAqua3d, type AquaView } from './aqua3d';
 
 export type AquaDeps = {
@@ -26,6 +26,9 @@ let aqua: Aqua | null = null;
 let busy = false;
 let confirmId: number | null = null;
 let expandAsk = false;
+/** 本地冷卻結束時刻（Date.now）；0＝沒有。只改按鈕文字，不另加動畫。 */
+let coolUntil = 0;
+let coolTick: number | null = null;
 /** 從圖鑑打開的：關閉後回到圖鑑「魚類」分頁 */
 let fromDex = false;
 let platesOn = false;
@@ -38,7 +41,7 @@ export const aquariumOpen = () => !!box;
 export function aquaUpdate(a: Aqua | null) {
   if (!a) return;
   aquaCache.aqua = a; aquaCache.old = false;
-  if (box) { aqua = a; paint(); }
+  if (box) { aqua = a; if (a.wait > 0) setCool(a.wait); paint(); }
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -58,6 +61,7 @@ export function closeAquarium() {
   const back = fromDex;
   fromDex = false;
   view?.stop(); view = null;
+  if (coolTick != null) { clearInterval(coolTick); coolTick = null; }
   box?.remove(); box = null; confirmId = null; expandAsk = false;
   syncPbd();
   if (back) restoreDex();
@@ -140,10 +144,41 @@ function syncPlatesBtn() {
   b.textContent = platesOn ? '顯示名牌：開' : '顯示名牌';
 }
 
+function coolLeft() {
+  if (coolUntil > 0) return Math.max(0, Math.ceil((coolUntil - Date.now()) / 1000));
+  return Math.max(0, aqua?.wait ?? 0);
+}
+function setCool(waitS: number) {
+  coolUntil = waitS > 0 ? Date.now() + waitS * 1000 : 0;
+  armCoolTick();
+}
+function armCoolTick() {
+  if (coolTick != null) { clearInterval(coolTick); coolTick = null; }
+  if (!box || coolLeft() <= 0) return;
+  coolTick = window.setInterval(() => {
+    if (!box) { if (coolTick != null) clearInterval(coolTick); coolTick = null; return; }
+    paintFeedBtn();
+    if (coolLeft() <= 0) { if (coolTick != null) clearInterval(coolTick); coolTick = null; coolUntil = 0; }
+  }, 250);
+}
+/** 只改餵食鈕與說明，不動清單，避免冷卻倒數把捲動位置重設掉 */
+function paintFeedBtn() {
+  if (!box || !D) return;
+  const feedB = box.querySelector<HTMLButtonElement>('.aqFeed');
+  const hint = box.querySelector<HTMLElement>('.aqFeedHint');
+  if (!feedB || !hint) return;
+  if (!aqua) { feedB.disabled = true; return; }
+  const h = feedHint({ oyster: D.oysterLeft(), shrimp: D.shrimp(), hasFish: aqua.fish.length > 0, waitS: coolLeft() });
+  feedB.disabled = busy || h.disabled;
+  feedB.textContent = h.btn;
+  hint.hidden = false;
+  hint.textContent = h.note;
+}
+
 async function load() {
   const r = await aquaGet(D!.pid());
   if (!box) return;
-  if (r.aqua) { aqua = r.aqua; aquaCache.aqua = r.aqua; aquaCache.old = false; }
+  if (r.aqua) { aqua = r.aqua; aquaCache.aqua = r.aqua; aquaCache.old = false; setCool(r.aqua.wait); }
   else if (r.err === 'old_server') aquaCache.old = true;
   paint(r.aqua ? '' : r.err === 'old_server' ? '伺服器還沒更新，水族箱還不能用' : '連不上伺服器，等一下再打開看看');
 }
@@ -174,11 +209,12 @@ function paint(note = '') {
   stat.textContent = note || `${n}／${a.cap} 尾・${n ? (fedToday ? '今天餵過了' : '今天還沒餵') : '還沒有魚，釣到時選「留下來養」'}`;
   const look = hungerLook(a.hungry, n > 0);
   hun.hidden = !look.text; hun.textContent = look.text;
-  const h = feedHint({ oyster: D.oysterLeft(), shrimp: D.shrimp(), fedToday, hasFish: n > 0 });
+  const h = feedHint({ oyster: D.oysterLeft(), shrimp: D.shrimp(), hasFish: n > 0, waitS: coolLeft() });
   feedB.disabled = busy || h.disabled;
   feedB.textContent = h.btn;
   hint.hidden = false;
   hint.textContent = h.note;
+  armCoolTick();
   const off = expandOffer(a, D.money());
   expB.hidden = false;
   expB.textContent = off.btn;
@@ -215,7 +251,10 @@ async function run(p: Promise<AquaRes>, okMsg: (r: AquaRes) => string | null) {
   busy = false;
   if (r.aqua) { aqua = r.aqua; aquaCache.aqua = r.aqua; }
   if (r.err === 'old_server') aquaCache.old = true;
-  const msg = r.ok ? okMsg(r) : aquaErrText(r.err);
+  const wait = Math.max(r.wait ?? 0, r.aqua?.wait ?? 0);
+  if (r.ok && wait > 0) setCool(wait);
+  else if (r.err === 'cooldown') setCool(wait || FEED_COOL_S);
+  const msg = r.ok ? okMsg(r) : aquaErrText(r.err, '現在不能這樣做', r.wait ?? r.aqua?.wait);
   if (msg) D?.toast(msg);
   if (box) paint();
   return r;
@@ -223,7 +262,7 @@ async function run(p: Promise<AquaRes>, okMsg: (r: AquaRes) => string | null) {
 
 async function feed() {
   if (!D || !aqua || busy) return;
-  const item = feedHint({ oyster: D.oysterLeft(), shrimp: D.shrimp(), fedToday: aqua.fed === aqua.today && !!aqua.today, hasFish: aqua.fish.length > 0 });
+  const item = feedHint({ oyster: D.oysterLeft(), shrimp: D.shrimp(), hasFish: aqua.fish.length > 0, waitS: coolLeft() });
   if (item.disabled) return;
   const pick = (D.oysterLeft() > 0 ? 'oyster' : D.shrimp() > 0 ? 'shrimp' : null);
   if (!pick) return;

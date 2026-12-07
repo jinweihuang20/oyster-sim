@@ -5,14 +5,16 @@
 import { normAqua, type Aqua } from './aquaLogic';
 
 export const aquaApi = () => (import.meta.env?.DEV ? 'http://127.0.0.1:8787/s' : 'https://game-status.gwtech.org/s');
-export type AquaRes = { ok: boolean; err?: string; aqua: Aqua | null; cost?: number; lv?: number };
+export type AquaRes = { ok: boolean; err?: string; aqua: Aqua | null; cost?: number; lv?: number; wait?: number };
 
 async function parse(r: Response): Promise<AquaRes> {
   if (r.status === 404) return { ok: false, err: 'old_server', aqua: null };
   if (!r.ok) return { ok: false, err: 'fail', aqua: null };
   const j = await r.json().catch(() => null);
   if (!j || typeof j !== 'object') return { ok: false, err: 'fail', aqua: null };
-  return { ok: j.ok === true, err: j.err ? String(j.err) : undefined, aqua: normAqua(j.aqua), cost: Number.isFinite(Number(j.cost)) ? Number(j.cost) : undefined, lv: Number.isFinite(Number(j.lv)) ? Number(j.lv) : undefined };
+  const wait = Number.isFinite(Number(j.wait)) ? Math.max(0, Math.floor(Number(j.wait))) : undefined;
+  return { ok: j.ok === true, err: j.err ? String(j.err) : undefined, aqua: normAqua(j.aqua), cost: Number.isFinite(Number(j.cost)) ? Number(j.cost) : undefined, lv: Number.isFinite(Number(j.lv)) ? Number(j.lv) : undefined, wait };
+
 }
 
 export async function aquaGet(id: string, f: typeof fetch = fetch, base = aquaApi()): Promise<AquaRes> {

@@ -4,7 +4,7 @@
  * 魚不會死：幾天沒餵只影響外觀（2 天起游慢、燈變暗；4 天起躲到缸底後面）。
  */
 export type AquaFish = { id: number; sp: string; name: string; tier: number; kg: number; gold: boolean; val: number; at: number };
-export type Aqua = { lv: number; cap: number; caps: number[]; upCost: number[]; fed: string; today: string; hungry: number; fish: AquaFish[] };
+export type Aqua = { lv: number; cap: number; caps: number[]; upCost: number[]; fed: string; today: string; hungry: number; wait: number; fish: AquaFish[] };
 
 const g = (o: any, k: string) => o?.[k] ?? o?.[k[0].toUpperCase() + k.slice(1)];
 const num = (v: unknown, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
@@ -24,7 +24,7 @@ export function normAqua(x: unknown): Aqua | null {
   const caps = nums(g(x, 'caps'));
   return {
     lv: Math.max(0, num(g(x, 'lv'))), cap: Math.max(0, num(g(x, 'cap'), caps[0] ?? 8)), caps: caps.length ? caps : [8, 12, 16],
-    upCost: nums(g(x, 'upCost')), fed: String(g(x, 'fed') ?? ''), today: String(g(x, 'today') ?? ''), hungry: Math.max(0, num(g(x, 'hungry'))), fish,
+    upCost: nums(g(x, 'upCost')), fed: String(g(x, 'fed') ?? ''), today: String(g(x, 'today') ?? ''), hungry: Math.max(0, num(g(x, 'hungry'))), wait: Math.max(0, num(g(x, 'wait'))), fish,
   };
 }
 
@@ -56,26 +56,33 @@ const ERR: Record<string, string> = {
   full: '魚缸滿了，先放生或擴充', gone: '這尾已經不在魚獲裡了', slow: '太快了，等一下再試', not_joined: '還沒連上廣場',
   old_server: '伺服器還沒開放水族箱', offline: '還沒連上線', fed_today: '今天已經餵過了', empty: '魚缸裡還沒有魚',
   bad_item: '這個不能拿來餵', max: '已經擴充到最大了', bad_lv: '擴充狀態變了，重新整理再試', money: '錢不夠',
+  cooldown: '再等一下才能餵',
 };
-export const aquaErrText = (err: unknown, fallback = '現在不能這樣做') => ERR[String(err ?? '')] ?? fallback;
+/** wait＝冷卻還剩幾秒（伺服器 cooldown 會帶）；舊伺服器的 fed_today 仍顯示「今天已經餵過了」 */
+export const aquaErrText = (err: unknown, fallback = '現在不能這樣做', wait?: number) => {
+  if (String(err) === 'cooldown' && wait != null && wait > 0) return `再等 ${Math.ceil(wait)} 秒才能餵`;
+  return ERR[String(err ?? '')] ?? fallback;
+};
 
 /** 餵食：蚵仔肉（每天免費額度）優先，沒有就蝦仔餌；都沒有＝null */
 export function feedPick(oysterLeft: number, shrimp: number): 'oyster' | 'shrimp' | null {
   return oysterLeft > 0 ? 'oyster' : shrimp > 0 ? 'shrimp' : null;
 }
 export const FEED_NAME = { oyster: '蚵仔肉', shrimp: '蝦仔餌' } as const;
+/** 兩次餵食最短間隔（秒）；跟伺服器 PlazaAquarium.FeedCoolMs 同一個數字 */
+export const FEED_COOL_S = 30;
 /** 蚵仔肉每天免費額度（跟出海釣魚共用）；跟 fishLogic.FISH.oysterPerDay 同一個數字 */
 export const OYSTER_DAY = 20;
 
 export type FeedHint = { btn: string; note: string; disabled: boolean };
-/** 餵食鈕文字＋旁邊一直顯示的說明（有幾個餌、一天一次、沒有時哪裡取得、今天餵過下次何時） */
-export function feedHint(o: { oyster: number; shrimp: number; fedToday: boolean; hasFish: boolean }): FeedHint {
+/** 餵食鈕文字＋旁邊一直顯示的說明（有幾個餌、隨時可餵、冷卻秒數、沒有時哪裡取得） */
+export function feedHint(o: { oyster: number; shrimp: number; hasFish: boolean; waitS?: number }): FeedHint {
   const stock = `現在有蚵仔肉 ${Math.max(0, o.oyster)} 塊、蝦仔餌 ${Math.max(0, o.shrimp)} 個。`;
-  const how = '用 1 個蚵仔肉或蝦仔餌餵整缸，一天一次。';
+  const how = '用 1 個蚵仔肉或蝦仔餌餵整缸，每天第一次餵會讓魚恢復精神，之後可以再餵來看魚搶食。';
   const get = `蚵仔肉每天有 ${OYSTER_DAY} 塊免費額度（跟出海釣魚共用），蝦仔餌在雜貨店可以買。`;
-  const next = '今天已經餵過了，下次可以餵是台北時間明天 0:00。';
   if (!o.hasFish) return { btn: '餵食', note: `${how}${stock}魚缸裡還沒有魚。`, disabled: true };
-  if (o.fedToday) return { btn: '今天餵過了', note: `${how}${stock}${next}`, disabled: true };
+  const waitS = Math.max(0, Math.ceil(o.waitS ?? 0));
+  if (waitS > 0) return { btn: `再等 ${waitS} 秒`, note: `${how}${stock}`, disabled: true };
   const pick = feedPick(o.oyster, o.shrimp);
   if (!pick) return { btn: '需要蚵仔肉或蝦仔餌', note: `${how}${stock}${get}`, disabled: true };
   return { btn: `餵食（用 1 個${FEED_NAME[pick]}）`, note: `${how}${stock}`, disabled: false };

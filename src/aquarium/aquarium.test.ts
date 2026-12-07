@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, expandOffer, expandConfirmText, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaGroups, aquaErrText, plateText, OYSTER_DAY, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua, type AquaFish } from './aquaLogic';
+import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, expandOffer, expandConfirmText, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaGroups, aquaErrText, plateText, OYSTER_DAY, FEED_COOL_S, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua, type AquaFish } from './aquaLogic';
 import { habitOf, isBenthic, habitYRange, clampInTank, pushOutRocks, steerOffGlass, TANK_ROCKS, WATER_TOP, sandShadow, stepFood, foodTarget, foodEaten } from './aquaHabit';
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand } from './aquaNet';
 import { fishLenM } from '../plaza/boats/fishHoist';
@@ -14,6 +14,7 @@ describe('水族箱資料', () => {
   it('normAqua 接伺服器 camelCase、壞資料回 null', () => {
     const a = normAqua(srv)!;
     expect(a.cap).toBe(8); expect(a.fish).toHaveLength(2); expect(a.fish[0].gold).toBe(true);
+    expect(a.wait).toBe(0);
     expect(normAqua(null)).toBeNull(); expect(normAqua({ lv: 1 })).toBeNull();
     expect(normAqua({ ...srv, fish: [{ id: 0, sp: '' }] })!.fish).toHaveLength(0);
   });
@@ -74,8 +75,10 @@ describe('釣獲提示', () => {
     expect(keepGate({ online: true, oldServer: false, aqua: normAqua(srv) }).ok).toBe(true);
   });
   it('錯誤碼都有中文', () => {
-    for (const k of ['full', 'gone', 'old_server', 'fed_today', 'max', 'offline']) expect(aquaErrText(k)).toMatch(/[\u4e00-\u9fff]/);
+    for (const k of ['full', 'gone', 'old_server', 'fed_today', 'max', 'offline', 'cooldown']) expect(aquaErrText(k)).toMatch(/[\u4e00-\u9fff]/);
     expect(aquaErrText('???', '預設')).toBe('預設');
+    expect(aquaErrText('cooldown', '預設', 12)).toBe('再等 12 秒才能餵');
+    expect(aquaErrText('fed_today')).toContain('今天已經餵過了');
   });
 });
 
@@ -133,6 +136,11 @@ describe('水族箱連線（HTTP，任何地方都能開）', () => {
     const r = await aquaFeed('abc-12345', 'oyster', mk(200, { ok: false, err: 'fed_today', aqua: srv }, {}), 'http://x/s');
     expect(r).toMatchObject({ ok: false, err: 'fed_today' }); expect(r.aqua).not.toBeNull();
   });
+  it('冷卻錯誤帶剩餘秒數', async () => {
+    const r = await aquaFeed('abc-12345', 'oyster', mk(200, { ok: false, err: 'cooldown', wait: 12, aqua: { ...srv, wait: 12 } }, {}), 'http://x/s');
+    expect(r).toMatchObject({ ok: false, err: 'cooldown', wait: 12 });
+    expect(r.aqua!.wait).toBe(12);
+  });
 });
 
 describe('釣具面板魚獲清單', () => {
@@ -153,33 +161,47 @@ describe('餵食說明', () => {
   it('額度數字跟釣魚共用的每天免費塊數一致', () => {
     expect(OYSTER_DAY).toBe(FISH.oysterPerDay);
   });
-  it('一直說明用什麼餵、有幾個、一天一次', () => {
-    const h = feedHint({ oyster: 18, shrimp: 3, fedToday: false, hasFish: true });
+  it('冷卻秒數跟伺服器一致', () => {
+    expect(FEED_COOL_S).toBe(30);
+  });
+  it('一直說明用什麼餵、有幾個，以及每天第一次恢復精神', () => {
+    const h = feedHint({ oyster: 18, shrimp: 3, hasFish: true });
     expect(h.disabled).toBe(false);
     expect(h.btn).toContain('蚵仔肉');
     expect(h.note).toContain('餵整缸');
-    expect(h.note).toContain('一天一次');
+    expect(h.note).toContain('每天第一次餵會讓魚恢復精神');
+    expect(h.note).toContain('再餵來看魚搶食');
     expect(h.note).toContain('蚵仔肉 18 塊');
     expect(h.note).toContain('蝦仔餌 3 個');
+    expect(h.note).not.toContain('一天一次');
+    expect(h.note).not.toContain('明天 0:00');
   });
   it('兩樣都沒有：鈕寫需要哪種餌，並說明哪裡取得', () => {
-    const h = feedHint({ oyster: 0, shrimp: 0, fedToday: false, hasFish: true });
+    const h = feedHint({ oyster: 0, shrimp: 0, hasFish: true });
     expect(h.disabled).toBe(true);
     expect(h.btn).toBe('需要蚵仔肉或蝦仔餌');
     expect(h.note).toContain('免費額度');
     expect(h.note).toContain('雜貨店');
     expect(h.note).not.toMatch(/剝蚵/);
   });
-  it('今天餵過了：寫下次可餵是台北時間明天 0:00，仍列出身上有幾個', () => {
-    const h = feedHint({ oyster: 20, shrimp: 0, fedToday: true, hasFish: true });
+  it('今天餵過仍可再餵：鈕不會停在今天餵過了', () => {
+    const h = feedHint({ oyster: 20, shrimp: 0, hasFish: true });
+    expect(h.disabled).toBe(false);
+    expect(h.btn).toContain('餵食');
+    expect(h.btn).not.toBe('今天餵過了');
+    expect(h.note).not.toContain('明天 0:00');
+    expect(h.note).toContain('蚵仔肉 20 塊');
+  });
+  it('冷卻中：鈕寫再等幾秒並停用', () => {
+    const h = feedHint({ oyster: 20, shrimp: 1, hasFish: true, waitS: 12 });
     expect(h.disabled).toBe(true);
-    expect(h.btn).toBe('今天餵過了');
-    expect(h.note).toContain('台北時間明天 0:00');
+    expect(h.btn).toBe('再等 12 秒');
     expect(h.note).toContain('蚵仔肉 20 塊');
   });
   it('還沒有魚也可以看到說明', () => {
-    const h = feedHint({ oyster: 20, shrimp: 1, fedToday: false, hasFish: false });
+    const h = feedHint({ oyster: 20, shrimp: 1, hasFish: false, waitS: 12 });
     expect(h.disabled).toBe(true);
+    expect(h.btn).toBe('餵食');
     expect(h.note).toContain('還沒有魚');
   });
 });
