@@ -109,9 +109,41 @@ export function swimTarget(len: number, rng: () => number, hide: boolean) {
 /** 游速（公尺／秒）：大魚游得比較快但相對身長比較慢；hunger 倍率 */
 export const swimSpeed = (len: number, k = 1) => (0.25 + len * 0.35) * k;
 
-/** 全景鏡頭距離範圍（公尺）、跟拍時離魚多遠 */
-export const CAM = { full: 13.5, min: 2.5, max: 22, followK: 2.6, followMin: 0.75 } as const;
+/** 全景鏡頭距離範圍（公尺）、跟拍預設距離與縮放倍率、俯仰範圍 */
+export const CAM = {
+  full: 13.5, min: 2.5, max: 22, followK: 2.6, followMin: 0.75,
+  /** 俯仰（弧度）：負＝從下方看、正＝從上方看 */
+  pitchMin: -0.6, pitchMax: 1.35,
+  /** 水平／垂直拖曳靈敏度（一樣） */
+  sens: 0.008,
+  /** 跟拍距離＝followDist × 倍率 */
+  followZoomMin: 0.45, followZoomMax: 2.5,
+  /** 鏡頭最低要高過沙面多少（公尺），避免穿進沙地 */
+  sandClear: 0.08,
+} as const;
 export const followDist = (len: number) => Math.max(CAM.followMin, len * CAM.followK);
+export const clampPitch = (p: number) => Math.max(CAM.pitchMin, Math.min(CAM.pitchMax, p));
+export const clampDist = (d: number) => Math.max(CAM.min, Math.min(CAM.max, d));
+export const clampFollowZoom = (z: number) => Math.max(CAM.followZoomMin, Math.min(CAM.followZoomMax, z));
+/** 跟拍實際距離：以 followDist 為預設，再乘縮放倍率 */
+export const followCamDist = (len: number, zoom = 1) => Math.max(CAM.followMin, followDist(len) * clampFollowZoom(zoom));
+/** 沙面高度＋一點空隙：鏡頭 y 不得低於此 */
+export const sandFloorY = (clear = CAM.sandClear) => TANK.sand + clear;
+
+export type CamVec = { x: number; y: number; z: number };
+/**
+ * 球座標偏移（全景、跟拍同一套）：yaw 繞鉛垂軸、pitch 俯仰，dist 為距離。
+ * x = sin(yaw) cos(pitch) dist，y = sin(pitch) dist，z = cos(yaw) cos(pitch) dist。
+ */
+export function orbitOffset(yaw: number, pitch: number, dist: number): CamVec {
+  const cp = Math.cos(pitch);
+  return { x: Math.sin(yaw) * cp * dist, y: Math.sin(pitch) * dist, z: Math.cos(yaw) * cp * dist };
+}
+/** 鏡頭位置＝注視點＋球座標偏移；y 低於沙面時夾在沙面上（不穿過缸底）。 */
+export function orbitCam(target: CamVec, yaw: number, pitch: number, dist: number, floorY = sandFloorY()): CamVec {
+  const o = orbitOffset(yaw, pitch, dist);
+  return { x: target.x + o.x, y: Math.max(floorY, target.y + o.y), z: target.z + o.z };
+}
 
 /** 列表排序：巨物、傳說先，同級大的先 */
 export const aquaOrder = (fish: readonly AquaFish[]) => [...fish].sort((a, b) => b.tier - a.tier || b.kg - a.kg || a.id - b.id);

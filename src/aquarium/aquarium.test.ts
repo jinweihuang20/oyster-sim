@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, swimBox, swimTarget, TANK, aquaOrder, aquaErrText, plateText, OYSTER_DAY, type Aqua } from './aquaLogic';
+import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaErrText, plateText, OYSTER_DAY, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua } from './aquaLogic';
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand } from './aquaNet';
 import { fishLenM } from '../plaza/boats/fishHoist';
 import { fishGearBodyHtml } from '../plaza/boats/plazaFish';
@@ -160,5 +160,72 @@ describe('餵食說明', () => {
     const h = feedHint({ oyster: 20, shrimp: 1, fedToday: false, hasFish: false });
     expect(h.disabled).toBe(true);
     expect(h.note).toContain('還沒有魚');
+  });
+});
+
+describe('水族箱鏡頭（全景與跟拍同一套球座標）', () => {
+  const almost = (a: number, b: number) => expect(a).toBeCloseTo(b, 8);
+  const eq = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => { almost(a.x, b.x); almost(a.y, b.y); almost(a.z, b.z); };
+
+  it('全景與跟拍用同一套偏移公式，只差注視點和距離', () => {
+    const yaw = 0.4, pitch = 0.3, dist = 8;
+    const o = orbitOffset(yaw, pitch, dist);
+    const mid = { x: 0, y: TANK.h / 2, z: 0 };
+    const fish = { x: 1.2, y: 1.5, z: -0.8 };
+    const full = orbitCam(mid, yaw, pitch, dist);
+    const fol = orbitCam(fish, yaw, pitch, dist);
+    almost(full.x - mid.x, o.x); almost(full.y - mid.y, o.y); almost(full.z - mid.z, o.z);
+    almost(fol.x - fish.x, o.x); almost(fol.y - fish.y, o.y); almost(fol.z - fish.z, o.z);
+  });
+
+  it('跟拍時改 pitch 會改變鏡頭高度（可從魚下方看到上方）', () => {
+    const fish = { x: 0, y: 2, z: 0 }, yaw = 0.2, dist = 4;
+    const lo = orbitCam(fish, yaw, CAM.pitchMin, dist);
+    const hi = orbitCam(fish, yaw, CAM.pitchMax, dist);
+    expect(lo.y).toBeLessThan(fish.y);
+    expect(hi.y).toBeGreaterThan(fish.y);
+    expect(hi.y).toBeGreaterThan(lo.y);
+    // 俯仰 0：鏡頭與魚同高（還沒碰到沙面時）
+    almost(orbitCam(fish, yaw, 0, dist).y, fish.y);
+  });
+
+  it('俯仰範圍夠從下方看到上方，垂直靈敏度與水平相同', () => {
+    expect(CAM.pitchMin).toBeLessThanOrEqual(-0.6);
+    expect(CAM.pitchMax).toBeGreaterThanOrEqual(1.35);
+    expect(CAM.sens).toBeCloseTo(0.008);
+    expect(clampPitch(-10)).toBe(CAM.pitchMin);
+    expect(clampPitch(10)).toBe(CAM.pitchMax);
+    expect(clampPitch(0.2)).toBeCloseTo(0.2);
+  });
+
+  it('鏡頭 y 低於沙面時夾住，不會穿過缸底', () => {
+    const floor = sandFloorY();
+    expect(floor).toBeGreaterThan(TANK.sand);
+    const mid = { x: 0, y: TANK.h / 2, z: 0 };
+    const cam = orbitCam(mid, 0, CAM.pitchMin, CAM.full);
+    expect(cam.y).toBe(floor);
+    // 高處俯視不會被夾
+    expect(orbitCam(mid, 0, 0.4, 6).y).toBeGreaterThan(floor);
+  });
+
+  it('跟拍預設距離是 followDist，縮放倍率有合理範圍', () => {
+    const len = 1;
+    expect(followCamDist(len, 1)).toBe(followDist(len));
+    expect(followCamDist(len, 2)).toBeCloseTo(followDist(len) * 2);
+    expect(followCamDist(len, 99)).toBeCloseTo(followDist(len) * CAM.followZoomMax);
+    expect(followCamDist(len, 0)).toBeCloseTo(followDist(len) * CAM.followZoomMin);
+    expect(clampFollowZoom(0)).toBe(CAM.followZoomMin);
+    expect(clampDist(0)).toBe(CAM.min);
+    expect(clampDist(99)).toBe(CAM.max);
+  });
+
+  it('切換跟拍／全景時同一組 yaw、pitch 方向不變（不跳角度）', () => {
+    const yaw = 1.1, pitch = 0.25;
+    const a = orbitOffset(yaw, pitch, 13.5);
+    const b = orbitOffset(yaw, pitch, followCamDist(0.8, 1));
+    const lenA = Math.hypot(a.x, a.y, a.z), lenB = Math.hypot(b.x, b.y, b.z);
+    almost(a.x / lenA, b.x / lenB);
+    almost(a.y / lenA, b.y / lenB);
+    almost(a.z / lenA, b.z / lenB);
   });
 });

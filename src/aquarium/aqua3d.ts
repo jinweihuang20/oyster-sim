@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { makeFishMesh } from '../plaza/boats/fishModel';
 import { fishLenM } from '../plaza/boats/fishHoist';
-import { TANK, CAM, swimTarget, swimSpeed, followDist, hungerLook, type AquaFish } from './aquaLogic';
+import { TANK, CAM, swimTarget, swimSpeed, hungerLook, orbitCam, clampPitch, clampDist, clampFollowZoom, followCamDist, type AquaFish } from './aquaLogic';
 
 type Swim = { f: AquaFish; obj: THREE.Object3D; mesh: THREE.Mesh | null; len: number; pos: THREE.Vector3; vel: THREE.Vector3; tgt: THREE.Vector3; yaw: number; ph: number; plate: HTMLElement };
 
@@ -68,6 +68,8 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
   let platesAll = false;
   // 全景鏡頭：繞缸中心
   const orbit: { yaw: number; pitch: number; dist: number } = { yaw: 0, pitch: 0.12, dist: CAM.full };
+  /** 跟拍縮放倍率（1＝followDist）；跟全景距離分開記，切換時不跳角度、也不互改距離 */
+  let followZoom = 1;
   const center = new THREE.Vector3(0, TANK.h / 2, 0);
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3().copy(center);
 
@@ -103,26 +105,30 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
 
   // 操作：拖曳轉、滾輪／雙指縮放、點一下挑魚
   const pts = new Map<number, { x: number; y: number }>();
-  let downAt = { x: 0, y: 0, t: 0 }, moved = 0, pinch0 = 0, dist0: number = CAM.full;
+  let downAt = { x: 0, y: 0, t: 0 }, moved = 0, pinch0 = 0, dist0: number = CAM.full, zoom0 = 1;
   const down = (e: PointerEvent) => {
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* */ }
     if (pts.size === 1) { downAt = { x: e.clientX, y: e.clientY, t: performance.now() }; moved = 0; }
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = orbit.dist; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = orbit.dist; zoom0 = followZoom; }
   };
   const move = (e: PointerEvent) => {
     const p = pts.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-    if (pts.size >= 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 0) orbit.dist = clampD(dist0 * pinch0 / Math.max(1, d)); moved += 99; return; }
+    if (pts.size >= 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 0) { if (followId != null) followZoom = clampFollowZoom(zoom0 * pinch0 / Math.max(1, d)); else orbit.dist = clampDist(dist0 * pinch0 / Math.max(1, d)); } moved += 99; return; }
     moved += Math.abs(dx) + Math.abs(dy);
-    orbit.yaw -= dx * 0.008; orbit.pitch = Math.max(-0.35, Math.min(1.1, orbit.pitch + dy * 0.006));
+    orbit.yaw -= dx * CAM.sens; orbit.pitch = clampPitch(orbit.pitch + dy * CAM.sens);
   };
   const up = (e: PointerEvent) => {
     const was = pts.size; pts.delete(e.pointerId);
     if (was === 1 && moved < 8 && performance.now() - downAt.t < 450) pickAt(e.clientX, e.clientY);
   };
-  const clampD = (d: number) => Math.max(CAM.min, Math.min(CAM.max, d));
-  const wheel = (e: WheelEvent) => { e.preventDefault(); orbit.dist = clampD(orbit.dist * Math.exp(e.deltaY * 0.0012)); };
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const k = Math.exp(e.deltaY * 0.0012);
+    if (followId != null) followZoom = clampFollowZoom(followZoom * k);
+    else orbit.dist = clampDist(orbit.dist * k);
+  };
   canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', wheel, { passive: false });
@@ -166,15 +172,12 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
     }
     // 鏡頭
     const fs = followId != null ? fish.find(s => s.f.id === followId) : null;
-    if (fs) {
-      const fd = followDist(fs.len);
-      q.set(Math.cos(orbit.yaw + Math.PI / 2) * fd, fd * 0.35, Math.sin(orbit.yaw + Math.PI / 2) * fd).add(fs.pos);
-      camPos.lerp(q, Math.min(1, dt * 2.5)); camLook.lerp(fs.pos, Math.min(1, dt * 4));
-    } else {
-      const cp = Math.cos(orbit.pitch);
-      q.set(Math.sin(orbit.yaw) * cp * orbit.dist, Math.sin(orbit.pitch) * orbit.dist, Math.cos(orbit.yaw) * cp * orbit.dist).add(center);
-      camPos.lerp(q, Math.min(1, dt * 4)); camLook.lerp(center, Math.min(1, dt * 4));
-    }
+    const aim = fs ? fs.pos : center;
+    const dist = fs ? followCamDist(fs.len, followZoom) : orbit.dist;
+    const at = orbitCam(aim, orbit.yaw, orbit.pitch, dist);
+    q.set(at.x, at.y, at.z);
+    camPos.lerp(q, Math.min(1, dt * (fs ? 2.5 : 4)));
+    camLook.lerp(aim, Math.min(1, dt * 4));
     cam.position.copy(camPos); cam.lookAt(camLook);
     // 銘牌：預設全景不顯示、跟拍只顯示那一尾；「顯示名牌」開著才全部顯示，太近的藏起來（留比較近的、跟拍那尾一定留）
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -212,10 +215,14 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
     step(dt, now / 1000);
     renderer.render(scene, cam);
   };
-  camPos.set(0, center.y + Math.sin(orbit.pitch) * orbit.dist, orbit.dist);
+  { const at = orbitCam(center, orbit.yaw, orbit.pitch, orbit.dist); camPos.set(at.x, at.y, at.z); }
   const view: AquaView = {
     setFish,
-    follow(id) { followId = id != null && fish.some(s => s.f.id === id) ? id : null; },
+    follow(id) {
+      const next = id != null && fish.some(s => s.f.id === id) ? id : null;
+      if (followId == null && next != null) followZoom = 1;
+      followId = next;
+    },
     following: () => followId,
     setPlatesAll(on) { platesAll = !!on; },
     stop() {
