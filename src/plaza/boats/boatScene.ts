@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeWater, makeRaft, makeFx, type Raft } from '../../sea/seaModels';
-import { PB, dockSlot } from './boatLogic';
+import { PB, dockSlot, BOAT_MAX, BIG } from './boatLogic';
+import { makeBigBoat, bigFarParts } from './bigBoatGeo';
 import { RACK_DRAW } from './rackLogic';
 import { RACK_BEACON } from './rackRadar';
 import { promenadeParts } from './promenadeGeo';
@@ -223,6 +224,8 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
   for (let x = PB.pierX0 - 0.6; x >= PB.pierX1; x -= 2.2) for (const s of [-1, 1]) parts.push(cyl(0.13, 1.7, x, -0.75, s * (PB.pierHalfW - 0.05), post));
   // 碼頭尾端的繫船柱
   for (let i = 0; i < PB.count; i++) { const d = dockSlot(i); parts.push(cyl(0.09, 0.32, d.x, 0.13, Math.sign(d.z) * (PB.pierHalfW - 0.2), 0x2a2a2a, 8)); }
+  // 大船的繫船柱：碼頭尖端一對
+  for (const s of [-1, 1]) parts.push(cyl(0.09, 0.32, PB.pierX1 + 0.25, 0.13, s * (PB.pierHalfW - 0.3), 0x2a2a2a, 8));
   // 燈柱：桿＋燈罩（燈頭另外用自發光材質）
   for (const p of ALL_LAMPS) { parts.push(cyl(0.05, LAMP_H, p.x, LAMP_H / 2, p.z, 0x3a3e44, 6)); parts.push(box(0.36, 0.08, 0.36, p.x, LAMP_H + 0.02, p.z, 0x2a2e34)); }
   // 西南／西北海堤步道＋觀景台（CR-38）合進碼頭 mesh；沙洲（CR-39）獨立 mesh，才能依霧遠平面整座不畫
@@ -256,7 +259,15 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
   const near = new THREE.InstancedMesh(nearGeo, boatMat, PB.count); near.name = 'plazaBoatsNear';
   const far = new THREE.InstancedMesh(farBoatGeo(0x2a5a86), boatMat, PB.count); far.name = 'plazaBoatsFar';
   // InstancedMesh 幾何邊界在原點：開 frustumCulled 會整批被裁掉（船／棚「消失」）
-  for (const m of [near, far]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
+  // 大船（只有一艘，伺服器有報才畫）：近模／遠模各一個 InstancedMesh
+  const bigProto = makeBigBoat(tmp);
+  const bigNearGeo = bakeGroup(bigProto.g);
+  tmp.clear();
+  const bigNear = new THREE.InstancedMesh(bigNearGeo, boatMat, 1); bigNear.name = 'plazaBigBoatNear';
+  const bigFarGeo = (() => { const p = bigFarParts(box); const g = mergeGeometries(p); p.forEach(x => x.dispose()); return g; })();
+  const bigFar = new THREE.InstancedMesh(bigFarGeo, boatMat, 1); bigFar.name = 'plazaBigBoatFar';
+  for (const m of [near, far, bigNear, bigFar]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(m); }
+  let bigShown: 0 | 1 | 2 = 0;
 
   // ---------- 漂流箱：一個 InstancedMesh（木條拼的木箱，約 600 三角形，一個 draw call）----------
   const crateGeo = driftCrateGeo();
@@ -291,7 +302,7 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
 
   // ---------- 夜燈（假光）：光暈 Points、光池貼花、船頭光錐 ----------
   const glowT = glowTex(), coneT = coneTex();
-  const N_GLOW = ALL_LAMPS.length + PB.count + DRIFT_MAX + RACK_DRAW.ripe + 8;
+  const N_GLOW = ALL_LAMPS.length + BOAT_MAX + DRIFT_MAX + RACK_DRAW.ripe + 8;
   const gPos = new Float32Array(N_GLOW * 3), gCol = new Float32Array(N_GLOW * 3);
   const glowGeo = new THREE.BufferGeometry();
   glowGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -311,7 +322,7 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
   // 船頭燈光錐：InstancedMesh（只畫有人開的船）
   const coneG = new THREE.PlaneGeometry(1, 1); coneG.rotateX(-Math.PI / 2); coneG.translate(0, 0, -0.5);
   const coneMat = new THREE.MeshBasicMaterial({ map: coneT, color: 0xfff0c8, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  const cones = new THREE.InstancedMesh(coneG, coneMat, PB.count); cones.count = 0; cones.frustumCulled = false; cones.renderOrder = 3; cones.name = 'plazaBoatCones'; group.add(cones);
+  const cones = new THREE.InstancedMesh(coneG, coneMat, BOAT_MAX); cones.count = 0; cones.frustumCulled = false; cones.renderOrder = 3; cones.name = 'plazaBoatCones'; group.add(cones);
 
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
   let nearN = 0, farN = 0, coneN = 0, glowN = 0, crateN = 0, rackN = 0, strN = 0, flagN = 0, ripeN = 0, beaconN = 0;
@@ -330,7 +341,7 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
       if (p.fogFar != null) perfFogFar = p.fogFar;
     },
     /** 每幀開頭：清空這幀要畫的船 */
-    begin() { nearN = farN = coneN = 0; glowN = 0; crateN = 0; rackN = strN = flagN = ripeN = 0; beaconN = 0; },
+    begin() { bigShown = 0; nearN = farN = coneN = 0; glowN = 0; crateN = 0; rackN = strN = flagN = ripeN = 0; beaconN = 0; },
     /** 蚵棚架子；priv：0 公共、1 自己的（藍旗）、2 別人的私人（紅旗） */
     rack(x: number, z: number, h: number, bob: number, priv: 0 | 1 | 2) {
       if (rackN >= RACK_DRAW.frames) return false;
@@ -384,13 +395,18 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
       _e.set(rx, h, rz); _q.setFromEuler(_e); _p.set(x, y, z); _m.compose(_p, _q, _s);
       if (useFar) far.setMatrixAt(farN++, _m); else near.setMatrixAt(nearN++, _m);
     },
-    /** 船頭燈（夜晚、有人開的船）：水面光錐＋船頭光點 */
-    headlight(x: number, z: number, h: number) {
+    /** 放大船（一艘）；far＝遠模 */
+    putBig(x: number, y: number, z: number, h: number, rx: number, rz: number, useFar: boolean) {
+      _e.set(rx, h, rz); _q.setFromEuler(_e); _p.set(x, y, z); _m.compose(_p, _q, _s);
+      if (useFar) { bigFar.setMatrixAt(0, _m); bigShown = 2; } else { bigNear.setMatrixAt(0, _m); bigShown = 1; }
+    },
+    /** 船頭燈（夜晚、有人開的船）：水面光錐＋船頭光點；ahead＝船頭離船中多遠（大船比較長） */
+    headlight(x: number, z: number, h: number, ahead = 2.4) {
       if (night < 0.05) return;
       const fx = -Math.sin(h), fz = -Math.cos(h);
-      _e.set(0, h, 0); _q.setFromEuler(_e); _p.set(x + fx * 2.4, PB.waterY + 0.16, z + fz * 2.4); _s.set(3.2, 1, 9); _m.compose(_p, _q, _s); _s.set(1, 1, 1);
-      if (coneN < PB.count) cones.setMatrixAt(coneN++, _m);
-      this.glow(x + fx * 2.55, PB.waterY + 0.75, z + fz * 2.55, 1, 0.95, 0.8);
+      _e.set(0, h, 0); _q.setFromEuler(_e); _p.set(x + fx * ahead, PB.waterY + 0.16, z + fz * ahead); _s.set(3.2, 1, 9); _m.compose(_p, _q, _s); _s.set(1, 1, 1);
+      if (coneN < BOAT_MAX) cones.setMatrixAt(coneN++, _m);
+      this.glow(x + fx * (ahead + 0.15), PB.waterY + 0.75, z + fz * (ahead + 0.15), 1, 0.95, 0.8);
     },
     glow(x: number, y: number, z: number, r: number, g: number, b: number) {
       if (glowN >= N_GLOW) return;
@@ -400,6 +416,8 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
     },
     end() {
       near.count = nearN; far.count = farN; near.instanceMatrix.needsUpdate = true; far.instanceMatrix.needsUpdate = true;
+      bigNear.count = bigShown === 1 ? 1 : 0; bigFar.count = bigShown === 2 ? 1 : 0;
+      if (bigShown === 1) bigNear.instanceMatrix.needsUpdate = true; else if (bigShown === 2) bigFar.instanceMatrix.needsUpdate = true;
       crates.count = crateN; crates.visible = crateN > 0; if (crateN) { crates.instanceMatrix.needsUpdate = true; if (crates.instanceColor) crates.instanceColor.needsUpdate = true; }
       rackFrames.count = rackN; rackFrames.visible = rackN > 0; if (rackN) rackFrames.instanceMatrix.needsUpdate = true;
       rackStrs.count = strN; rackStrs.visible = strN > 0; if (strN) rackStrs.instanceMatrix.needsUpdate = true;
@@ -429,10 +447,12 @@ export function makePlazaSea(parent: THREE.Object3D, o: { coarse: boolean; fog?:
     tick(t: number, dt: number) { water.set(t, 0); fx.tick(dt); },
     /** 自己開的那艘：完整可動模型（舷外機會轉、螺旋槳會轉） */
     makeOwnRaft(): Raft { return makeRaft(group, { trim: 0x2a5a86, crew: [] }); },
+    /** 自己坐大船時用的近模（有舵柄／螺旋槳可以動） */
+    makeOwnBig(): Raft { return makeBigBoat(group); },
     stats() {
       let tris = 0; const per = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
       tris += per(water.inner.geometry) + (water.outer ? per(water.outer.geometry) : 0) + per(dock.geometry) + per(islet.geometry) + (toilet.visible ? toilet.children.reduce((a, m) => a + per((m as THREE.Mesh).geometry), 0) : 0) + per(lampHeads.geometry);
-      return { nearTris: per(nearGeo), farTris: per(far.geometry), staticTris: Math.round(tris), dockMeshes: 3, water: water.outer ? 2 : 1 };
+      return { nearTris: per(nearGeo), farTris: per(far.geometry), bigNearTris: per(bigNearGeo), bigFarTris: per(bigFarGeo), bigLen: BIG.len, staticTris: Math.round(tris), dockMeshes: 3, water: water.outer ? 2 : 1 };
     },
     dispose() {
       group.removeFromParent();

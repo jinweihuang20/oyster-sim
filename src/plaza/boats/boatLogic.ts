@@ -40,22 +40,116 @@ export const PB = {
   lodFar: 34,
 } as const;
 
-/** 碼頭排位：偶數在北側（船頭朝北 h=0）、奇數在南側（h=π），船尾靠碼頭。與伺服器 DockSlot 一致 */
+/**
+ * 12 人座大船（t2404u）：碼頭最西端多停一艘（id＝PB.count，排在 10 艘膠筏之後）。
+ * 寬度、極速同膠筏；長約 1.4 倍、轉向稍慢；船身較高（甲板 deckY）。
+ * 下面幾個數字是唯一來源：船長、排距、座位排法都從這裡算；伺服器 PlazaWorld.Boats.cs 的 BigLen／BigRowPitch 要同值。
+ */
+export const BIG = {
+  id: 10,
+  /** 船身總長（m；膠筏約 4.8） */
+  len: 6.6,
+  /** 座位數（6 排 × 2：船尾那排＝駕駛＋1） */
+  seats: 12,
+  /** 每排左右 x、排距、船尾第一排離船尾多遠 */
+  rowX: 0.45, rowPitch: 0.65, sternGap: 0.68,
+  /** 轉向倍率（比膠筏慢一點，開起來有重量感） */
+  turnK: 0.8,
+  /** 甲板高度（船身座標；膠筏甲板約 0.255）：乘客蹲在甲板上 */
+  deckY: 0.62,
+  /** 繫泊位置：碼頭尖端再往西、船頭朝西（h=π/2）、船尾對著碼頭尖端 */
+  dockGap: 0.45,
+} as const;
+/** 是不是大船 */
+export const isBig = (id: number | undefined) => id === BIG.id;
+/** 船上最多幾艘（膠筏＋大船）；伺服器舊版只有 PB.count 艘 */
+export const BOAT_MAX = PB.count + 1;
+/** 船身前後最遠的圓心離船中多遠 */
+export const hullHalfOf = (id?: number) => (isBig(id) ? BIG.len / 2 - PB.hullR : PB.hullHalf);
+/** 船身圓心沿船軸的位置（膠筏 2 個；大船平均分佈、間距不超過膠筏的 2.6） */
+export function hullOffs(id?: number): readonly number[] {
+  if (!isBig(id)) return RAFT_OFFS;
+  return BIG_OFFS;
+}
+const RAFT_OFFS = [PB.hullHalf, -PB.hullHalf] as const;
+const BIG_OFFS = (() => {
+  const h = BIG.len / 2 - PB.hullR, n = Math.max(2, Math.ceil((2 * h) / (2 * PB.hullHalf)) + 1);
+  return Array.from({ length: n }, (_, i) => h - (2 * h * i) / (n - 1));
+})();
+/**
+ * 量距離用的船軸半長：上船／下船／救人／撈箱子門檻原本都量「船中心」，
+ * 大船改量到這段船軸（兩端各再短一個膠筏半長），門檻數字就跟膠筏一樣。膠筏＝0（等於量中心）。
+ */
+export const reachHalf = (id?: number) => Math.max(0, hullHalfOf(id) - PB.hullHalf);
+/** 點到船軸的距離（膠筏就是到船中心） */
+export function distToBoat(o: { x: number; z: number; h: number; id?: number }, px: number, pz: number) {
+  const L = reachHalf(o.id);
+  if (L <= 0) return Math.hypot(px - o.x, pz - o.z);
+  const fx = -Math.sin(o.h), fz = -Math.cos(o.h);
+  const t = Math.max(-L, Math.min(L, (px - o.x) * fx + (pz - o.z) * fz));
+  return Math.hypot(px - (o.x + fx * t), pz - (o.z + fz * t));
+}
+/** 兩船船軸之間的距離（撞船判定） */
+export function boatGap(a: { x: number; z: number; h: number; id?: number }, b: { x: number; z: number; h: number; id?: number }) {
+  // 船軸線段最近距離：取樣夠用（船軸最長 1 m 多）
+  const La = reachHalf(a.id);
+  if (La <= 0) return distToBoat(b, a.x, a.z);
+  let best = Infinity;
+  const fx = -Math.sin(a.h), fz = -Math.cos(a.h);
+  for (let i = 0; i <= 8; i++) { const t = -La + (2 * La * i) / 8; best = Math.min(best, distToBoat(b, a.x + fx * t, a.z + fz * t)); }
+  return best;
+}
+
+/** 船軸上離岸最近的點（下船判定／落點用；膠筏就是船中心） */
+export function boatLandPt(o: { x: number; z: number; h: number; id?: number }) {
+  const L = reachHalf(o.id);
+  if (L <= 0) return { x: o.x, z: o.z };
+  const fx = -Math.sin(o.h), fz = -Math.cos(o.h);
+  let bx = o.x, bz = o.z, bd = Infinity;
+  for (let i = 0; i <= 8; i++) {
+    const t = -L + (2 * L * i) / 8, x = o.x + fx * t, z = o.z + fz * t, d = distToLand(x, z);
+    if (d < bd - 1e-6) { bd = d; bx = x; bz = z; }
+  }
+  return { x: bx, z: bz };
+}
+
+/** 碼頭排位：偶數在北側（船頭朝北 h=0）、奇數在南側（h=π），船尾靠碼頭。大船在碼頭尖端外。與伺服器 DockSlot 一致 */
 export function dockSlot(i: number) {
+  if (isBig(i)) return { x: PB.pierX1 - BIG.dockGap - BIG.len / 2, z: 0, h: Math.PI / 2 };
   const side = i % 2 === 0 ? -1 : 1, k = Math.floor(i / 2);
   // 每側 5 艘、間隔 3.15 m（船寬 2.2 m，留約 1 m），全部在碼頭範圍內
   return { x: -27.2 - k * 3.15, z: side * 4.2, h: side < 0 ? 0 : Math.PI };
 }
 
 /** 船上的座位（船身座標）：0＝船尾駕駛座、1＝冰桶上、2／3＝甲板 */
-export const SEATS: readonly { x: number; y: number; z: number; pose: 'drive' | 'sit' | 'deck' }[] = [
+export const SEATS: readonly { x: number; y: number; z: number; pose: 'drive' | 'sit' | 'deck' | 'crouch' }[] = [
   { x: -0.4, y: 0.59, z: 1.72, pose: 'drive' },
   { x: 0.55, y: 0.71, z: 0.9, pose: 'sit' },
   { x: -0.45, y: 0.28, z: -0.1, pose: 'deck' },
   { x: 0.42, y: 0.28, z: -0.75, pose: 'deck' },
 ];
 
-export type Hull = { x: number; z: number; h: number; v: number };
+export type SeatDef = { x: number; y: number; z: number; pose: 'drive' | 'sit' | 'deck' | 'crouch' };
+/**
+ * 大船座位：6 排 × 2（x＝±rowX），船尾第一排＝駕駛（左）＋1 個乘客（右），往船頭每排間隔 rowPitch。
+ * 乘客一律蹲在甲板上（crouch）；駕駛坐船尾座位握舵。
+ */
+export const BIG_SEATS: readonly SeatDef[] = (() => {
+  const out: SeatDef[] = [], z0 = BIG.len / 2 - BIG.sternGap;
+  for (let i = 0; i < BIG.seats; i++) {
+    const row = Math.floor(i / 2), side = i % 2 === 0 ? -1 : 1, z = z0 - row * BIG.rowPitch;
+    out.push(i === 0 ? { x: -BIG.rowX, y: BIG.deckY + 0.34, z, pose: 'drive' } : { x: side * BIG.rowX, y: BIG.deckY, z, pose: 'crouch' });
+  }
+  return out;
+})();
+/** 這艘船的座位表 */
+export const seatsOf = (id?: number): readonly SeatDef[] => (isBig(id) ? BIG_SEATS : SEATS);
+/** 這艘船有幾個座位 */
+export const seatCount = (id?: number) => seatsOf(id).length;
+/** 空座位陣列 */
+export const emptySeats = (id?: number) => Array.from({ length: seatCount(id) }, () => '');
+
+export type Hull = { x: number; z: number; h: number; v: number; id?: number };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const fwd = (h: number) => [-Math.sin(h), -Math.cos(h)] as const;
@@ -68,7 +162,7 @@ export function stepPlazaBoat(b: Hull, thr: number, steer: number, dt: number, s
   b.v += Math.abs(dv) <= step ? dv : Math.sign(dv) * step;
   // 沒油門時水的阻力讓船慢慢停
   if (thr === 0) b.v *= Math.exp(-0.6 * dt);
-  const turnK = PB.turn * Math.min(1, Math.abs(b.v) / 2.5 + 0.25);
+  const turnK = PB.turn * (isBig(b.id) ? BIG.turnK : 1) * Math.min(1, Math.abs(b.v) / 2.5 + 0.25);
   b.h -= steer * turnK * dt * (b.v < -0.05 ? -1 : 1);
   const [fx, fz] = fwd(b.h);
   b.x += fx * b.v * dt; b.z += fz * b.v * dt;
@@ -107,10 +201,10 @@ export function landSpot(x: number, z: number, maxD: number = PB.landR): { x: nu
   return { x: PB.shoreX + 0.6, z: clamp(z, -PB.shoreZ + 0.5, PB.shoreZ - 0.5) };
 }
 
-/** 船身兩個圓心 */
-export function hullPts(o: { x: number; z: number; h: number }) {
-  const [fx, fz] = fwd(o.h), k = PB.hullHalf;
-  return [[o.x + fx * k, o.z + fz * k], [o.x - fx * k, o.z - fz * k]] as const;
+/** 船身圓心（膠筏前後 2 個；大船沿船軸多個，第一個是船頭） */
+export function hullPts(o: { x: number; z: number; h: number; id?: number }): readonly (readonly [number, number])[] {
+  const [fx, fz] = fwd(o.h);
+  return hullOffs(o.id).map(k => [o.x + fx * k, o.z + fz * k] as const);
 }
 
 const _hp = { x: 0, z: 0 };
@@ -133,10 +227,10 @@ export function pushStatic(b: Hull) {
   }
   // 西邊沙洲（CR-39）：用船心＋船長半徑一次推，避免兩頭對向互抵、船卡在沙洲中間
   _hp.x = b.x; _hp.z = b.z;
-  if (isletPushOut(_hp, r + PB.hullHalf)) { b.x = _hp.x; b.z = _hp.z; hit = true; }
+  if (isletPushOut(_hp, r + hullHalfOf(b.id))) { b.x = _hp.x; b.z = _hp.z; hit = true; }
   // 壽島馬桶的水泥塊＋碎石（t2170u）
   _hp.x = b.x; _hp.z = b.z;
-  if (toiletPushOut(_hp, r + PB.hullHalf)) { b.x = _hp.x; b.z = _hp.z; hit = true; }
+  if (toiletPushOut(_hp, r + hullHalfOf(b.id))) { b.x = _hp.x; b.z = _hp.z; hit = true; }
   const S = PB.sea;
   b.x = clamp(b.x, S.x0, S.x1); b.z = clamp(b.z, S.z0, S.z1);
   if (hit) b.v *= PB.pierBump;
@@ -144,7 +238,7 @@ export function pushStatic(b: Hull) {
 }
 
 /** 自己的船撞到別艘（別艘不動）：把自己推開；回傳撞擊方向（null＝沒撞） */
-export function pushFromBoat(me: Hull, o: { x: number; z: number; h: number }): { ux: number; uz: number } | null {
+export function pushFromBoat(me: Hull, o: { x: number; z: number; h: number; id?: number }): { ux: number; uz: number } | null {
   const m = PB.hullR * 2; let hit: { ux: number; uz: number } | null = null;
   for (let it = 0; it < 2; it++) for (const [ax, az] of hullPts(me)) for (const [bx, bz] of hullPts(o)) {
     const dx = ax - bx, dz = az - bz, d = Math.hypot(dx, dz);
@@ -177,7 +271,7 @@ export function stepSwim(s: Swimmer, thr: number, steer: number, dt: number) {
 }
 
 /** 第一個空的乘客位（1～3）；沒有回 -1 */
-export const freePassengerSeat = (seats: readonly string[]) => { for (let i = 1; i < PB.seats; i++) if (!seats[i]) return i; return -1; };
+export const freePassengerSeat = (seats: readonly string[]) => { for (let i = 1; i < seats.length; i++) if (!seats[i]) return i; return -1; };
 export const boatEmpty = (seats: readonly string[]) => seats.every(s => !s);
 
 /** 落水位置：沿撞擊方向甩出、左右錯開（伺服器同公式） */

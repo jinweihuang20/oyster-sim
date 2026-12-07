@@ -1,7 +1,7 @@
 /** 船上／水裡的人物姿勢（自己和遠端共用）：坐駕駛座握舵柄、坐冰桶、坐甲板、游泳。 */
 import { placePlazaArmChain, posePlazaSmokeSit, type PlayerRig, type SmokeSitPoseOpts } from '../../dm/character';
 
-export type RiderPose = 'drive' | 'sit' | 'deck' | 'swim';
+export type RiderPose = 'drive' | 'sit' | 'deck' | 'crouch' | 'swim';
 
 function armTo(rig: PlayerRig, side: number, hx: number, hy: number, hz: number, bendOut = 0.1) {
   const sx = side * 0.22, sy = 0.33, sz = 0;
@@ -37,13 +37,15 @@ export function poseRider(rig: PlayerRig, pose: RiderPose, t: number, o: RiderOp
     rig.weaponMount.visible = false; rig.handL.visible = false; rig.handR.visible = false;
   }
   // 坐姿腿：駕駛座／冰桶＝小腿垂下；甲板＝腿伸直往前
-  const deck = pose === 'deck';
-  for (const th of [rig.legL, rig.legR]) th.rotation.x = 1.5;
-  for (const sh of [rig.shinL, rig.shinR]) sh.rotation.set(deck ? -0.08 : -1.42, 0, 0);
+  const deck = pose === 'deck', crouch = pose === 'crouch';
+  // 蹲（大船乘客）：跟廣場「蹲下」同一套腿（大腿 1.55、小腿 -2.3），腳踩甲板
+  for (const th of [rig.legL, rig.legR]) th.rotation.x = crouch ? 1.55 : 1.5;
+  for (const sh of [rig.shinL, rig.shinR]) sh.rotation.set(crouch ? -2.3 : deck ? -0.08 : -1.42, 0, 0);
   if (smoke) {
     // 右手交給抽菸姿勢；左手：駕駛＝往右後方握舵柄，甲板＝撐甲板，冰桶＝放大腿（抽菸姿勢原樣）
     if (pose === 'drive') armTo(rig, -1, 0.02, -0.16, 0.3 + steer * 0.08, 0.14);
     else if (deck) armTo(rig, -1, -0.34, -0.36, 0.05, 0.04);
+    else if (crouch) armTo(rig, -1, -0.16, -0.02, -0.36, 0.05);
   } else if (pose === 'drive') {
     // 右手往後下握舵柄、左手放膝上
     armTo(rig, 1, 0.36, -0.12, 0.18 + steer * 0.08, 0.12);
@@ -52,6 +54,10 @@ export function poseRider(rig: PlayerRig, pose: RiderPose, t: number, o: RiderOp
     // 手撐在身體兩側的甲板上
     armTo(rig, -1, -0.34, -0.36, 0.05, 0.04);
     armTo(rig, 1, 0.34, -0.36, 0.05, 0.04);
+  } else if (crouch) {
+    // 手搭在膝蓋上
+    armTo(rig, -1, -0.16, -0.02, -0.36, 0.05);
+    armTo(rig, 1, 0.16, -0.02, -0.36, 0.05);
   } else {
     armTo(rig, -1, -0.2, -0.08, -0.4, 0.05);
     armTo(rig, 1, 0.2, -0.08, -0.4, 0.05);
@@ -61,10 +67,11 @@ export function poseRider(rig: PlayerRig, pose: RiderPose, t: number, o: RiderOp
     const f = Math.sin(Math.PI * thr);
     armTo(rig, 1, 0.24, 0.45 + 0.2 * f, 0.15 - 0.6 * (1 - thr), 0.08);
   }
-  rig.torso.rotation.set(-0.1 + swayX, steer * -0.25, -steer * 0.2 + swayZ);
+  rig.torso.rotation.set((crouch ? -0.35 : -0.1) + swayX, steer * -0.25, -steer * 0.2 + swayZ);
   // 抽菸時頭的俯仰交給抽菸姿勢（菸要對準嘴）
   rig.head.rotation.set(smoke ? smokeHeadX : 0.04, steer * -0.35, 0);
-  return { dy: 0.07 - 0.72, rx: 0 };
+  // 蹲：座位點＝腳踩的甲板面，外框往下 0.4（同廣場蹲下）；其他坐姿：座位點＝屁股
+  return { dy: crouch ? -0.4 : 0.07 - 0.72, rx: 0 };
 }
 
 /** 自由式時身體幾乎水平（外框繞 X 軸前趴；臉朝下、背朝上）；踩水時接近直立 */

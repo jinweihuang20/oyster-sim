@@ -5,7 +5,7 @@
  */
 
 import { PLAZA_WALK_SPD } from '../../world/walkSpeed';
-import { PB, onLand } from './boatLogic';
+import { PB, onLand, BIG, BIG_SEATS, isBig } from './boatLogic';
 import { promFishable, promSolidAt } from '../promenade';
 import { isletFishable, onIsletLand } from '../islet';
 import { toiletFishable, onToiletLand } from '../toiletMark';
@@ -551,7 +551,8 @@ export const fishNetErr = (e?: string) => e === 'offline' || e === 'fail' || e =
  * 膠筏甲板可以站的範圍（船身座標：+z 船尾、-z 船頭；x 左右）。甲板木條 x ±1.07、z -1.13～1.95；
  * 留邊不掉下去，避開冰桶（x 0.2～0.9, z 0.65～1.15）和駕駛座木箱（x -0.65～-0.15, z 1.5～1.95）。
  */
-export const DECK = {
+export type DeckDef = { x0: number; x1: number; z0: number; z1: number; boxes: readonly { x0: number; x1: number; z0: number; z1: number }[]; walkSpd: number; y: number };
+export const DECK: DeckDef = {
   x0: -0.82, x1: 0.82, z0: -0.95, z1: 1.55,
   /** 障礙（含人的半徑） */
   boxes: [
@@ -563,8 +564,18 @@ export const DECK = {
   /** 甲板面高度（船身座標） */
   y: 0.255,
 };
+/** 大船甲板（船身座標）：寬同膠筏、長到船頭前一點；障礙＝駕駛座木箱。甲板比較高（BIG.deckY） */
+export const BIG_DECK: DeckDef = {
+  x0: DECK.x0, x1: DECK.x1,
+  z0: -BIG.len / 2 + 1.05, z1: BIG.len / 2 - 0.3,
+  boxes: [{ x0: BIG_SEATS[0].x - 0.45, x1: BIG_SEATS[0].x + 0.45, z0: BIG_SEATS[0].z - 0.4, z1: BIG_SEATS[0].z + 0.4 }],
+  walkSpd: DECK.walkSpd,
+  y: BIG.deckY,
+};
+/** 這艘船的甲板 */
+export const deckOf = (id?: number) => (isBig(id) ? BIG_DECK : DECK);
 /** 夾在甲板內、推出障礙（往最近而且還在甲板內的邊推）；寫進 out（不配置新物件） */
-export function deckClamp(x: number, z: number, out: { x: number; z: number } = { x: 0, z: 0 }) {
+export function deckClamp(x: number, z: number, out: { x: number; z: number } = { x: 0, z: 0 }, DECK: DeckDef = deckDefault()) {
   x = Math.max(DECK.x0, Math.min(DECK.x1, x));
   z = Math.max(DECK.z0, Math.min(DECK.z1, z));
   for (const b of DECK.boxes) {
@@ -579,12 +590,13 @@ export function deckClamp(x: number, z: number, out: { x: number; z: number } = 
   return out;
 }
 /** 站起來的起點：座位旁邊（夾在甲板內） */
-export function deckStart(seatX: number, seatZ: number) { return deckClamp(seatX, seatZ - 0.35); }
+export function deckStart(seatX: number, seatZ: number, deck: DeckDef = DECK) { return deckClamp(seatX, seatZ - 0.35, undefined, deck); }
+function deckDefault() { return DECK; }
 /**
  * 甲板上走一步（直接改 p）：mx／mz＝搖桿（螢幕：右、前），camYaw＝鏡頭在世界的朝向，boatH＝船頭方向。
  * p＝船身座標的位置和面向（yaw 0＝面向船頭 -z）。回傳有沒有在走。
  */
-export function stepDeck(p: { x: number; z: number; yaw: number }, mx: number, mz: number, camYaw: number, boatH: number, dt: number, spd: number = DECK.walkSpd): boolean {
+export function stepDeck(p: { x: number; z: number; yaw: number }, mx: number, mz: number, camYaw: number, boatH: number, dt: number, spd: number = DECK.walkSpd, deck: DeckDef = DECK): boolean {
   const m = Math.hypot(mx, mz);
   if (m < 0.12) return false;
   const k = Math.min(1, m);
@@ -593,7 +605,7 @@ export function stepDeck(p: { x: number; z: number; yaw: number }, mx: number, m
   // 世界 → 船身（轉 -boatH）
   const c = Math.cos(-boatH), s = Math.sin(-boatH);
   const lx = wx * c + wz * s, lz = -wx * s + wz * c;
-  deckClamp(p.x + lx * spd * k * dt, p.z + lz * spd * k * dt, p);
+  deckClamp(p.x + lx * spd * k * dt, p.z + lz * spd * k * dt, p, deck);
   p.yaw = Math.atan2(-lx, -lz);
   return true;
 }

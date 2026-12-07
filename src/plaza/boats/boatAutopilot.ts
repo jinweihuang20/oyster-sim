@@ -8,7 +8,7 @@ import { ISLET } from '../islet';
 import { TOILET_MARK } from '../toiletMark';
 import { PROM_SOLID } from '../promenade';
 import {
-  PB, type Hull,
+  isBig, hullPts, PB, type Hull,
 } from './boatLogic';
 import { FISH } from './fishLogic';
 import {
@@ -97,6 +97,13 @@ export function boatPeerNavObs(
     if (b.id === meId) continue;
     const v = b.v ?? 0;
     const h = b.h ?? 0;
+    // 大船：沿船軸每個船身圓各一個障礙圓
+    if (isBig(b.id)) {
+      const r = PB.hullR * 2 + (Math.abs(v) > 0.35 ? pad + 0.35 : Math.min(pad, 0.9));
+      const [fx, fz] = navFwd(h);
+      for (const [x, z] of hullPts({ x: b.x, z: b.z, h, id: b.id })) out.push(Math.abs(v) > 0.35 ? { x, z, r, vx: fx * v, vz: fz * v } : { x, z, r });
+      continue;
+    }
     if (Math.abs(v) > 0.35) {
       const [fx, fz] = navFwd(h);
       const r = PB.hullR * 2 + pad + 0.35;

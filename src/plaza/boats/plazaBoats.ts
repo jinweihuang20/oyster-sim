@@ -13,7 +13,7 @@ import type { PlazaClient } from '../hubClient';
 import type { PlazaWorldView } from '../worldView';
 import type { Raft } from '../../sea/seaModels';
 import {
-  PB, SEATS, dockSlot, stepPlazaBoat, pushStatic, pushFromBoat, isHardRam, stepSwim, freePassengerSeat, boatEmpty,
+  PB, SEATS, dockSlot, BIG, isBig, seatsOf, emptySeats, distToBoat, boatLandPt, hullHalfOf, stepPlazaBoat, pushStatic, pushFromBoat, isHardRam, stepSwim, freePassengerSeat, boatEmpty,
   distToLand, landSpot, hullPts, knockSpot, ramKnockSeats, boatBob, pierNearest, dockEdge, avoidBoxes, nearestDrift, type ScreenBox, DRIFT, type Hull,
   stackActs, ACT_STACK_IDS, actStackSkipLeft,
 } from './boatLogic';
@@ -33,7 +33,7 @@ import {
 import type { RadarPlayer } from './rackRadar';
 import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishApNeedsTrollSpeed, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow, fishPhaseNow, fishLureOut } from './plazaFish';
 import { TOP_STACK_ID, syncTopStackVars, clearTopStackVars, plazaTopStackKind, applyPlazaTopStackKind, plazaTopHudFlags } from './topStack';
-import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT, isLure, keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP, trollChipVisible, apPanelCat, apPanelShown, type ApPanelCat, type ItemKey } from './fishLogic';
+import { DECK, deckOf, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT, isLure, keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP, trollChipVisible, apPanelCat, apPanelShown, type ApPanelCat, type ItemKey } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
 import { newFishPose, stepFishPose, applyFishPose, fishPoseDecodeInto, rodTipWorld, jerkFromSync, fishingBusySt, type FishPoseSt, type FishPoseIn } from './fishPose';
@@ -121,6 +121,8 @@ let myBoat = -1, mySeat = -1;
 const mySwim = { x: 0, z: 0, h: 0 };
 let mySwimK = 0;
 let own: Raft | null = null;
+/** 自己坐的船模：膠筏／大船各建一次，上哪艘就用哪個（own 指向目前那個） */
+let ownRaft: Raft | null = null, ownBig: Raft | null = null, ownRaftAnchors: THREE.Object3D[] = [], ownBigAnchors: THREE.Object3D[] = [];
 /** 精彩回放（CR-32）：現場的船／其他玩家藏起來（rpHide）；替身船（第一次回放才建，之後重複用） */
 let rpHide = false, rpRaft: Raft | null = null;
 const rpVis = newVisStash();
@@ -164,7 +166,7 @@ const isMe = (c: string) => !!c && c === myId();
 
 function newBoat(i: number): BoatSt {
   const d = dockSlot(i);
-  return { id: i, x: d.x, z: d.z, h: d.h, v: 0, seats: ['', '', '', ''], tx: d.x, tz: d.z, th: d.h, tv: 0, netT: 0, sway: 0, steer: 0, wakeT: 0, bumpT: 0, y: PB.waterY, rx: 0, rz: 0 };
+  return { id: i, x: d.x, z: d.z, h: d.h, v: 0, seats: emptySeats(i), tx: d.x, tz: d.z, th: d.h, tv: 0, netT: 0, sway: 0, steer: 0, wakeT: 0, bumpT: 0, y: PB.waterY, rx: 0, rz: 0 };
 }
 
 // ---------------- UI ----------------
@@ -433,7 +435,7 @@ export function closePlazaBoats() {
   for (const c of [...fishers.keys()]) dropFisher(c);
   stand.on = false;
   net?.close(); net = null;
-  sea?.dispose(); sea = null; own = null; ownAnchors = []; rpRaft = null;
+  sea?.dispose(); sea = null; own = null; ownAnchors = []; ownRaft = ownBig = null; ownRaftAnchors = []; ownBigAnchors = []; rpRaft = null;
   ui?.root.remove(); ui = null;
   document.body.classList.remove('plazaBoating', 'plazaSwimming', 'plazaLandDive'); clearActStack();
   mode = 'walk'; myBoat = mySeat = -1; boats = []; swimmers.clear(); drifts = [];
@@ -592,6 +594,8 @@ function forceAshore(msg: string) {
   syncUi();
 }
 function onSeats(b: BoatDto, snap = false) {
+  // 大船：伺服器有報才加進來（舊伺服器只有 10 艘膠筏，客戶端就不畫、不撞、不能上）
+  if (!boats[b.id] && isBig(b.id) && boats.length === b.id) boats.push(newBoat(b.id));
   const s = boats[b.id]; if (!s) return;
   const me = myId();
   const before = s.seats.indexOf(me), after = b.seats.indexOf(me);
@@ -666,19 +670,29 @@ function onRescued(e: { boatId: number; seat: number; by: string }) {
 }
 
 // ---------------- 自己上下船 ----------------
-function ensureOwn() {
-  if (own || !sea) return own;
-  own = sea.makeOwnRaft();
-  ownAnchors = SEATS.map(s => { const a = new THREE.Object3D(); a.position.set(s.x, s.y, s.z); own!.body.add(a); return a; });
-  own.g.visible = false;
+function ensureOwn(id = myBoat) {
+  if (!sea) return own;
+  const big = isBig(id);
+  if (big && !ownBig) {
+    ownBig = sea.makeOwnBig();
+    ownBigAnchors = seatsOf(id).map(s => { const a = new THREE.Object3D(); a.position.set(s.x, s.y, s.z); ownBig!.body.add(a); return a; });
+    ownBig.g.visible = false;
+  } else if (!big && !ownRaft) {
+    ownRaft = sea.makeOwnRaft();
+    ownRaftAnchors = SEATS.map(s => { const a = new THREE.Object3D(); a.position.set(s.x, s.y, s.z); ownRaft!.body.add(a); return a; });
+    ownRaft.g.visible = false;
+  }
+  const next = big ? ownBig : ownRaft;
+  if (own && own !== next) own.g.visible = false;
+  own = next; ownAnchors = big ? ownBigAnchors : ownRaftAnchors;
   return own;
 }
 function mountMe(id: number, seat: number) {
   if (!D) return;
-  const rig = D.me(); const rf = ensureOwn(); if (!rf) return;
+  const rig = D.me(); const rf = ensureOwn(id); if (!rf) return;
   swimmers.delete(myId());
   mode = 'boat'; myBoat = id; mySeat = seat; camSnap = true;
-  if (rig) {
+  if (rig && ownAnchors[seat]) {
     ownAnchors[seat].add(rig.outer);
     rig.outer.position.set(0, 0, 0); rig.outer.rotation.set(0, 0, 0); rig.outer.visible = true;
   }
@@ -742,7 +756,8 @@ const ERR: Record<string, string> = {
 };
 async function leaveBoat() {
   const b = boats[myBoat]; if (!b || !D || busy) return;
-  const spot = landSpot(b.x, b.z); if (!spot) { toast('靠近碼頭、岸邊或沙洲再下船', '#ffb08a'); return; }
+  const lp = boatLandPt(b);
+  const spot = landSpot(lp.x, lp.z); if (!spot) { toast('靠近碼頭、岸邊或沙洲再下船', '#ffb08a'); return; }
   const yaw = Math.atan2(-(spot.x - b.x), -(spot.z - b.z));
   stopAutopilot();
   if (mySeat === 0) { b.v = 0; b.tv = 0; }
@@ -905,8 +920,9 @@ function splash(x: number, z: number, k: number) {
 function wake(b: BoatSt) {
   const fx = sea?.fx; if (!fx || Math.abs(b.v) < 0.8) return;
   const [ffx, ffz] = fwd(b.h), sx = Math.cos(b.h), sz = -Math.sin(b.h), k = Math.min(1, Math.abs(b.v) / PB.maxSpd);
-  fx.spawn(b.x - ffx * 2.6, b.z - ffz * 2.6, { vx: -ffx * 1.2, vz: -ffz * 1.2, life: 1.6, s0: 0.7, s1: 2.4 + k, a: 0.32 * k + 0.1 });
-  for (const sg of [1, -1]) fx.spawn(b.x + ffx * 1.6 + sx * sg * 0.9, b.z + ffz * 1.6 + sz * sg * 0.9, { vx: sx * sg * 1.6, vz: sz * sg * 1.6, life: 1.2, s0: 0.4, s1: 1.6, a: 0.22 * k });
+  const hl = hullHalfOf(b.id) - PB.hullHalf;
+  fx.spawn(b.x - ffx * (2.6 + hl), b.z - ffz * (2.6 + hl), { vx: -ffx * 1.2, vz: -ffz * 1.2, life: 1.6, s0: 0.7, s1: 2.4 + k, a: 0.32 * k + 0.1 });
+  for (const sg of [1, -1]) fx.spawn(b.x + ffx * (1.6 + hl) + sx * sg * 0.9, b.z + ffz * 1.6 + sz * sg * 0.9, { vx: sx * sg * 1.6, vz: sz * sg * 1.6, life: 1.2, s0: 0.4, s1: 1.6, a: 0.22 * k });
 }
 
 // ---------------- 每幀 ----------------
@@ -1103,9 +1119,10 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
       own.motor.rotation.y += (b.steer * 0.4 - own.motor.rotation.y) * 0.2;
     } else {
       const far = dCam > PB.lodFar;
-      sea.put(b.x, b.y, b.z, b.h, b.rx, b.rz, far);
+      if (isBig(b.id)) sea.putBig(b.x, b.y, b.z, b.h, b.rx, b.rz, far);
+      else sea.put(b.x, b.y, b.z, b.h, b.rx, b.rz, far);
     }
-    if (b.seats[0] && !beyondFogFar(dCam, fogFar)) sea.headlight(b.x, b.z, b.h);
+    if (b.seats[0] && !beyondFogFar(dCam, fogFar)) sea.headlight(b.x, b.z, b.h, 2.4 + hullHalfOf(b.id) - PB.hullHalf);
   }
   if (own && (mode !== 'boat' || rpHide)) own.g.visible = false;
   tickDrift(dt, fogFar, cx, cz);
@@ -1120,11 +1137,12 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
   view?.setSeaView(seaViewForce ?? mode !== 'walk');
   const now = new Set<string>();
   for (const b of boats) {
-    for (let s = 0; s < PB.seats; s++) {
+    const st = seatsOf(b.id);
+    for (let s = 0; s < Math.min(b.seats.length, st.length); s++) {
       const c = b.seats[s]; if (!c || c === me) continue;
       seatWorld(b, s, _v);
       const sw = swayConn.get(c) ?? 0;
-      const m: RemoteMountLike = { x: _v.x, y: _v.y, z: _v.z, yaw: b.h, pose: SEATS[s].pose, steer: s === 0 ? b.steer : 0, sway: sw, rx: b.rx, rz: b.rz };
+      const m: RemoteMountLike = { x: _v.x, y: _v.y, z: _v.z, yaw: b.h, pose: st[s].pose, steer: s === 0 ? b.steer : 0, sway: sw, rx: b.rx, rz: b.rz };
       const f = fishers.get(c);
       if (f && f.boat && t - f.at < FISH_SYNC.stale) {
         // 站在甲板上釣魚：位置內插、面向、手和竿交給 post
@@ -1162,14 +1180,14 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
     tickStand(dt, cam, b);
     if (stand.on) {
       // 站在甲板上（座位錨點的相對位置）
-      const S = SEATS[mySeat];
+      const S = seatsOf(myBoat)[mySeat];
       // 甲板走路：速度、步頻、擺腿幅度都跟廣場走路一樣
       if (stand.moving) { stand.ph += plazaGaitRate(stand.spd) * dt; posePlazaStand(rig); posePlazaWalkCycle(rig, stand.ph, walkAmpOf(stand.spd)); }
       else { posePlazaStand(rig); rig.legL.rotation.z = 0.06; rig.legR.rotation.z = -0.06; }
       rig.torso.rotation.set(0, 0, 0);
-      rig.outer.position.set(stand.x - S.x, DECK.y - S.y, stand.z - S.z); rig.outer.rotation.set(0, stand.yaw, 0); rig.outer.visible = true;
+      rig.outer.position.set(stand.x - S.x, deckOf(myBoat).y - S.y, stand.z - S.z); rig.outer.rotation.set(0, stand.yaw, 0); rig.outer.visible = true;
     } else {
-      const pr = poseRider(rig, SEATS[mySeat].pose, t, { steer: mySeat === 0 ? b.steer : 0, sway: mySway, throwK: throwAnim > 0 ? 1 - throwAnim / 0.45 : 0, smoke: D.smoke?.() ?? null });
+      const pr = poseRider(rig, seatsOf(myBoat)[mySeat]?.pose ?? 'sit', t, { steer: mySeat === 0 ? b.steer : 0, sway: mySway, throwK: throwAnim > 0 ? 1 - throwAnim / 0.45 : 0, smoke: D.smoke?.() ?? null });
       rig.outer.position.set(0, pr.dy, 0); rig.outer.rotation.set(pr.rx, 0, 0); rig.outer.visible = true;
     }
     D.walkPos.set(b.x, 1.55, b.z);
@@ -1243,8 +1261,8 @@ type RemoteMountLike = Parameters<NonNullable<ReturnType<PlazaBoatDeps['view']>>
 /** 自己：站在甲板上的位置（船身座標）、面向、走路相位 */
 const stand = { on: false, x: 0, z: 0, yaw: 0, ph: 0, moving: false, hinted: false, spd: DECK.walkSpd };
 function standUp() {
-  const S = SEATS[mySeat]; if (!S) return;
-  const p = deckStart(S.x, S.z);
+  const S = seatsOf(myBoat)[mySeat]; if (!S) return;
+  const p = deckStart(S.x, S.z, deckOf(myBoat));
   stand.on = true; stand.x = p.x; stand.z = p.z; stand.yaw = 0; stand.moving = false; justStood = true;
   if (!stand.hinted) {
     stand.hinted = true;
@@ -1283,7 +1301,7 @@ function tickStand(dt: number, cam: THREE.Camera, b: BoatSt) {
   const cy = standCamYaw(cam);
   _stp.x = stand.x; _stp.z = stand.z; _stp.yaw = stand.yaw;
   stand.spd = plazaWalkSpeedNow();
-  stand.moving = fishCanWalk() && stepDeck(_stp, mx, mz, cy, b.h, dt, stand.spd);
+  stand.moving = fishCanWalk() && stepDeck(_stp, mx, mz, cy, b.h, dt, stand.spd, deckOf(b.id));
   if (stand.moving) { stand.x = _stp.x; stand.z = _stp.z; }
   // 面向：船上釣魚且沒在走＝跟著鏡頭轉（不管有沒有按收線）；走路＝走的方向
   const want = standWantYaw(fishFaceYaw(), stand.moving, _stp.yaw, cy, b.h, { followCam: true });
@@ -1292,7 +1310,7 @@ function tickStand(dt: number, cam: THREE.Camera, b: BoatSt) {
 }
 function deckWorld(b: BoatSt, x: number, z: number, out: THREE.Vector3) {
   _o.position.set(b.x, b.y, b.z); _e.set(b.rx, b.h, b.rz); _o.quaternion.setFromEuler(_e); _o.updateMatrix();
-  return out.set(x, DECK.y, z).applyMatrix4(_o.matrix);
+  return out.set(x, deckOf(b.id).y, z).applyMatrix4(_o.matrix);
 }
 // ---------------- 釣魚動作同步：自己送出去 ----------------
 const syncCur = newFishSync(), syncLast = newFishSync();
@@ -1352,7 +1370,8 @@ function onFishSync(e: FishSyncMsg & { connId: string }) {
   if (e.st <= 0) { dropFisher(e.connId); return; }
   let f = fishers.get(e.connId);
   if (f && f.boat !== e.boat) { dropFisher(e.connId); f = undefined; }
-  const p = e.boat ? deckClamp(e.dx, e.dz) : { x: 0, z: 0 };
+  const fb = e.boat ? boats.find(b => b.seats.includes(e.connId)) : undefined;
+  const p = e.boat ? deckClamp(e.dx, e.dz, undefined, deckOf(fb?.id)) : { x: 0, z: 0 };
   if (!f) {
     const nf: Fisher = {
       c: e.connId, boat: e.boat, seenT: t, postT: t, x: p.x, z: p.z, yaw: e.yaw, tx: p.x, tz: p.z, tyaw: e.yaw,
@@ -1562,14 +1581,15 @@ function dropFisher(c: string) {
 
 function seatWorld(b: BoatSt, s: number, out: THREE.Vector3) {
   _o.position.set(b.x, b.y, b.z); _e.set(b.rx, b.h, b.rz); _o.quaternion.setFromEuler(_e); _o.updateMatrix();
-  return out.set(SEATS[s].x, SEATS[s].y, SEATS[s].z).applyMatrix4(_o.matrix);
+  const S = seatsOf(b.id)[s] ?? SEATS[0];
+  return out.set(S.x, S.y, S.z).applyMatrix4(_o.matrix);
 }
 function findPrompt(): Prompt | null {
   if (!D) return null;
   if (mode === 'walk') {
     const p = D.walkPos; let best: BoatSt | null = null, bd: number = PB.boardR;
     // 伺服器量船中心（4.6 m）；這裡略嚴，免得按了被拒
-    for (const b of boats) { const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < bd) { bd = d; best = b; } }
+    for (const b of boats) { const d = distToBoat(b, p.x, p.z); if (d < bd) { bd = d; best = b; } }
     // 沙洲／水泥塊上下水只用右下那一顆「跳水」（X），不另外在畫面中間冒一顆「下水」
     if (!best) return null;
     if (!best.seats[0]) return { kind: 'board', label: '上船開', boat: best.id };
@@ -1580,17 +1600,18 @@ function findPrompt(): Prompt | null {
     const b = boats[myBoat]; if (!b) return null;
     if (Math.abs(b.v) <= PB.rescueMaxV && freePassengerSeat(b.seats) >= 0) {
       let bw: SwimSt | null = null, bd: number = PB.rescueR;
-      for (const w of swimmers.values()) { const d = Math.hypot(w.x - b.x, w.z - b.z); if (d < bd) { bd = d; bw = w; } }
+      for (const w of swimmers.values()) { const d = distToBoat(b, w.x, w.z); if (d < bd) { bd = d; bw = w; } }
       if (bw) return { kind: 'rescue', label: '拉人上船', conn: bw.connId };
     }
-    if (distToLand(b.x, b.z) <= PB.landR - 1.2 && Math.abs(b.v) < 2.5) return { kind: 'leave', label: '下船', boat: b.id };
+    const lp = boatLandPt(b);
+    if (distToLand(lp.x, lp.z) <= PB.landR - 1.2 && Math.abs(b.v) < 2.5) return { kind: 'leave', label: '下船', boat: b.id };
     return null;
   }
   // 游泳
   if (distToLand(mySwim.x, mySwim.z) <= PB.climbR) return { kind: 'out', label: '爬上岸' };
   for (const b of boats) {
     if (Math.abs(b.v) > PB.rescueMaxV) continue;
-    if (Math.hypot(b.x - mySwim.x, b.z - mySwim.z) > PB.rescueR) continue;
+    if (distToBoat(b, mySwim.x, mySwim.z) > PB.rescueR) continue;
     if (b.seats[0] && freePassengerSeat(b.seats) < 0) continue;
     return { kind: 'climb', label: '爬上船', boat: b.id };
   }
@@ -1623,7 +1644,9 @@ export function plazaBoatsCam(cam: THREE.PerspectiveCamera, dt: number) {
   lookLast.x = x; lookLast.z = z;
   const h = (b ? b.h : mySwim.h) + stepBoatYaw(lookYaw, dt, lookYawHeld, spd);
   const [fx, fz] = fwd(h);
-  const back = (b ? 7.6 : 4.6) * camFront, up = (b ? 4.4 : 2.6) * Math.abs(camFront);
+  // 大船比較長、船身比較高：鏡頭再往後上一點，才看得到整艘和前方
+  const bigK = b && isBig(b.id) ? 1 : 0;
+  const back = (b ? 7.6 + bigK * 1.4 : 4.6) * camFront, up = (b ? 4.4 + bigK * 0.6 : 2.6) * Math.abs(camFront);
   const tx = x - fx * back, tz = z - fz * back, ty = up + (b ? Math.sin(t * 2.1) * 0.05 : 0);
   const k = camSnap ? 1 : 1 - Math.exp(-4.5 * dt);
   camPos.x += (tx - camPos.x) * k; camPos.z += (tz - camPos.z) * k; camPos.y += (ty - camPos.y) * k;
@@ -1776,8 +1799,8 @@ export const plazaBoatsDbg = {
   spawnBoat(i = PB.count - 1, riders = 2) {
     const b = boats[i]; if (!b || !D) return 'no boat';
     const cx = -60, cz = 14 - (fakeN % 3) * 14;
-    b.fake = { t: 0, r: 12, cx, cz }; b.seats = ['', '', '', ''];
-    for (let s = 0; s < Math.min(PB.seats, riders); s++) { const c = `dbg-${++fakeN}`; fakeRig(c); b.seats[s] = c; }
+    b.fake = { t: 0, r: 12, cx, cz }; b.seats = emptySeats(i);
+    for (let s = 0; s < Math.min(b.seats.length, riders); s++) { const c = `dbg-${++fakeN}`; fakeRig(c); b.seats[s] = c; }
     return `boat ${i} @ (${cx},${cz})`;
   },
   /** 測試：轉鏡頭（岸上） */

@@ -18,7 +18,7 @@ export function normBoat(o: any): BoatDto | null {
   if (!o) return null;
   const id = num(g(o, 'id'), -1); if (id < 0) return null;
   const seats = (g(o, 'seats') ?? []) as unknown[];
-  return { id, x: num(g(o, 'x')), z: num(g(o, 'z')), h: num(g(o, 'h')), v: num(g(o, 'v')), seats: [0, 1, 2, 3].map(i => String(seats[i] ?? '')) };
+  return { id, x: num(g(o, 'x')), z: num(g(o, 'z')), h: num(g(o, 'h')), v: num(g(o, 'v')), seats: Array.from({ length: Math.min(16, Math.max(4, seats.length)) }, (_, i) => String(seats[i] ?? '')) };
 }
 export function normSwim(o: any): SwimDto | null {
   const c = String(g(o, 'connId') ?? ''); if (!c) return null;
