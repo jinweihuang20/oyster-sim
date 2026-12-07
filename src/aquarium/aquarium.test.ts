@@ -365,47 +365,63 @@ describe('水族箱習性（避壁、底棲、不出缸）', () => {
   });
 });
 
-describe('水族箱畫面：分區清單與單一捲動', () => {
+describe('水族箱畫面：魚缸＋狀態＋分區名冊（防止名冊被擠成 0）', () => {
   const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const ui = readFileSync(new URL('./aquaUi.ts', import.meta.url), 'utf8');
   const aquaCss = css.slice(css.indexOf('我的水族箱（aquarium/aquaUi.ts）'), css.indexOf('釣獲提示：留下來養'));
-  it('直向手機魚缸高度是 min(44vh, 340px)，不是舊的 52vh 或更矮的 36vh', () => {
-    expect(aquaCss).toMatch(/#aquaPanel \.aqStage\{[^}]*height:min\(44vh,340px\)/);
-    expect(aquaCss).not.toMatch(/min\(52vh,400px\)/);
-    expect(aquaCss).not.toMatch(/min\(36vh,280px\)/);
+  const rule = (sel: string) => {
+    const k = aquaCss.indexOf(sel + '{'); expect(k, sel).toBeGreaterThan(-1);
+    return aquaCss.slice(k + sel.length + 1, aquaCss.indexOf('}', k));
+  };
+  const px = (decl: string, prop: string) => { const m = new RegExp(`(?:^|;)${prop}:(\\d+)px`).exec(decl); return m ? Number(m[1]) : 0; };
+  it('回歸 1cd97a2：名冊所在欄有最小高度，魚缸可以縮，所以矮螢幕（664px 高）名冊不會只剩 13px', () => {
+    const side = rule('#aquaPanel .aqSide');
+    expect(px(side, 'min-height')).toBeGreaterThanOrEqual(180);
+    const stage = rule('#aquaPanel .aqStage');
+    expect(stage).toMatch(/flex:0 1 min\(44vh,340px\)/);
+    expect(px(stage, 'min-height')).toBeGreaterThanOrEqual(150);
+    expect(stage).not.toMatch(/(^|;)height:min\(/);
   });
-  it('只有 .aqList 在捲，並有慣性、contain、pan-y；外框 overflow hidden', () => {
-    expect(aquaCss).toMatch(/#aquaPanel \.aqList\{[^}]*overflow-y:auto/);
-    expect(aquaCss).toMatch(/#aquaPanel \.aqList\{[^}]*-webkit-overflow-scrolling:touch/);
-    expect(aquaCss).toMatch(/#aquaPanel \.aqList\{[^}]*overscroll-behavior:contain/);
-    expect(aquaCss).toMatch(/#aquaPanel \.aqList\{[^}]*touch-action:pan-y/);
-    expect(aquaCss).not.toMatch(/#aquaPanel \.aqList\{[^}]*max-height:32vh/);
-    expect(aquaCss).toMatch(/#aquaPanel\.panel\.sheet\.show\{[^}]*overflow:hidden!important/);
-    expect(aquaCss).toMatch(/#aquaPanel\.panel\.sheet\.show>\.pb\.aqBody\{[^}]*overflow:hidden!important/);
+  it('面板高度固定（不是只有 max-height），flex 分配才有依據', () => {
+    expect(rule('#aquaPanel.panel.sheet.show')).toMatch(/(^|;)height:calc\(100dvh/);
+    expect(rule('#aquaPanel.panel.sheet.show')).toMatch(/overflow:hidden!important/);
+    expect(rule('#aquaPanel.panel.sheet.show>.pb.aqBody')).toMatch(/overflow:hidden!important/);
   });
-  it('分區標題 sticky，電腦／橫向改成左缸右清單', () => {
-    expect(aquaCss).toMatch(/#aquaPanel \.aqSecH\{[^}]*position:sticky/);
-    expect(aquaCss).toMatch(/@media \(orientation:landscape\),\(pointer:fine\)\{/);
+  it('只有 .aqRoster 一層會捲，並有慣性、contain、pan-y', () => {
+    const ro = rule('#aquaPanel .aqRoster');
+    expect(ro).toMatch(/flex:1 1 0/); expect(ro).toMatch(/min-height:0/);
+    expect(ro).toMatch(/overflow-y:auto/); expect(ro).toMatch(/-webkit-overflow-scrolling:touch/);
+    expect(ro).toMatch(/overscroll-behavior:contain/); expect(ro).toMatch(/touch-action:pan-y/);
+    expect(aquaCss.match(/overflow-y:auto|overflow:auto|overflow-y:scroll/g)).toHaveLength(1);
+  });
+  it('分區標題 sticky 且不透明（壓過全域 .panel h3 的 background:none!important）', () => {
+    const h = rule('#aquaPanel .aqSecH');
+    expect(h).toMatch(/position:sticky/); expect(h).toMatch(/background:var\(--paint\)!important/);
+  });
+  it('寬螢幕／橫向左缸右名冊', () => {
+    expect(aquaCss).toMatch(/@media \(min-width:700px\) and \(orientation:landscape\),\(min-width:900px\)\{/);
     expect(aquaCss).toMatch(/#aquaPanel\.panel\.sheet\.show>\.pb\.aqBody\{flex-direction:row/);
-    expect(aquaCss).toMatch(/#aquaPanel \.aqStage\{flex:1 1 auto;height:auto/);
   });
-  it('重畫列表會先記住再還原捲動位置', () => {
-    expect(ui).toMatch(/const top = list\.scrollTop/);
-    expect(ui).toMatch(/list\.scrollTop = top/);
-    expect(ui).toMatch(/requestAnimationFrame\(put\)/);
+  it('重畫前記住名冊捲動位置、畫完還原', () => {
+    expect(ui).toMatch(/const top = roster\.scrollTop/);
+    expect(ui).toMatch(/roster\.scrollTop = top/);
   });
-  it('空缸和連線失敗會在列表區寫說明', () => {
+  it('空缸、連線失敗都在名冊區寫說明', () => {
     expect(ui).toMatch(/魚缸裡還沒有魚。出海釣到時，選「留下來養」就會出現在這裡。/);
-    expect(ui).toMatch(/aqEmpty.*note \|\| '讀取中…'/);
+    expect(ui).toMatch(/aqEmpty\$\{note \? ' err' : ''\}/);
   });
-  it('列表用分區卡片，放生確認還在', () => {
+  it('分區卡片；選中的魚在魚缸上顯示資料卡，放生要再確認', () => {
     expect(ui).toMatch(/aquaGroups\(a\.fish\)/);
     expect(ui).toMatch(/class="aqSecH"/);
     expect(ui).toMatch(/class="aqCard/);
+    expect(ui).toMatch(/class="aqRel"/);
     expect(ui).toMatch(/class="aqRelYes"/);
     expect(ui).toMatch(/class="aqRelNo"/);
   });
-  it('新樣式不加 backdrop-filter，也不改其他 sheet', () => {
-    expect(aquaCss).not.toMatch(/backdrop-filter/);
+  it('餵食、擴充的按鈕與說明還在', () => {
+    for (const c of ['aqFeed', 'aqExpand', 'aqFeedHint', 'aqExpAsk']) expect(ui).toContain(`class="${c}"`);
+  });
+  it('不加 backdrop-filter、不加持續動畫', () => {
+    expect(aquaCss).not.toMatch(/backdrop-filter|animation:/);
   });
 });

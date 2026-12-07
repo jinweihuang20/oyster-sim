@@ -5534,68 +5534,90 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
 .oyPop .oyPopBody p{margin:3px 0 2px;line-height:1.35}
 .oyPop .oyPopBody small{color:#5a6b7c;font-variant-numeric:tabular-nums}
 .oyPop .oyPopBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
-/* 我的水族箱（aquarium/aquaUi.ts）：面板層級；3D 大缸＋銘牌＋清單。跟其他面板一樣用 .sheet（頂列關閉鈕固定看得到）。
-   只有 .aqList 這一層在捲，外框與內容區都不另外開捲軸。直向手機魚缸高度 min(44vh, 340px)；電腦／橫向改成左缸右清單。 */
+/* 我的水族箱（aquarium/aquaUi.ts）：魚缸當主角＋狀態列＋分區名冊。
+   版面用固定高度的面板＋flex；魚缸與名冊都可以縮，但各有最小高度，名冊永遠不會被擠成 0（1cd97a2 在 664px 高手機只剩 13px）。
+   唯一的捲動層是 .aqRoster；直向手機上缸下名冊，寬螢幕／橫向左缸右名冊。 */
 #aquaPanel{width:min(96vw,760px)!important;max-width:calc(100vw - 16px)!important;z-index:var(--z-panel)}
-#aquaPanel.panel.sheet.show{display:flex!important;flex-direction:column!important;overflow:hidden!important;max-height:calc(100dvh - var(--sa-top) - var(--sa-bottom) - 16px)!important}
+#aquaPanel.panel.sheet.show{display:flex!important;flex-direction:column!important;overflow:hidden!important;height:calc(100dvh - var(--sa-top) - var(--sa-bottom) - 16px)!important;max-height:calc(100dvh - var(--sa-top) - var(--sa-bottom) - 16px)!important}
 #aquaPanel.sheet>.ph{flex:none}
 #aquaPanel.sheet>.ph h2{margin:0}
-#aquaPanel.panel.sheet.show>.pb.aqBody{flex:1 1 auto;min-height:0;overflow:hidden!important;display:flex;flex-direction:column;gap:8px;padding:12px 14px calc(12px + var(--sa-bottom))!important}
-#aquaPanel .aqBody{min-height:0}
-#aquaPanel .aqLeft,#aquaPanel .aqRight{display:flex;flex-direction:column;min-width:0;min-height:0}
-#aquaPanel .aqLeft{flex:none}
-#aquaPanel .aqRight{flex:1 1 auto}
-#aquaPanel .aqTop{flex:none}
-#aquaPanel .aqStage{position:relative;width:100%;height:min(44vh,340px);flex:none;border:3px solid #2b3238;border-radius:6px;overflow:hidden;background:#0d3a52}
+#aquaPanel.panel.sheet.show>.pb.aqBody{flex:1 1 auto;min-height:0;overflow:hidden!important;display:flex;flex-direction:column;gap:8px;padding:10px 12px calc(10px + var(--sa-bottom))!important}
+#aquaPanel [hidden]{display:none!important}
+#aquaPanel button{margin:0;min-height:36px;min-width:0}
+/* —— 魚缸（主角） —— */
+#aquaPanel .aqStage{position:relative;flex:0 1 min(44vh,340px);min-height:170px;width:100%;border:3px solid #2b3238;border-radius:8px;overflow:hidden;background:#0d3a52}
 #aquaPanel .aqCv{display:block;width:100%;height:100%;touch-action:none}
 #aquaPanel .aqPlates{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #aquaPanel .aqPlate{position:absolute;left:0;top:0;white-space:nowrap;font-size:11px;line-height:1.2;padding:1px 6px;border-radius:8px;background:rgba(8,24,34,.72);color:#e6f6ff}
 #aquaPanel .aqPlate.gold{color:#ffd76a}
 #aquaPanel .aqPlate.on{font-size:13px;font-weight:700;background:rgba(8,24,34,.88)}
-#aquaPanel .aqBack{position:absolute;right:8px;top:8px;padding:6px 12px;font-size:13px}
-#aquaPanel .aqPlatesBtn{position:absolute;left:8px;top:8px;padding:6px 12px;font-size:13px}
-#aquaPanel .aqPlatesBtn.on{outline:2px solid #2c7fa8}
-#aquaPanel .aqFeedHint{margin:4px 0 8px;font-size:13px;line-height:1.45;opacity:.88;text-align:left}
-#aquaPanel .aqNo3d{position:absolute;inset:auto 0 40% 0;margin:0;color:#cfe8f5;font-size:14px}
-#aquaPanel .aqTip{margin:6px 0 0;font-size:12px;opacity:.75}
-#aquaPanel .aqStat{margin:8px 0 2px;font-weight:700}
-#aquaPanel .aqHunger{margin:2px 0;color:#b8571c;font-size:14px}
-#aquaPanel [hidden]{display:none!important}
-#aquaPanel .aqActs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
-#aquaPanel .aqActs button{padding:8px 14px;font-size:14px}
-#aquaPanel .aqExpAsk{margin:6px 0 8px;padding:8px;border:1px solid rgba(0,0,0,.18);border-radius:8px;text-align:center}
-#aquaPanel .aqExpAskT{margin:0 0 6px;font-size:14px}
-#aquaPanel .aqExpAsk button{margin:0 4px;padding:6px 12px;font-size:14px}
-#aquaPanel .aqList{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;margin:0;padding:0;text-align:left}
-#aquaPanel .aqSec{margin:0 0 10px;padding:0}
-#aquaPanel .aqSecH{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 6px;padding:6px 8px;font-size:13px;font-weight:800;letter-spacing:.04em;color:#2a3440;background:var(--paint);border-bottom:1px solid rgba(22,25,29,.14)}
-#aquaPanel .aqSecH .aqSecC{font-weight:700;font-variant-numeric:tabular-nums;opacity:.75}
-#aquaPanel .aqCard{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin:0 0 6px;border-radius:10px;background:#fff;border:1.5px solid #dbe4ec;color:#1d2b3a;cursor:pointer;text-align:left}
+#aquaPanel .aqPlatesBtn,#aquaPanel .aqBack{position:absolute;top:8px;padding:4px 10px;font-size:12px;min-height:30px;border-radius:8px;background:rgba(8,24,34,.78);color:#e6f6ff;border:1px solid rgba(230,246,255,.35);box-shadow:none}
+#aquaPanel .aqPlatesBtn{left:8px}
+#aquaPanel .aqBack{right:8px}
+#aquaPanel .aqPlatesBtn.on{background:#2a5a86;border-color:#9bc3e2}
+#aquaPanel .aqNo3d{position:absolute;inset:auto 0 45% 0;margin:0;color:#cfe8f5;font-size:14px;text-align:center}
+/* 選中的魚：浮在魚缸底部的資料卡（不另外佔高度） */
+#aquaPanel .aqFocus{position:absolute;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:rgba(250,248,242,.96);color:#1d2b3a;border:1.5px solid #dbe4ec;border-left:5px solid #8a97a4;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#aquaPanel .aqFocusMain{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 140px}
+#aquaPanel .aqFocusMain .aqName{font-size:16px;line-height:1.25;color:#1d2b3a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#aquaPanel .aqFocusMain small{font-size:12px;color:#5a6b7c;font-variant-numeric:tabular-nums}
+#aquaPanel .aqFocusActs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
+#aquaPanel .aqFocusActs button{padding:4px 12px;font-size:13px}
+#aquaPanel .aqConfirm{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#aquaPanel .aqConfirmT{font-size:12px;font-weight:700;color:#7e1f19}
+#aquaPanel .aqRelYes{background:#b8322a;color:#fff}
+/* —— 右欄／下方：狀態＋名冊 —— */
+#aquaPanel .aqSide{flex:1 1 0;min-height:200px;display:flex;flex-direction:column;gap:6px;min-width:0}
+#aquaPanel .aqTop{flex:none;display:flex;flex-direction:column;gap:4px}
+#aquaPanel .aqCapRow{display:flex;align-items:center;gap:10px}
+#aquaPanel .aqStat{margin:0;font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;font-variant-numeric:tabular-nums}
+#aquaPanel .aqCap{flex:1 1 60px;height:6px;border-radius:3px;background:rgba(22,25,29,.14);overflow:hidden}
+#aquaPanel .aqCap i{display:block;height:100%;width:0;background:#2a5a86}
+#aquaPanel .aqHunger{margin:0;color:#b8571c;font-size:13px;font-weight:700}
+#aquaPanel .aqActs{display:flex;gap:6px}
+#aquaPanel .aqActs button{flex:1 1 0;padding:6px 8px;font-size:13px;line-height:1.2;min-height:38px}
+#aquaPanel .aqExpAsk{padding:6px 8px;border:1px solid rgba(0,0,0,.18);border-radius:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#aquaPanel .aqExpAskT{margin:0;font-size:13px;flex:1 1 140px}
+#aquaPanel .aqExpAsk button{padding:4px 12px;font-size:13px}
+/* 唯一捲動層 */
+#aquaPanel .aqRoster{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;border-top:1px solid rgba(22,25,29,.14)}
+#aquaPanel .aqList{margin:0;padding:0;text-align:left}
+#aquaPanel .aqSec{margin:0 0 6px}
+/* 全域 .panel h3 用 !important 把背景清掉、加藍色左邊線；分區標題要不透明才能黏在上面蓋住卡片，所以這裡也要 !important */
+#aquaPanel .aqSecH{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:6px 4px!important;font-size:13px;font-weight:800;letter-spacing:.06em;color:#2a3440;background:var(--paint)!important;border:0!important;border-bottom:1px solid rgba(22,25,29,.12)!important}
+#aquaPanel .aqSecN{display:inline-flex;align-items:center;gap:6px}
+#aquaPanel .aqSecN::before{content:"";width:4px;height:1em;border-radius:2px;background:#8a97a4}
+#aquaPanel .aqSec.t1 .aqSecN::before{background:#2a5a86}
+#aquaPanel .aqSec.t2 .aqSecN::before{background:#a0700a}
+#aquaPanel .aqSec.t3 .aqSecN::before{background:#163854}
+#aquaPanel .aqSecC{font-weight:700;opacity:.7;font-variant-numeric:tabular-nums}
+#aquaPanel .aqGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;padding:6px 0 2px}
+#aquaPanel .aqCard{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border-radius:10px;background:#fff;border:1.5px solid #dbe4ec;border-left:5px solid #8a97a4;color:#1d2b3a;cursor:pointer;min-width:0}
 #aquaPanel .aqCard:focus-visible{outline:2px solid #2a5a86;outline-offset:1px}
-#aquaPanel .aqCard.on{background:#e8f2f8}
-#aquaPanel .aqInfo{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-#aquaPanel .aqCard .aqName{font-weight:700;line-height:1.3}
-#aquaPanel .aqCard small{opacity:.9;font-size:12px;font-variant-numeric:tabular-nums;color:#5a6b7c}
-#aquaPanel .aqCard .aqTier{display:inline-block;margin-right:6px;font-size:11px;font-weight:800;letter-spacing:.04em;color:#5a6b7c}
-#aquaPanel .aqCard.t1{border-color:#9bb4c9}
-#aquaPanel .aqCard.t1 .aqName,#aquaPanel .aqCard.t1 .aqTier{color:#2a5a86}
-#aquaPanel .aqCard.t2{border-color:#e8d39a}
-#aquaPanel .aqCard.t2 .aqName,#aquaPanel .aqCard.t2 .aqTier{color:#a0700a}
-#aquaPanel .aqCard.t3{border-color:#2a5a86;box-shadow:inset 0 0 0 1px #2a5a86}
-#aquaPanel .aqCard.t3 .aqName{color:#2a5a86}
-#aquaPanel .aqCard.t3 .aqTier{color:#fff;background:#2a5a86;border-radius:6px;padding:0 5px}
-#aquaPanel .aqEmpty{margin:10px 0;font-size:14px;line-height:1.55;font-weight:700;opacity:.8}
-#aquaPanel .aqGd{font-style:normal;font-size:11px;background:#d9a520;color:#3a2600;border-radius:4px;padding:0 4px;margin-right:4px}
-#aquaPanel .aqRel,#aquaPanel .aqRelYes,#aquaPanel .aqRelNo{margin-left:auto;padding:4px 10px;font-size:13px}
-#aquaPanel .aqConfirm{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px}
-#aquaPanel .aqConfirm button{margin-left:0}
-#aquaPanel .aqCloseB{flex:none;align-self:stretch;margin:4px 0 0}
-@media (orientation:landscape),(pointer:fine){
-  #aquaPanel.panel.sheet.show{width:min(96vw,920px)!important;max-width:min(96vw,920px)!important;height:calc(100dvh - var(--sa-top) - var(--sa-bottom) - 16px)!important}
+#aquaPanel .aqCard.on{background:#e8f2f8;border-color:#2a5a86}
+#aquaPanel .aqCard .aqName{flex:1 1 auto;min-width:0;font-weight:700;font-size:14px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#aquaPanel .aqKg{flex:none;font-weight:800;font-size:13px;color:#3a4b5c;font-variant-numeric:tabular-nums}
+#aquaPanel .aqKg small{font-weight:600;font-size:11px;opacity:.75}
+/* 稀有度顏色跟釣魚圖鑑一致：普通灰、稀有藍、傳說金、巨物深藍底白字 */
+#aquaPanel .aqTier{align-self:flex-start;font-size:10px;font-weight:800;letter-spacing:.5px;color:#5a6b7c;padding:0 5px;border-radius:6px}
+#aquaPanel .t1.aqCard,#aquaPanel .t1.aqFocus{border-left-color:#2a5a86}
+#aquaPanel .t1 .aqTier{color:#2a5a86}
+#aquaPanel .t2.aqCard,#aquaPanel .t2.aqFocus{border-color:#e8d39a;border-left-color:#a0700a}
+#aquaPanel .t2 .aqTier{color:#a0700a}
+#aquaPanel .t3.aqCard,#aquaPanel .t3.aqFocus{border-color:#2a5a86;border-left-color:#163854;box-shadow:inset 0 0 0 1px #2a5a86}
+#aquaPanel .t3 .aqTier{color:#fff;background:#2a5a86}
+#aquaPanel .aqCard.on.t2{background:#fbf5e4}
+#aquaPanel .aqGd{font-style:normal;font-size:10px;font-weight:800;background:#d9a81e;color:#fff;border:1px solid #a87c00;border-radius:4px;padding:0 4px;margin-right:5px;vertical-align:1px}
+#aquaPanel .aqEmpty{margin:14px 4px;font-size:14px;line-height:1.6;font-weight:700;color:#3a4b5c}
+#aquaPanel .aqEmpty.err{color:#7e1f19}
+#aquaPanel .aqFoot{padding:6px 2px 4px;border-top:1px dashed rgba(22,25,29,.18);margin-top:4px}
+#aquaPanel .aqFeedHint,#aquaPanel .aqTip{margin:0 0 4px;font-size:12px;line-height:1.5;color:#5a6570;text-align:left}
+/* 寬螢幕／橫向：左缸右名冊 */
+@media (min-width:700px) and (orientation:landscape),(min-width:900px){
+  #aquaPanel.panel.sheet.show{width:min(96vw,1080px)!important;max-width:min(96vw,1080px)!important;height:min(calc(100dvh - var(--sa-top) - var(--sa-bottom) - 16px),860px)!important}
   #aquaPanel.panel.sheet.show>.pb.aqBody{flex-direction:row;align-items:stretch;gap:12px}
-  #aquaPanel .aqLeft{flex:1 1 55%;min-height:0}
-  #aquaPanel .aqRight{flex:1 1 45%;min-width:0;min-height:0}
-  #aquaPanel .aqStage{flex:1 1 auto;height:auto;min-height:0}
+  #aquaPanel .aqStage{flex:1 1 58%;min-height:0;height:auto}
+  #aquaPanel .aqSide{flex:1 1 42%;min-height:0;max-width:440px}
 }
 /* 釣獲提示：留下來養／放進魚獲（跟釣獲卡同層，畫面下方中間；不搶既有按鈕位置） */
 #aquaKeep{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 150px);transform:translateX(-50%);z-index:var(--z-toast-top);display:flex;flex-direction:column;align-items:stretch;gap:6px;width:min(86vw,320px);padding:10px 12px;border-radius:10px;background:rgba(14,30,40,.92);border:2px solid #7cc4e4;color:#fff;text-align:center}

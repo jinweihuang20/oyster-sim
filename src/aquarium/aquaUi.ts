@@ -4,7 +4,7 @@
  * 舊伺服器／沒網路：面板照開，說明原因，不會壞。
  */
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand, type AquaRes } from './aquaNet';
-import { aquaErrText, aquaGroups, expandConfirmText, expandOffer, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_COOL_S, FEED_NAME, TIER_NAME, type Aqua } from './aquaLogic';
+import { aquaErrText, aquaGroups, expandConfirmText, expandOffer, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_COOL_S, FEED_NAME, TIER_NAME, type Aqua, type AquaFish } from './aquaLogic';
 import { mountAqua3d, type AquaView } from './aqua3d';
 
 export type AquaDeps = {
@@ -25,6 +25,8 @@ let view: AquaView | null = null;
 let aqua: Aqua | null = null;
 let busy = false;
 let confirmId: number | null = null;
+/** 清單／3D 選中的魚（沒有 3D 也能選，才能放生） */
+let selId: number | null = null;
 let expandAsk = false;
 /** 本地冷卻結束時刻（Date.now）；0＝沒有。只改按鈕文字，不另加動畫。 */
 let coolUntil = 0;
@@ -62,7 +64,7 @@ export function closeAquarium() {
   fromDex = false;
   view?.stop(); view = null;
   if (coolTick != null) { clearInterval(coolTick); coolTick = null; }
-  box?.remove(); box = null; confirmId = null; expandAsk = false;
+  box?.remove(); box = null; confirmId = null; selId = null; expandAsk = false;
   syncPbd();
   if (back) restoreDex();
 }
@@ -80,22 +82,22 @@ export function openAquarium() {
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '我的水族箱');
   box.innerHTML = `<div class="ph"><h2>我的水族箱</h2><button type="button" class="px aqClose" aria-label="關閉">✕</button></div>
     <div class="pb aqBody">
-    <div class="aqLeft">
     <div class="aqStage"><canvas class="aqCv" aria-label="魚缸 3D，拖曳旋轉、雙指或滾輪縮放、點魚跟拍"></canvas><div class="aqPlates"></div>
-      <button type="button" class="aqBack" hidden>回全景</button>
       <button type="button" class="aqPlatesBtn" aria-pressed="false">顯示名牌</button>
-      <p class="aqNo3d" hidden>這台裝置看不到 3D，清單照常可以用</p></div>
-    <p class="aqTip">拖曳旋轉、雙指或滾輪縮放；點魚或清單跟拍，再點一次回全景。全景預設不顯示名牌。</p>
-    </div>
-    <div class="aqRight">
+      <button type="button" class="aqBack" hidden>回全景</button>
+      <p class="aqNo3d" hidden>這台裝置看不到 3D，清單照常可以用</p>
+      <div class="aqFocus" hidden aria-live="polite"></div></div>
+    <div class="aqSide">
     <div class="aqTop">
-    <p class="aqStat">讀取中…</p><p class="aqHunger" hidden></p>
-    <div class="aqActs"><button type="button" class="aqFeed">餵食</button><button type="button" class="aqExpand">擴充</button></div>
-    <div class="aqExpAsk" hidden><p class="aqExpAskT"></p><button type="button" class="aqExpYes">確定擴充</button><button type="button" class="aqExpNo">取消</button></div>
-    <p class="aqFeedHint"></p>
+      <div class="aqCapRow"><p class="aqStat">讀取中…</p><div class="aqCap" aria-hidden="true"><i></i></div></div>
+      <p class="aqHunger" hidden></p>
+      <div class="aqActs"><button type="button" class="aqFeed">餵食</button><button type="button" class="aqExpand">擴充</button></div>
+      <div class="aqExpAsk" hidden><p class="aqExpAskT"></p><button type="button" class="aqExpYes">確定擴充</button><button type="button" class="aqExpNo">取消</button></div>
     </div>
-    <div class="aqList" role="list" aria-label="魚缸裡的魚"></div>
-    <button type="button" class="aqClose aqCloseB">關閉</button>
+    <div class="aqRoster">
+      <div class="aqList" role="list" aria-label="魚缸裡的魚"></div>
+      <div class="aqFoot"><p class="aqFeedHint"></p><p class="aqTip">拖曳魚缸旋轉、雙指或滾輪縮放；點魚或清單會跟拍並顯示資料，再點一次回全景。</p></div>
+    </div>
     </div>
     </div>`;
   document.body.appendChild(box);
@@ -105,29 +107,29 @@ export function openAquarium() {
   q<HTMLButtonElement>('.aqExpand').onclick = () => askExpand();
   q<HTMLButtonElement>('.aqExpYes').onclick = () => void doExpand();
   q<HTMLButtonElement>('.aqExpNo').onclick = () => { expandAsk = false; paint(); };
-  q<HTMLButtonElement>('.aqBack').onclick = () => { view?.follow(null); syncFollow(); };
+  q<HTMLButtonElement>('.aqBack').onclick = () => { selId = null; confirmId = null; view?.follow(null); syncFollow(); };
   q<HTMLButtonElement>('.aqPlatesBtn').onclick = () => {
     platesOn = !platesOn; savePlatesOn(platesOn); view?.setPlatesAll(platesOn); syncPlatesBtn();
   };
   const listEl = q<HTMLElement>('.aqList');
   listEl.addEventListener('click', e => {
-    const t = e.target as HTMLElement;
-    const row = t.closest<HTMLElement>('[data-id]'); if (!row) return;
-    const id = Number(row.dataset.id);
-    if (t.closest('.aqRel')) { confirmId = id; paint(); return; }
-    if (t.closest('.aqRelNo')) { confirmId = null; paint(); return; }
-    if (t.closest('.aqRelYes')) { void release(id); return; }
-    view?.follow(view.following() === id ? null : id); syncFollow();
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-id]'); if (!row) return;
+    select(Number(row.dataset.id));
   });
   listEl.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    const t = e.target as HTMLElement;
-    if (t.closest('button')) return;
-    const row = t.closest<HTMLElement>('[data-id]'); if (!row) return;
-    e.preventDefault();
-    row.click();
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-id]'); if (!row) return;
+    e.preventDefault(); select(Number(row.dataset.id));
   });
-  view = mountAqua3d(q<HTMLCanvasElement>('.aqCv'), q<HTMLElement>('.aqPlates'), { lo: D.lo(), onPick: () => syncFollow() });
+  q<HTMLElement>('.aqFocus').addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (selId == null) return;
+    if (t.closest('.aqRel')) { confirmId = selId; syncFollow(); return; }
+    if (t.closest('.aqRelNo')) { confirmId = null; syncFollow(); return; }
+    if (t.closest('.aqRelYes')) { void release(selId); return; }
+    if (t.closest('.aqFocusX')) { selId = null; confirmId = null; view?.follow(null); syncFollow(); }
+  });
+  view = mountAqua3d(q<HTMLCanvasElement>('.aqCv'), q<HTMLElement>('.aqPlates'), { lo: D.lo(), onPick: () => { selId = view?.following() ?? null; confirmId = null; syncFollow(); } });
   if (!view) q<HTMLElement>('.aqNo3d').hidden = false;
   view?.setPlatesAll(platesOn);
   syncPlatesBtn();
@@ -183,11 +185,39 @@ async function load() {
   paint(r.aqua ? '' : r.err === 'old_server' ? '伺服器還沒更新，水族箱還不能用' : '連不上伺服器，等一下再打開看看');
 }
 
+/** 點清單：選這尾並跟拍；再點同一尾回全景 */
+function select(id: number) {
+  selId = selId === id ? null : id; confirmId = null;
+  view?.follow(selId);
+  syncFollow();
+}
+
 function syncFollow() {
   if (!box) return;
-  const id = view?.following() ?? null;
-  box.querySelector<HTMLElement>('.aqBack')!.hidden = id == null;
-  box.querySelectorAll<HTMLElement>('.aqList [data-id]').forEach(li => li.classList.toggle('on', Number(li.dataset.id) === id));
+  const f = selId != null ? aqua?.fish.find(x => x.id === selId) ?? null : null;
+  if (!f && selId != null) { selId = null; confirmId = null; view?.follow(null); }
+  box.querySelector<HTMLElement>('.aqBack')!.hidden = selId == null;
+  box.querySelectorAll<HTMLElement>('.aqList [data-id]').forEach(li => {
+    const on = Number(li.dataset.id) === selId;
+    li.classList.toggle('on', on); li.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const card = box.querySelector<HTMLElement>('.aqFocus')!;
+  card.hidden = !f;
+  card.className = f ? `aqFocus t${f.tier}${f.gold ? ' gold' : ''}` : 'aqFocus';
+  card.innerHTML = f ? focusHtml(f) : '';
+}
+
+function focusHtml(f: AquaFish) {
+  const acts = confirmId === f.id
+    ? `<span class="aqConfirm"><span class="aqConfirmT">放回海裡，不會拿到錢</span><button type="button" class="aqRelYes">確定放生</button><button type="button" class="aqRelNo">取消</button></span>`
+    : `<button type="button" class="aqRel">放生</button><button type="button" class="aqFocusX">回全景</button>`;
+  return `<div class="aqFocusMain"><span class="aqTier">${TIER_NAME[f.tier] ?? ''}</span><b class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</b>
+    <small>${fmtKg(f.kg)} kg${f.val > 0 ? `・市價約 ${fmtMoney(f.val)}` : ''}</small></div><div class="aqFocusActs">${acts}</div>`;
+}
+
+function setCap(n: number, cap: number) {
+  const bar = box?.querySelector<HTMLElement>('.aqCap i'); if (!bar) return;
+  bar.style.width = `${cap > 0 ? Math.min(100, Math.round(n / cap * 100)) : 0}%`;
 }
 
 function paint(note = '') {
@@ -197,8 +227,9 @@ function paint(note = '') {
   const hint = box.querySelector<HTMLElement>('.aqFeedHint')!;
   const list = box.querySelector<HTMLElement>('.aqList')!;
   if (!aqua) {
-    stat.textContent = note || '讀取中…'; hun.hidden = true; feedB.disabled = expB.disabled = true;
-    list.innerHTML = `<p class="aqEmpty">${esc(note || '讀取中…')}</p>`;
+    stat.textContent = note ? '讀不到魚缸資料' : '讀取中…'; hun.hidden = true; feedB.disabled = expB.disabled = true;
+    list.innerHTML = `<p class="aqEmpty${note ? ' err' : ''}">${esc(note || '讀取中…')}</p>`;
+    setCap(0, 0);
     hint.hidden = true;
     const ask = box.querySelector<HTMLElement>('.aqExpAsk'); if (ask) ask.hidden = true;
     expB.hidden = false; expB.textContent = '擴充';
@@ -230,16 +261,17 @@ function paint(note = '') {
   }
   view?.setFish(a.fish, a.hungry);
   view?.setPlatesAll(platesOn);
-  // 重畫前記住捲動位置，畫完放回去（放生、餵食、擴充後不會跳回最上面）
-  const top = list.scrollTop;
+  setCap(n, a.cap);
+  // 重畫前記住捲動位置（捲的是 .aqRoster），畫完放回去：放生、餵食、擴充後不會跳回最上面
+  const roster = box.querySelector<HTMLElement>('.aqRoster')!;
+  const top = roster.scrollTop;
   list.innerHTML = n ? aquaGroups(a.fish).map(g => `<section class="aqSec t${g.tier}" aria-label="${g.name} ${g.fish.length} 尾">
       <h3 class="aqSecH"><span class="aqSecN">${g.name}</span><span class="aqSecC">${g.fish.length} 尾</span></h3>
-      ${g.fish.map(f => `<div data-id="${f.id}" class="aqCard t${f.tier}${f.gold ? ' gold' : ''}" role="button" tabindex="0">
-        <span class="aqInfo"><span class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</span><small><span class="aqTier">${TIER_NAME[f.tier] ?? ''}</span>${fmtKg(f.kg)} kg</small></span>
-        ${confirmId === f.id ? `<span class="aqConfirm">放回海裡，不會拿到錢<button type="button" class="aqRelYes">確定放生</button><button type="button" class="aqRelNo">取消</button></span>` : '<button type="button" class="aqRel">放生</button>'}
-      </div>`).join('')}
+      <div class="aqGrid">${g.fish.map(f => `<div data-id="${f.id}" class="aqCard t${f.tier}${f.gold ? ' gold' : ''}" role="button" tabindex="0" aria-pressed="false">
+        <span class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</span><span class="aqKg">${fmtKg(f.kg)}<small> kg</small></span>
+      </div>`).join('')}</div>
     </section>`).join('') : '<p class="aqEmpty">魚缸裡還沒有魚。出海釣到時，選「留下來養」就會出現在這裡。</p>';
-  const put = () => { if (box && list.isConnected) list.scrollTop = top; };
+  const put = () => { if (box && roster.isConnected) roster.scrollTop = top; };
   put();
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(put);
   syncFollow();
