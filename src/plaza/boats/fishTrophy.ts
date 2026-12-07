@@ -107,13 +107,7 @@ export function trophyFishLen(kg: number) {
   return Math.min(1, Math.max(0.38, fishLenM(kg) * 0.5));
 }
 
-/** 碼頭看板中央的魚較大（約玩家展示板的兩倍） */
-export function dockTrophyFishLen(kg: number) {
-  return Math.min(2.2, Math.max(0.85, fishLenM(kg) * 0.95));
-}
-
 const SLOT = { w: 1.0, h: 0.42, d: 0.22 };
-const DOCK_SLOT = { w: 2.15, h: 1.25, d: 0.85 };
 
 export function trophyFitScale(len: number, size: { x: number; y: number; z: number }, slot = SLOT) {
   const s0 = Math.max(0.05, len);
@@ -122,13 +116,61 @@ export function trophyFitScale(len: number, size: { x: number; y: number; z: num
   return s0 * k;
 }
 
-/** 碼頭看板：以最長的水平邊對寬、高度對高來縮，不要被魟類的翼展（常在 Z）卡住 */
-export function dockTrophyFitScale(len: number, size: { x: number; y: number; z: number }) {
-  const s0 = Math.max(0.05, len);
-  const long = Math.max(size.x, size.z) * s0;
-  const tall = size.y * s0;
-  const k = Math.min(1, DOCK_SLOT.w / Math.max(1e-4, long), DOCK_SLOT.h / Math.max(1e-4, tall));
-  return s0 * k;
+/** 魚在看板上的展示姿態（略為側對並俯看，魟類翼展才看得見）。不要改數字，縮放依旋轉後包圍盒計算。 */
+export const DOCK_FISH_ROT = { x: -0.55, y: 0.4, z: 0 } as const;
+/** 魚錨點（看板本地座標）；實際放置會再依包圍盒中心對齊內框。 */
+export const DOCK_FISH_ANCHOR = { x: 0, y: 2.32, z: 0.12 } as const;
+/**
+ * 看板內框（看板本地座標，公尺）：左右立柱內側金邊之間、主牌上緣金邊之上、橫額／橫梁下緣金邊之下。
+ * 與 makeChampStand 的立柱、金邊、主牌、橫梁數字對齊。
+ */
+export const DOCK_FISH_FRAME = { x0: -0.875, x1: 0.875, y0: 1.555, y1: 3.24 } as const;
+/** 四周邊距佔內框的比例（8–10% 取上限，旋轉後在透視下也不碰到金邊） */
+export const DOCK_FISH_MARGIN = 0.10;
+
+export type DockFishFit = { scale: number; x: number; y: number; z: number };
+
+const _v = new THREE.Vector3();
+const _eul = new THREE.Euler(DOCK_FISH_ROT.x, DOCK_FISH_ROT.y, DOCK_FISH_ROT.z, 'XYZ');
+const _quat = new THREE.Quaternion();
+const _mat = new THREE.Matrix4();
+const _scl = new THREE.Vector3();
+const _pos = new THREE.Vector3();
+
+/** 旋轉＋縮放＋位移後，幾何頂點在看板本地座標的軸對齊包圍盒（含尾鰭、翼展，不是旋轉前的盒子） */
+export function dockFishPlacedBox(geo: THREE.BufferGeometry, fit: DockFishFit): THREE.Box3 {
+  _quat.setFromEuler(_eul);
+  _scl.set(fit.scale, fit.scale, fit.scale);
+  _pos.set(fit.x, fit.y, fit.z);
+  _mat.compose(_pos, _quat, _scl);
+  const attr = geo.getAttribute('position');
+  const box = new THREE.Box3();
+  for (let i = 0; i < attr.count; i++) {
+    _v.fromBufferAttribute(attr, i).applyMatrix4(_mat);
+    box.expandByPoint(_v);
+  }
+  return box;
+}
+
+/**
+ * 依魚模型旋轉後的實際包圍盒，算出讓魚完整落在內框、四周留邊距的等比縮放與位置（看板本地座標）。
+ * 會對齊內框中心，所以原點不在幾何中心的魚（長尾、觸腕）也不會單邊超出。
+ */
+export function dockFishFit(geo: THREE.BufferGeometry): DockFishFit {
+  const unit = dockFishPlacedBox(geo, { scale: 1, x: 0, y: 0, z: 0 });
+  const size = unit.getSize(_v);
+  const sx = Math.max(1e-4, size.x), sy = Math.max(1e-4, size.y);
+  const c0x = (unit.min.x + unit.max.x) / 2;
+  const c0y = (unit.min.y + unit.max.y) / 2;
+  const c0z = (unit.min.z + unit.max.z) / 2;
+  const fw = DOCK_FISH_FRAME.x1 - DOCK_FISH_FRAME.x0;
+  const fh = DOCK_FISH_FRAME.y1 - DOCK_FISH_FRAME.y0;
+  const usable = 1 - 2 * DOCK_FISH_MARGIN;
+  const scale = Math.min((fw * usable) / sx, (fh * usable) / sy);
+  const cx = (DOCK_FISH_FRAME.x0 + DOCK_FISH_FRAME.x1) / 2;
+  const cy = (DOCK_FISH_FRAME.y0 + DOCK_FISH_FRAME.y1) / 2;
+  const cz = DOCK_FISH_ANCHOR.z;
+  return { scale, x: cx - scale * c0x, y: cy - scale * c0y, z: cz - scale * c0z };
 }
 
 export function fishTrophyObstacles(): [number, number, number][] {
@@ -544,13 +586,10 @@ function makeChampStand(pos: { x: number; z: number; yaw: number }, name: string
       if (!c) return;
       const m = makeFishMesh(c.sp || FISH_FALLBACK_MODEL, !!c.gold);
       if (!m) return;
-      m.geometry.computeBoundingBox();
-      const bb = m.geometry.boundingBox;
-      const size = bb ? bb.getSize(new THREE.Vector3()) : new THREE.Vector3(1, 0.25, 0.18);
-      m.scale.setScalar(dockTrophyFitScale(dockTrophyFishLen(c.kg), size));
-      // 略為側對並俯看，魟類的翼展才看得到，不會只剩一條線
-      m.rotation.set(-0.55, 0.4, 0);
-      m.position.set(0, 0, 0);
+      const fit = dockFishFit(m.geometry);
+      m.scale.setScalar(fit.scale);
+      m.rotation.set(DOCK_FISH_ROT.x, DOCK_FISH_ROT.y, DOCK_FISH_ROT.z);
+      m.position.set(fit.x - DOCK_FISH_ANCHOR.x, fit.y - DOCK_FISH_ANCHOR.y, fit.z - DOCK_FISH_ANCHOR.z);
       fishAnchor.add(m);
       fish = m;
     },

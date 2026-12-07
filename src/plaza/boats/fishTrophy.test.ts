@@ -4,9 +4,11 @@ import { PB, dockSlot } from './boatLogic';
 import { setTrophies, resetTrophies } from '../trophyBoards';
 import {
   dockTrophyFromLb, dockPlaqueLines, dockSidePlaqueLines, formatTrophyDate,
-  trophyFishLen, trophyFitScale, dockTrophyFishLen, dockTrophyFitScale, fishTrophyObstacles, fishTrophyPlacement,
+  trophyFishLen, trophyFitScale, fishTrophyObstacles, fishTrophyPlacement,
   FISH_TROPHY_DOCK, DOCK_CHAMP, dockChampCorners,
+  dockFishFit, dockFishPlacedBox, DOCK_FISH_FRAME, DOCK_FISH_MARGIN,
 } from './fishTrophy';
+import { FISH_SPECIES, fishGeometry } from './fishModel';
 
 const row = (o: Record<string, unknown>) => ({
   rank: 1, k: 'aaaaaaaa', nick: '小美', tag: '12345', title: null, atitle: null, foil: false, me: false,
@@ -148,17 +150,11 @@ describe('展示架位置、碰撞與魚的縮放', () => {
     }
   });
 
-  it('玩家展示板的魚縮放不變；碼頭中央的魚較大', () => {
+  it('玩家展示板的魚縮放不變', () => {
     expect(trophyFishLen(0.2)).toBe(0.38);
     expect(trophyFishLen(420)).toBeLessThanOrEqual(1);
     expect(trophyFitScale(1, { x: 1, y: 0.8, z: 0.4 })).toBeLessThan(1);
     expect(trophyFitScale(0.5, { x: 1, y: 0.2, z: 0.15 })).toBeCloseTo(0.5);
-    expect(dockTrophyFishLen(0.2)).toBe(0.85);
-    expect(dockTrophyFishLen(420)).toBeGreaterThan(trophyFishLen(420));
-    expect(dockTrophyFishLen(420)).toBeLessThanOrEqual(2.2);
-    // 魟類翼展在 Z：一般 trophyFitScale 會被深度卡住，碼頭看板不要
-    const ray = { x: 1, y: 0.08, z: 1.24 };
-    expect(dockTrophyFitScale(2, ray)).toBeGreaterThan(trophyFitScale(2, ray));
   });
 
   it('碼頭架一定有碰撞圓（已加大）；玩家擺的板各多一圈，尺寸規則不變', () => {
@@ -170,5 +166,90 @@ describe('展示架位置、碰撞與魚的縮放', () => {
     expect(obs[1].slice(0, 2)).toEqual([-15, 20]);
     expect(obs[1][2]).toBe(0.55);
     resetTrophies();
+  });
+});
+
+function assertInsideFrame(id: string, geo: ReturnType<typeof fishGeometry>) {
+  expect(geo, id).toBeTruthy();
+  const fit = dockFishFit(geo!);
+  const box = dockFishPlacedBox(geo!, fit);
+  const F = DOCK_FISH_FRAME;
+  const fw = F.x1 - F.x0, fh = F.y1 - F.y0;
+  const eps = 1e-5;
+  expect(box.min.x, `${id} 左`).toBeGreaterThanOrEqual(F.x0 - eps);
+  expect(box.max.x, `${id} 右`).toBeLessThanOrEqual(F.x1 + eps);
+  expect(box.min.y, `${id} 下`).toBeGreaterThanOrEqual(F.y0 - eps);
+  expect(box.max.y, `${id} 上`).toBeLessThanOrEqual(F.y1 + eps);
+  // 四周至少留 8% 邊距（實作取 9%，非緊軸會更多）
+  const minM = 0.08 - 1e-4;
+  expect((box.min.x - F.x0) / fw, `${id} 左邊距`).toBeGreaterThanOrEqual(minM);
+  expect((F.x1 - box.max.x) / fw, `${id} 右邊距`).toBeGreaterThanOrEqual(minM);
+  expect((box.min.y - F.y0) / fh, `${id} 下邊距`).toBeGreaterThanOrEqual(minM);
+  expect((F.y1 - box.max.y) / fh, `${id} 上邊距`).toBeGreaterThanOrEqual(minM);
+  return { fit, box, fw, fh };
+}
+
+describe('碼頭看板：魚依旋轉後包圍盒縮進內框', () => {
+  it('內框在立柱金邊內、橫額下、主牌上', () => {
+    const F = DOCK_FISH_FRAME;
+    // 立柱內側金邊中心 ±0.89、寬 0.03 → 內緣 ±0.875
+    expect(F.x1).toBeCloseTo(0.875, 5);
+    expect(F.x0).toBeCloseTo(-0.875, 5);
+    // 主牌上緣金邊 1.54±0.015；橫梁下緣金邊 3.26±0.02
+    expect(F.y0).toBeGreaterThan(1.12 + 0.37); // 主牌文字面頂端
+    expect(F.y0).toBeCloseTo(1.555, 5);
+    expect(F.y1).toBeCloseTo(3.24, 5);
+    expect(F.y1).toBeLessThan(3.72 - 0.38); // 低於橫額中線
+    expect(DOCK_FISH_MARGIN).toBeGreaterThanOrEqual(0.08);
+    expect(DOCK_FISH_MARGIN).toBeLessThanOrEqual(0.10);
+  });
+
+  it('所有魚種旋轉後都完整落在內框內，四周留約 8–10% 邊距', () => {
+    expect(FISH_SPECIES.length).toBeGreaterThanOrEqual(65);
+    let longest = { id: '', span: 0 }, widest = { id: '', span: 0 };
+    for (const s of FISH_SPECIES) {
+      const geo = fishGeometry(s.id);
+      const { box, fw, fh } = assertInsideFrame(s.id, geo);
+      const w = box.max.x - box.min.x, h = box.max.y - box.min.y;
+      if (w / fw > longest.span) longest = { id: s.id, span: w / fw };
+      if (w > widest.span) widest = { id: s.id, span: w };
+      // 緊軸邊距約 9%（允許一點浮點誤差），不會縮到只剩很小一尾
+      const mx = Math.min(box.min.x - DOCK_FISH_FRAME.x0, DOCK_FISH_FRAME.x1 - box.max.x) / fw;
+      const my = Math.min(box.min.y - DOCK_FISH_FRAME.y0, DOCK_FISH_FRAME.y1 - box.max.y) / fh;
+      const tight = Math.min(mx, my);
+      expect(tight, `${s.id} 緊軸邊距`).toBeGreaterThanOrEqual(DOCK_FISH_MARGIN - 1e-4);
+      if (Math.abs(mx - my) < 0.002) {
+        expect(tight).toBeLessThanOrEqual(0.10 + 1e-3);
+      } else {
+        expect(Math.min(mx, my)).toBeLessThanOrEqual(0.10 + 1e-3);
+      }
+    }
+    expect(longest.id).toBeTruthy();
+    expect(widest.id).toBeTruthy();
+  });
+
+  it('最長、最寬與魟類都在內框內，而且明顯比玩家展示板的魚大', () => {
+    const named = ['manta', 'ei', 'hirame', 'tachiuo', 'ryugu', 'daiouika', 'nitari', 'kajiki', 'mekajiki', 'manbou', 'hamo', 'kajiki'];
+    const unique = [...new Set(named)];
+    for (const id of unique) {
+      const geo = fishGeometry(id);
+      const { box } = assertInsideFrame(id, geo);
+      const dw = box.max.x - box.min.x, dh = box.max.y - box.min.y;
+      const playerMax = Math.max(1.0, 0.42, 0.22); // 玩家 SLOT
+      expect(Math.max(dw, dh), `${id} 應比玩家板的魚大`).toBeGreaterThan(playerMax + 0.15);
+    }
+    // 依旋轉後包圍盒找出實際最長、最寬，再檢一次
+    let longId = '', longW = 0, wideId = '', wideR = 0;
+    for (const s of FISH_SPECIES) {
+      const geo = fishGeometry(s.id)!;
+      const unit = dockFishPlacedBox(geo, { scale: 1, x: 0, y: 0, z: 0 });
+      const w = unit.max.x - unit.min.x, h = unit.max.y - unit.min.y, d = unit.max.z - unit.min.z;
+      if (w > longW) { longW = w; longId = s.id; }
+      if (Math.max(w, d) / Math.max(1e-4, h) > wideR) { wideR = Math.max(w, d) / Math.max(1e-4, h); wideId = s.id; }
+    }
+    expect(longId).toBeTruthy();
+    expect(wideId).toBeTruthy();
+    assertInsideFrame(longId, fishGeometry(longId));
+    assertInsideFrame(wideId, fishGeometry(wideId));
   });
 });
