@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import * as THREE from 'three';
 import { FISH_SPECIES, fishGeometry } from './boats/fishModel';
 import { hoistShowFromLb, hoistPlaqueLines, hoistFit, hoistFishBox, hoistFishQuat, EMPTY_HOIST_SHOW, makeWeighHoist } from './boats/weighHoist';
-import { HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_MARGIN, HOIST_BEAM_BOTTOM, HOIST_PLAQUE_TOP, HOIST_RACK_CLEAR, hoistToWorld, weighHoistObstacles } from './hoistLayout';
+import { HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_MARGIN, HOIST_BEAM_BOTTOM, HOIST_BANNER_TOP, HOIST_BANNER_BOTTOM, HOIST_BANNER_TEX, HOIST_FISH_MIN_Y, HOIST_HEAD_Y, HOIST_OBS_R, HOIST_WALK_PAD, HOIST_RACK_CLEAR, hoistToWorld, weighHoistObstacles, hoistPassageWidth, hoistInnerWidth, hoistBannerFaces, hoistChainHang } from './hoistLayout';
 import { tidalRackLayout } from './tidalFlat';
 import { SMOKE_CENTER, TIDAL_FLAT } from './layout';
 import { parseFishLb } from '../meta/fishBoard';
@@ -31,17 +31,21 @@ describe('過磅吊架：排名位置', () => {
     expect(s1.y1).toBeGreaterThan(s3.y1);
     expect(s1.y0).toBeGreaterThan(s2.y0);
   });
-  it('每個格子都在頂樑下緣與木牌上緣之間、兩根立柱之內，三格互不重疊', () => {
+  it('每個格子都在頂樑下緣與橫額上緣之間、兩根立柱之內，三格互不重疊', () => {
     for (const s of HOIST_SLOTS) {
       expect(s.y1).toBeLessThan(HOIST_BEAM_BOTTOM - 0.1);
-      expect(s.y0).toBeGreaterThan(HOIST_PLAQUE_TOP);
+      expect(s.y0).toBeGreaterThan(HOIST_BANNER_TOP);
       expect(Math.abs(s.cx) + s.hw).toBeLessThan(HOIST_DIM.postX - HOIST_DIM.postT / 2);
     }
     expect(s2.cx + s2.hw).toBeLessThan(s1.cx - s1.hw);
     expect(s1.cx + s1.hw).toBeLessThan(s3.cx - s3.hw);
   });
-  it('木牌在各自魚的正下方，寬度不超過格子間距', () => {
-    expect(HOIST_DIM.plaqueW).toBeLessThan(HOIST_SLOTS[2].cx - HOIST_SLOTS[0].cx);
+  it('橫額在頂樑下方，三格中心對準正上方那條魚', () => {
+    expect(HOIST_BANNER_TOP).toBeLessThan(HOIST_BEAM_BOTTOM);
+    const cell = HOIST_DIM.bannerW / 3;
+    expect(HOIST_SLOTS[0].cx).toBeCloseTo(0, 5);
+    expect(HOIST_SLOTS[1].cx).toBeCloseTo(-cell, 5);
+    expect(HOIST_SLOTS[2].cx).toBeCloseTo(cell, 5);
   });
   it('世界座標：朝向廣場（+X）；觀看者的右邊是世界 -Z；第二名在世界 +Z 側', () => {
     const f = hoistToWorld(0, 1);
@@ -84,6 +88,25 @@ describe('過磅吊架：魚縮放與位置', () => {
     const q = hoistFishQuat(geo);
     const head = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
     expect(head.y).toBeGreaterThan(0.99);
+  });
+  it('每條魚的最低點（含鐵鉤和縮放後包圍盒）高於角色頭頂，並再留一點空間', () => {
+    expect(HOIST_FISH_MIN_Y).toBeGreaterThan(HOIST_HEAD_Y);
+    expect(HOIST_BANNER_BOTTOM).toBeGreaterThan(HOIST_FISH_MIN_Y);
+    for (const sp of FISH_SPECIES) {
+      const geo = fishGeometry(sp.id);
+      for (const slot of HOIST_SLOTS) {
+        const fit = hoistFit(geo, slot);
+        const b = hoistFishBox(geo, fit);
+        const hang = hoistChainHang(b.max.y);
+        const lowest = Math.min(b.min.y, hang.hookBottom);
+        expect(lowest, sp.id).toBeGreaterThanOrEqual(HOIST_FISH_MIN_Y);
+        expect(hang.hookBottom, sp.id).toBeGreaterThanOrEqual(HOIST_FISH_MIN_Y);
+      }
+    }
+    // 空鉤也要高過頭頂
+    for (const slot of HOIST_SLOTS) {
+      expect(hoistChainHang(slot.y1).hookBottom).toBeGreaterThanOrEqual(HOIST_FISH_MIN_Y);
+    }
   });
 });
 
@@ -154,22 +177,69 @@ describe('過磅吊架：蚵串架換位', () => {
 });
 
 describe('過磅吊架：位置與碰撞', () => {
-  it('整座吊架在泥地上、離開水邊與抽菸區，碰撞圓都在步行範圍內', () => {
-    const corners = [[-HOIST_DIM.scaleX, HOIST_DIM.deckZ0], [HOIST_DIM.scaleX, HOIST_DIM.deckZ0], [-HOIST_DIM.scaleX, HOIST_DIM.deckZ1], [HOIST_DIM.scaleX, HOIST_DIM.deckZ1]];
-    for (const [lx, lz] of corners) {
+  it('整座吊架在泥地上、離開水邊與抽菸區，吊秤在柱子外側', () => {
+    expect(HOIST_DIM.scaleX).toBeGreaterThan(HOIST_DIM.postX + HOIST_DIM.postT / 2);
+    const spots = [[0, 0], [-HOIST_DIM.postX, 0], [HOIST_DIM.postX, 0], [HOIST_DIM.scaleX, 0], [HOIST_DIM.scaleX + 1.05, 0]];
+    for (const [lx, lz] of spots) {
       const p = hoistToWorld(lx, lz);
-      expect(p.x).toBeGreaterThan(-19.1);
+      expect(p.x).toBeGreaterThan(TIDAL_FLAT.xOuter);
       expect(p.x).toBeLessThan(TIDAL_FLAT.xInner);
       expect(Math.abs(p.z)).toBeLessThan(TIDAL_FLAT.zMax);
       expect(Math.hypot(p.x - SMOKE_CENTER.x, p.z - SMOKE_CENTER.z)).toBeGreaterThan(5);
     }
+  });
+  it('碰撞只在兩根立柱上：各一個小圓，通道中間和吊秤都沒有碰撞', () => {
     const obs = weighHoistObstacles();
-    expect(obs.length).toBeGreaterThan(8);
+    expect(obs).toHaveLength(2);
+    const mid = hoistToWorld(0, 0);
+    const scale = hoistToWorld(HOIST_DIM.scaleX, 0);
     for (const [x, z, r] of obs) {
-      expect(r).toBeGreaterThan(0);
+      expect(r).toBe(HOIST_OBS_R);
       expect(x).toBeGreaterThan(TIDAL_FLAT.xOuter);
       expect(Math.abs(z)).toBeLessThan(TIDAL_FLAT.zMax);
+      expect(Math.hypot(x - mid.x, z - mid.z)).toBeGreaterThan(r + HOIST_WALK_PAD + 1);
+      expect(Math.hypot(x - scale.x, z - scale.z)).toBeGreaterThan(r);
     }
+    const posts = [hoistToWorld(-HOIST_DIM.postX, 0), hoistToWorld(HOIST_DIM.postX, 0)];
+    for (const p of posts) {
+      expect(obs.some(([x, z, r]) => Math.hypot(x - p.x, z - p.z) < 1e-6 && r === HOIST_OBS_R)).toBe(true);
+    }
+  });
+  it('兩柱之間的通道淨寬夠人直接走過', () => {
+    expect(hoistInnerWidth()).toBeGreaterThan(9);
+    expect(hoistPassageWidth()).toBeGreaterThan(8);
+    expect(hoistPassageWidth()).toBe(2 * (HOIST_DIM.postX - HOIST_OBS_R - HOIST_WALK_PAD));
+  });
+});
+
+describe('過磅吊架：橫額兩面', () => {
+  it('碼頭那面和廣場那面都朝外，文字不是鏡像（兩片 FrontSide，不用 DoubleSide）', () => {
+    const faces = hoistBannerFaces();
+    expect(faces.plaza.z).toBeGreaterThan(0);
+    expect(faces.dock.z).toBeLessThan(0);
+    expect(faces.plaza.rotY).toBe(0);
+    expect(faces.dock.rotY).toBeCloseTo(Math.PI, 8);
+    const h = makeWeighHoist();
+    const plaza = h.root.getObjectByName('weighHoistBannerPlaza') as THREE.Mesh;
+    const dock = h.root.getObjectByName('weighHoistBannerDock') as THREE.Mesh;
+    expect(plaza).toBeTruthy();
+    expect(dock).toBeTruthy();
+    expect(plaza.position.z).toBeCloseTo(faces.plaza.z, 5);
+    expect(dock.position.z).toBeCloseTo(faces.dock.z, 5);
+    expect(plaza.rotation.y).toBeCloseTo(faces.plaza.rotY, 5);
+    expect(dock.rotation.y).toBeCloseTo(faces.dock.rotY, 5);
+    const pm = plaza.material as THREE.MeshBasicMaterial;
+    const dm = dock.material as THREE.MeshBasicMaterial;
+    expect(pm.side).toBe(THREE.FrontSide);
+    expect(dm.side).toBe(THREE.FrontSide);
+    expect(pm.side).not.toBe(THREE.DoubleSide);
+    expect(pm.map).toBe(dm.map);
+    expect(pm.map).toBeTruthy();
+    expect(pm.map!.repeat.x).toBeGreaterThan(0);
+    expect(dm.map!.repeat.x).toBeGreaterThan(0);
+    expect(HOIST_BANNER_TEX.w).toBeGreaterThanOrEqual(2048);
+    expect(HOIST_BANNER_TEX.h).toBeGreaterThanOrEqual(384);
+    h.dispose();
   });
 });
 
@@ -180,7 +250,7 @@ describe('過磅吊架：資源釋放', () => {
     h.setShow(s);
     const meshes = () => { const a: THREE.Mesh[] = []; h.root.traverse(o => { if ((o as THREE.Mesh).isMesh) a.push(o as THREE.Mesh); }); return a; };
     const before = meshes().length;
-    expect(before).toBeGreaterThanOrEqual(1 + 3 * 3 + 3);
+    expect(before).toBeGreaterThanOrEqual(1 + 2 + 3 + 3 + 3);
     h.setShow(EMPTY_HOIST_SHOW);
     expect(meshes().length).toBe(before - 3);
     h.dispose();

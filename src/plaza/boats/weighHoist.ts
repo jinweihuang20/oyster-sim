@@ -13,7 +13,9 @@ import { socialGet, socialId, socialTest } from '../../meta/social';
 import { makeFishMesh, FISH_FALLBACK_MODEL } from './fishModel';
 import { isTrophyGold, type TrophyCatch } from './fishTrophy';
 import {
-  HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_FISH_Z, HOIST_MARGIN, HOIST_BEAM_BOTTOM, type HoistSlot,
+  HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_FISH_Z, HOIST_MARGIN, HOIST_BEAM_BOTTOM,
+  HOIST_BANNER_TEX, hoistBannerFaces, hoistChainHang, HOIST_HOOK_R, HOIST_HOOK_TUBE,
+  type HoistSlot,
 } from '../hoistLayout';
 
 // ---------- 資料：全服前三名 ----------
@@ -108,7 +110,7 @@ export function hoistFit(geo: THREE.BufferGeometry, slot: HoistSlot): HoistFit {
 }
 
 // ---------- 3D ----------
-const WOOD = 0x8a6a48, WOOD_D = 0x6e5236, POST = 0x5a4430, DECK = 0x7a5e40, IRON = 0x3c4046, BRASS = 0xb59a4a, FACE = 0xe8e0c8, TICK = 0x2a2a2a, NEEDLE = 0x8a2a20, NAIL = 0x2c2c30;
+const WOOD = 0x8a6a48, WOOD_D = 0x6e5236, POST = 0x5a4430, IRON = 0x3c4046, BRASS = 0xb59a4a, FACE = 0xe8e0c8, TICK = 0x2a2a2a, NEEDLE = 0x8a2a20;
 const FONT = '"Noto Sans CJK TC","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif';
 
 const tint = (g: THREE.BufferGeometry, hex: number) => {
@@ -146,36 +148,38 @@ const ring = (r: number, tube: number, x: number, y: number, z: number, hex: num
   return tint(g, hex);
 };
 
-/** 吊架本體＋吊秤：全部合併成一個幾何（頂點色），一個材質 */
+/** 門樓本體＋橫額木框＋外側吊秤：全部合併成一個幾何（頂點色），一個材質。通道中間沒有底板、沒有下橫檔。 */
 function buildFrameGeometry(): THREE.BufferGeometry {
   const D = HOIST_DIM, px = D.postX, pH = D.postH, pT = D.postT;
   const parts: THREE.BufferGeometry[] = [];
-  // 底座棧板
-  const dz = (D.deckZ0 + D.deckZ1) / 2, dd = D.deckZ1 - D.deckZ0;
-  parts.push(box(px * 2 + 1.5, D.deckH, dd, 0, D.deckH / 2, dz, DECK));
-  // 兩根立柱＋頂樑＋下橫檔
-  for (const s of [-1, 1]) parts.push(box(pT, pH, pT, s * px, pH / 2, 0, POST));
-  parts.push(box(px * 2 + 0.7, D.beamT, 0.3, 0, D.beamY, 0, WOOD_D));
-  parts.push(box(px * 2, 0.16, 0.14, 0, D.railY, 0, WOOD_D));
-  // 立柱頂的斜角撐（左右各一）與往後落地的斜撐
+  // 兩根立柱＋柱頂小帽＋頂樑
   for (const s of [-1, 1]) {
-    parts.push(strut(new THREE.Vector3(s * px, D.beamY - 0.2, 0.0), new THREE.Vector3(s * (px - 0.9), D.beamY - 0.2 - 0.9, 0.0), 0.12, WOOD));
-    parts.push(strut(new THREE.Vector3(s * px, pH * 0.82, -0.05), new THREE.Vector3(s * px, D.deckH, D.strutFootZ), 0.14, POST));
+    parts.push(box(pT, pH, pT, s * px, pH / 2, 0, POST));
+    parts.push(box(pT + 0.12, 0.12, pT + 0.12, s * px, pH + 0.04, 0, WOOD_D));
   }
-  // 木牌（三塊）：釘在下橫檔前面，四角各一顆釘
-  for (const slot of HOIST_SLOTS) {
-    const cy = D.plaqueY0 + D.plaqueH / 2;
-    parts.push(box(D.plaqueW, D.plaqueH, 0.05, slot.cx, cy, 0.12, WOOD));
-    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-      parts.push(box(0.05, 0.05, 0.03, slot.cx + sx * (D.plaqueW / 2 - 0.1), cy + sy * (D.plaqueH / 2 - 0.1), 0.15, NAIL));
-    }
+  parts.push(box(px * 2 + 0.7, D.beamT, 0.34, 0, D.beamY, 0, WOOD_D));
+  // 立柱頂內側斜撐（只在柱子旁邊、人頭頂以上，不伸進通道地面）
+  for (const s of [-1, 1]) {
+    parts.push(strut(new THREE.Vector3(s * px, D.beamY - 0.2, 0.0), new THREE.Vector3(s * (px - 0.75), D.beamY - 0.2 - 0.7, 0.0), 0.12, WOOD));
   }
-  // 老式吊秤：立柱、橫臂、斜撐、圓盤秤面（刻度與指針用小方塊）、掛環、秤鉤
-  const sx = D.scaleX, armLen = 1.0, topY = 3.1;
+  // 頂樑下方大橫額的木板＋外框＋三格分隔，兩頭用吊桿掛在頂樑上
+  const by = D.bannerY0 + D.bannerH / 2;
+  parts.push(box(D.bannerW, D.bannerH, D.bannerT, 0, by, 0, WOOD));
+  parts.push(box(D.bannerW + 0.12, 0.07, D.bannerT + 0.02, 0, D.bannerY0 + D.bannerH + 0.02, 0, WOOD_D));
+  parts.push(box(D.bannerW + 0.12, 0.07, D.bannerT + 0.02, 0, D.bannerY0 - 0.02, 0, WOOD_D));
+  for (const s of [-1, 1]) {
+    parts.push(box(0.07, D.bannerH + 0.14, D.bannerT + 0.02, s * (D.bannerW / 2 + 0.02), by, 0, WOOD_D));
+    parts.push(box(0.05, HOIST_BEAM_BOTTOM - (D.bannerY0 + D.bannerH), 0.05, s * (D.bannerW / 2 - 0.12), (HOIST_BEAM_BOTTOM + D.bannerY0 + D.bannerH) / 2, 0, POST));
+  }
+  for (const s of [-0.5, 0.5]) {
+    parts.push(box(0.05, D.bannerH, D.bannerT + 0.02, s * (D.bannerW / 3), by, 0, WOOD_D));
+  }
+  // 老式吊秤：整座都在右柱外側，手臂往外伸，不伸進門洞、不擋入口
+  const sx = D.scaleX, armLen = 1.05, topY = 3.2;
   parts.push(box(0.16, topY, 0.16, sx, topY / 2, 0, POST));
-  parts.push(box(armLen, 0.12, 0.12, sx - armLen / 2, topY - 0.06, 0, WOOD_D));
-  parts.push(strut(new THREE.Vector3(sx, topY - 0.7, 0), new THREE.Vector3(sx - 0.55, topY - 0.12, 0), 0.08, WOOD));
-  const ax = sx - armLen + 0.08, dy = 2.35;
+  parts.push(box(armLen, 0.12, 0.12, sx + armLen / 2, topY - 0.06, 0, WOOD_D));
+  parts.push(strut(new THREE.Vector3(sx, topY - 0.7, 0), new THREE.Vector3(sx + 0.55, topY - 0.12, 0), 0.08, WOOD));
+  const ax = sx + armLen - 0.08, dy = 2.35;
   parts.push(ring(0.06, 0.016, ax, topY - 0.2, 0, IRON));
   parts.push(box(0.03, 0.34, 0.03, ax, topY - 0.38, 0, IRON));
   parts.push(disc(0.34, 0.12, ax, dy, 0, BRASS));
@@ -195,35 +199,43 @@ function buildFrameGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
-function paintPlaque(lines: string[]) {
-  const W = 640, H = 340;
+/** 一條大橫額、三格；解析度與字級都加大，幾步外也看得清 */
+function paintBanner(cells: string[][]) {
+  const W = HOIST_BANNER_TEX.w, H = HOIST_BANNER_TEX.h;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const c = cv.getContext('2d')!;
   c.fillStyle = '#c4a06a';
   c.fillRect(0, 0, W, H);
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 28; i++) {
     c.fillStyle = i % 2 ? 'rgba(90,60,30,0.07)' : 'rgba(255,230,180,0.08)';
-    c.fillRect(0, (i / 34) * H, W, H / 34 + 1);
+    c.fillRect(0, (i / 28) * H, W, H / 28 + 1);
   }
-  c.strokeStyle = '#4a3018'; c.lineWidth = 14; c.strokeRect(8, 8, W - 16, H - 16);
-  c.strokeStyle = '#e8d2a8'; c.lineWidth = 3; c.strokeRect(22, 22, W - 44, H - 44);
+  const cellW = W / 3;
+  c.strokeStyle = '#4a3018'; c.lineWidth = 10;
+  for (let i = 1; i < 3; i++) {
+    c.beginPath(); c.moveTo(cellW * i, 16); c.lineTo(cellW * i, H - 16); c.stroke();
+  }
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  const n = lines.length;
-  if (n <= 2) {
-    c.fillStyle = '#4a3824'; c.font = `700 52px ${FONT}`;
-    c.fillText(lines[0], W / 2, H / 2 - 52, W - 80);
-    c.fillStyle = '#2a1c10'; c.font = `800 74px ${FONT}`;
-    c.fillText(lines[1] ?? '虛位以待', W / 2, H / 2 + 38, W - 80);
-    return cv;
-  }
-  const ys = n >= 4 ? [58, 120, 188, 262] : [66, 150, 244];
-  lines.forEach((s, i) => {
-    if (i === 0) { c.fillStyle = '#4a3824'; c.font = `700 ${n >= 4 ? 44 : 54}px ${FONT}`; }
-    else if (i === 1) { c.fillStyle = '#2a1c10'; c.font = `800 ${n >= 4 ? 60 : 76}px ${FONT}`; }
-    else if (s.startsWith('你的最大')) { c.fillStyle = '#5a4428'; c.font = `600 34px ${FONT}`; }
-    else { c.fillStyle = '#2a1c10'; c.font = `700 ${n >= 4 ? 46 : 56}px ${FONT}`; }
-    c.fillText(s, W / 2, ys[i], W - 80);
+  cells.forEach((lines, i) => {
+    const cx = cellW * (i + 0.5);
+    const maxW = cellW - 80;
+    const n = lines.length;
+    if (n <= 2) {
+      c.fillStyle = '#4a3824'; c.font = `700 92px ${FONT}`;
+      c.fillText(lines[0], cx, H / 2 - 90, maxW);
+      c.fillStyle = '#2a1c10'; c.font = `800 140px ${FONT}`;
+      c.fillText(lines[1] ?? '虛位以待', cx, H / 2 + 70, maxW);
+      return;
+    }
+    const ys = n >= 4 ? [70, 175, 300, 425] : [90, 230, 385];
+    lines.forEach((s, li) => {
+      if (li === 0) { c.fillStyle = '#4a3824'; c.font = `700 ${n >= 4 ? 72 : 84}px ${FONT}`; }
+      else if (li === 1) { c.fillStyle = '#2a1c10'; c.font = `800 ${n >= 4 ? 110 : 128}px ${FONT}`; }
+      else if (s.startsWith('你的最大')) { c.fillStyle = '#5a4428'; c.font = `600 58px ${FONT}`; }
+      else { c.fillStyle = '#2a1c10'; c.font = `700 ${n >= 4 ? 78 : 92}px ${FONT}`; }
+      c.fillText(s, cx, ys[li], maxW);
+    });
   });
   return cv;
 }
@@ -246,49 +258,53 @@ export function makeWeighHoist(): WeighHoist {
   frame.castShadow = false;
   root.add(frame);
 
-  // 木牌貼圖面（三塊共用一個平面幾何；每塊自己的貼圖）
-  const plaqueGeo = new THREE.PlaneGeometry(HOIST_DIM.plaqueW - 0.16, HOIST_DIM.plaqueH - 0.14);
-  const plaqueY = HOIST_DIM.plaqueY0 + HOIST_DIM.plaqueH / 2;
+  // 橫額貼圖：兩片正面朝外的面（廣場 +Z、碼頭 −Z），共用同一張貼圖，文字都不是鏡像
+  const bannerGeo = new THREE.PlaneGeometry(HOIST_DIM.bannerW - 0.16, HOIST_DIM.bannerH - 0.12);
+  const bannerY = HOIST_DIM.bannerY0 + HOIST_DIM.bannerH / 2;
+  const bannerMat = new THREE.MeshBasicMaterial({ transparent: false, side: THREE.FrontSide });
+  const faces = hoistBannerFaces();
+  const bannerPlaza = new THREE.Mesh(bannerGeo, bannerMat);
+  bannerPlaza.name = 'weighHoistBannerPlaza';
+  bannerPlaza.position.set(0, bannerY, faces.plaza.z);
+  bannerPlaza.rotation.y = faces.plaza.rotY;
+  const bannerDock = new THREE.Mesh(bannerGeo, bannerMat);
+  bannerDock.name = 'weighHoistBannerDock';
+  bannerDock.position.set(0, bannerY, faces.dock.z);
+  bannerDock.rotation.y = faces.dock.rotY;
+  root.add(bannerPlaza, bannerDock);
+  let bannerTex: THREE.CanvasTexture | null = null;
   // 鐵鍊（一根圓柱，高度用縮放）與鐵鉤（共用幾何、共用材質）
   const chainGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 5);
   chainGeo.translate(0, -0.5, 0);
-  const hookGeo = new THREE.TorusGeometry(0.1, 0.022, 6, 14, Math.PI * 1.4);
+  const hookGeo = new THREE.TorusGeometry(HOIST_HOOK_R, HOIST_HOOK_TUBE, 6, 14, Math.PI * 1.4);
   hookGeo.rotateZ(Math.PI * 0.8);
   const ironMat = new THREE.MeshLambertMaterial({ color: IRON });
 
-  type SlotView = {
-    slot: HoistSlot; plaqueMat: THREE.MeshBasicMaterial; plaque: THREE.Mesh; tex: THREE.CanvasTexture | null;
-    chain: THREE.Mesh; hook: THREE.Mesh; fish: THREE.Mesh | null;
-  };
+  type SlotView = { slot: HoistSlot; chain: THREE.Mesh; hook: THREE.Mesh; fish: THREE.Mesh | null };
   const views: SlotView[] = HOIST_SLOTS.map(slot => {
-    const plaqueMat = new THREE.MeshBasicMaterial({ transparent: false, side: THREE.FrontSide });
-    const plaque = new THREE.Mesh(plaqueGeo, plaqueMat);
-    plaque.position.set(slot.cx, plaqueY, 0.152);
-    plaque.name = `weighHoistPlaque${slot.rank}`;
-    root.add(plaque);
     const chain = new THREE.Mesh(chainGeo, ironMat);
     const hook = new THREE.Mesh(hookGeo, ironMat);
     chain.position.set(slot.cx, HOIST_BEAM_BOTTOM, HOIST_FISH_Z);
     root.add(chain, hook);
-    return { slot, plaqueMat, plaque, tex: null, chain, hook, fish: null };
+    return { slot, chain, hook, fish: null };
   });
 
-  const setLines = (v: SlotView, lines: string[]) => {
-    const next = new THREE.CanvasTexture(paintPlaque(lines));
+  const setBanner = (cells: string[][]) => {
+    const next = new THREE.CanvasTexture(paintBanner(cells));
     next.colorSpace = THREE.SRGBColorSpace;
     next.minFilter = THREE.LinearFilter; next.magFilter = THREE.LinearFilter; next.generateMipmaps = false;
     next.needsUpdate = true;
-    v.plaqueMat.map = next;
-    v.plaqueMat.needsUpdate = true;
-    v.tex?.dispose();
-    v.tex = next;
+    bannerMat.map = next;
+    bannerMat.needsUpdate = true;
+    bannerTex?.dispose();
+    bannerTex = next;
   };
   const dropFish = (v: SlotView) => { v.fish?.removeFromParent(); v.fish = null; };
   /** 鐵鍊從頂樑下緣垂到 topY，鐵鉤掛在鍊尾 */
   const hang = (v: SlotView, topY: number) => {
-    const len = Math.max(0.08, HOIST_BEAM_BOTTOM - topY - 0.1);
-    v.chain.scale.set(1, len, 1);
-    v.hook.position.set(v.slot.cx, HOIST_BEAM_BOTTOM - len - 0.02, HOIST_FISH_Z);
+    const h = hoistChainHang(topY);
+    v.chain.scale.set(1, h.len, 1);
+    v.hook.position.set(v.slot.cx, h.hookY, HOIST_FISH_Z);
   };
 
   const placeFish = (v: SlotView, c: TrophyCatch | null) => {
@@ -313,20 +329,16 @@ export function makeWeighHoist(): WeighHoist {
     setShow(s) {
       if (dead.done) return;
       const picks = [s.first, s.second, s.third] as const;
-      views.forEach((v, i) => {
-        setLines(v, hoistPlaqueLines(v.slot.rank, picks[i], s.mine));
-        placeFish(v, picks[i]);
-      });
+      setBanner(HOIST_SLOTS.map((slot, i) => hoistPlaqueLines(slot.rank, picks[i], s.mine)));
+      views.forEach((v, i) => placeFish(v, picks[i]));
     },
     dispose() {
       if (dead.done) return;
       dead.done = true;
-      for (const v of views) {
-        dropFish(v);
-        v.tex?.dispose(); v.tex = null;
-        v.plaqueMat.map = null; v.plaqueMat.dispose();
-      }
-      plaqueGeo.dispose(); chainGeo.dispose(); hookGeo.dispose(); ironMat.dispose();
+      for (const v of views) dropFish(v);
+      bannerTex?.dispose(); bannerTex = null;
+      bannerMat.map = null; bannerMat.dispose();
+      bannerGeo.dispose(); chainGeo.dispose(); hookGeo.dispose(); ironMat.dispose();
       frameGeo.dispose(); frameMat.dispose();
       root.removeFromParent();
     },
