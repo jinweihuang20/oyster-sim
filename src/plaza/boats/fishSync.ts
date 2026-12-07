@@ -139,3 +139,14 @@ export function fishLineEnd(x: number, z: number, heading: number, cd: number, o
   out.x = x - Math.sin(heading) * cd; out.z = z - Math.cos(heading) * cd;
   return out;
 }
+
+/**
+ * 送出 FishSync 要呼叫哪個 hub 方法、帶哪些引數。
+ * SignalR 的 hub 方法引數數量必須剛好等於伺服器參數數量（少帶一個整個呼叫就失敗，伺服器的選填參數沒有用），
+ * 所以：一般（沒有金色）一律是原本 10 個引數的 FishSync（新舊伺服器都認得）；
+ * 只有秀的是金色魚、而且伺服器認得 FishSyncGold（goldOld＝false）時，才呼叫 11 個引數的 FishSyncGold。
+ */
+export function fishSyncInvoke(m: FishSyncMsg, goldOld: boolean): { method: 'FishSync' | 'FishSyncGold'; args: unknown[] } {
+  const base = [m.st, m.boat, m.dx, m.dz, m.yaw, m.ch, m.cd, m.tn, m.sp, m.kg];
+  return m.gold && !goldOld ? { method: 'FishSyncGold', args: [...base, true] } : { method: 'FishSync', args: base };
+}

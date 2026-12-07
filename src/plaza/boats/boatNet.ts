@@ -3,7 +3,7 @@ import type * as signalR from '@microsoft/signalr';
 import { HubConnectionState } from '@microsoft/signalr';
 import type { PlazaClient } from '../hubClient';
 import { normRack, normRackSnap, type RackDto, type RackSnap } from './rackLogic';
-import { normFishSync, type FishSyncMsg } from './fishSync';
+import { normFishSync, fishSyncInvoke, type FishSyncMsg } from './fishSync';
 import { normNext, normSurge, type SurgeNext, type SurgeState } from './fishSurge';
 
 export type BoatDto = { id: number; x: number; z: number; h: number; v: number; seats: string[] };
@@ -204,12 +204,12 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
   client.afterJoin.push(() => {
     // 新連線可能是更新過的伺服器：舊判斷全部重來
     if (supported === false) supported = null;
-    fishPoseOld = false; fishSyncOld = false;
+    fishPoseOld = false; fishSyncOld = false; fishSyncGoldOld = false;
     try { ev.rejoined?.(); } catch (e) { console.error('boat rejoined', e); }
     void fetchState();
   });
 
-  let driveBusy = false, swimBusy = false, fishPoseBusy = false, fishPoseOld = false, fishSyncOld = false;
+  let driveBusy = false, swimBusy = false, fishPoseBusy = false, fishPoseOld = false, fishSyncOld = false, fishSyncGoldOld = false;
   return {
     /** null＝還不知道；false＝舊伺服器 */
     supported: () => supported,
@@ -277,7 +277,13 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
       }
       fishPoseBusy = true;
       // 被限速（slow）／斷線失敗：別人沒收到，通知呼叫端重送（不然左右拉、停止等變化會一直卡在別人畫面上）
-      void call('FishSync', m.st, m.boat, m.dx, m.dz, m.yaw, m.ch, m.cd, m.tn, m.sp, m.kg, ...(m.gold ? [true] : [])).then(r => { if (r?.err === 'old_server') fishSyncOld = true; else if (!r?.ok) onLost?.(); }).finally(() => { fishPoseBusy = false; });
+      const { method, args } = fishSyncInvoke(m, fishSyncGoldOld);
+      void call(method, ...args).then(r => {
+        // 伺服器沒有 FishSyncGold（只有 FishSync）：以後金色也走一般 FishSync（只是別人看到一般色）；這一筆當成沒送到，下一幀用 FishSync 重送
+        if (method === 'FishSyncGold' && r?.err === 'old_server') { fishSyncGoldOld = true; onLost?.(); }
+        else if (r?.err === 'old_server') fishSyncOld = true;
+        else if (!r?.ok) onLost?.();
+      }).finally(() => { fishPoseBusy = false; });
       return true;
     },
     close() { closed = true; },
