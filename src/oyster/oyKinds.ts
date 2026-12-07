@@ -76,7 +76,7 @@ const SH = 0xd8d2c4, SD = 0x6f6458, SR = 0xf2ede2;
 
 export const OY_KINDS: readonly OyKind[] = [
   // ---------- 普通（tier 0） ----------
-  { id: 'plain', name: '一般蚵仔', tier: 0, w: 9000, food: 'oyster', g: [12, 30],
+  { id: 'plain', name: '一般蚵仔', tier: 0, w: 8941.31, food: 'oyster', g: [12, 30],
     desc: '最標準的一顆，標準到沒有任何故事。牠自己也很習慣了。', line: '很普通。普通也是一種福氣。',
     model: { shape: 'oval', col: [SH, SD, SR], seed: 1 },
     meat: { shape:'oval', body:0xf0e8d4, mantle:0xc8c2b2, edge:0x4e484a, gut:0x8a7e58, seed:1 } },
@@ -158,7 +158,7 @@ export const OY_KINDS: readonly OyKind[] = [
     model: { shape: 'oval', col: [0xd4ccba, 0x6c6052, 0xeee8dc], feat: ['hat'], face: 'proud', seed: 20 },
     meat: { shape:'oval', body:0xf0e8d4, mantle:0xc8c2b2, edge:0x4e484a, gut:0x8a7e58, feat:['leafHat'], face:'proud', seed:20 } },
   // ---------- 稀有（tier 2） ----------
-  { id: 'stone', name: '石蚵', tier: 2, w: 9.310, food: 'rockoy', g: [20, 45],
+  { id: 'stone', name: '石蚵', tier: 2, w: 68, food: 'rockoy', g: [20, 45],
     desc: '肉緊實得像一顆小石頭，而且牠本人也這麼認為。', line: '你剛剛剝出了一顆石頭。好像。',
     model: { shape: 'oval', col: [0x8f8a7e, 0x4a463e, 0xaaa496], feat: ['rock'], ribs: 0, puff: 1.5, seed: 21 },
     meat: { shape:'oval', body:0xa8a498, mantle:0x8a867a, edge:0x3e3a36, gut:0x6a6450, mat:'matte', feat:['pebble'], puff:1.5, ruffle:0.35, seed:21 } },
