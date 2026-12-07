@@ -34,6 +34,17 @@ export function bootQuiet() {
   return !save.tutDone && (save.days ?? 0) < 1;
 }
 
+/**
+ * 主畫面「釣魚」要不要擋住：未完成／未開始新手教學（剝蚵教學）都不能擋。
+ * 只在已經上工、已在廣場／死鬥，或主選單沒開著時才回阻擋文字。
+ * tutDone 傳進來是為了測試「沒做教學也可以進」，函式不會用它來擋。
+ */
+export function fishDockBlock(ctx: { busy: boolean; overlayShow: boolean }, _tutDone?: number): string | null {
+  if (ctx.busy) return '收工回主選單後再去碼頭';
+  if (!ctx.overlayShow) return '回到主選單後再去碼頭';
+  return null;
+}
+
 export function menuModalBusy() {
   return D.getState() === 'play' || D.isTut() || !$('overlay').classList.contains('show')
     || !!document.getElementById('giftMsg') || !!document.getElementById('newMsg') || !!document.getElementById('featMsg') || !!document.getElementById('svMsg') || !!document.getElementById('plazaGuide') || !!document.getElementById('locBuyAsk')

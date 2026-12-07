@@ -143,7 +143,7 @@ import { seaStart, seaActive, seaDbg, type SeaHaul, type SeaSfx } from './sea/se
 import { initAudio, audio, applyMix, duckAmb, SFX, crackSound, ding, STATIONS, tone, noise, ac, sfxG, isSfxOn, hasBgmTrack, musDebug } from './audio';
 import {
   $, on, toast, toastTop, dismissToast, initDomToast, tickToast, TOP_SEC,
-  esc, bootQuiet, menuModalBusy, calTipOff, calTipCheck, initMenu, newDecor, newDots, newAnnounce,
+  esc, bootQuiet, menuModalBusy, fishDockBlock, calTipOff, calTipCheck, initMenu, newDecor, newDots, newAnnounce,
 } from './ui';
 installNoZoom();
 { const s = document.createElement('style'); s.textContent = weaponPreviewCss(); document.head.appendChild(s); }
@@ -8376,9 +8376,8 @@ function goFoodStall() {
 $('oFood').onclick = () => openFood();
 /** 主選單「釣魚」：跟「廣場」卡同一條路進公開廣場，入場直接站在碼頭棧橋端、面向大海 */
 function goFishDock() {
-  if (plazaMode || state === 'play' || isDeathmatchActive() || isPlazaActive()) { toast('收工回主選單後再去碼頭', '#ffd76a'); return; }
-  if (!$('overlay').classList.contains('show')) { toast('回到主選單後再去碼頭', '#ffd76a'); return; }
-  if (!save.tutDone) { toast('先完成教學再去碼頭釣魚', '#ffd76a'); return; }
+  const why = fishDockBlock({ busy: plazaMode || state === 'play' || isDeathmatchActive() || isPlazaActive(), overlayShow: $('overlay').classList.contains('show') }, save.tutDone);
+  if (why) { toast(why, '#ffd76a'); return; }
   if (!save.name) { ensureNameThen(() => goFishDock()); return; }
   audio();
   plazaDockEnter = true;
