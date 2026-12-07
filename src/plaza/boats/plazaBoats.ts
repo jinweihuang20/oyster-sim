@@ -32,7 +32,7 @@ import {
 } from './boatAutopilot';
 import type { RadarPlayer } from './rackRadar';
 import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishApNeedsTrollSpeed, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow, fishPhaseNow, fishLureOut } from './plazaFish';
-import { TOP_STACK_ID, syncTopStackVars, clearTopStackVars } from './topStack';
+import { TOP_STACK_ID, syncTopStackVars, clearTopStackVars, plazaTopStackKind, applyPlazaTopStackKind } from './topStack';
 import { DECK, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT, isLure, keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP, trollChipVisible, apPanelCat, apPanelShown, type ApPanelCat, type ItemKey } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
@@ -301,6 +301,11 @@ function syncUi() {
   { const n = performance.now(); if (n - actStackT > 120) { actStackT = n; layoutActStack(); } }
   document.body.classList.toggle('plazaBoating', mode !== 'walk');
   document.body.classList.toggle('plazaSwimming', mode === 'swim');
+  refreshTopStackPos();
+}
+/** 魚群細條與自駕列共用：走路／乘客上移，釣魚或自己開船維持在頂列鈕下方。 */
+export function refreshTopStackPos() {
+  applyPlazaTopStackKind(plazaTopStackKind({ fishing: document.body.classList.contains('plazaFishing'), driving: mode === 'boat' && mySeat === 0 }));
 }
 let actStackT = 0;
 /** 右下所有操作鈕排成同一欄（由下往上：動作、藥品…跳水、丟殼、抽一口、釣魚操作、釣魚／蚵棚欄），一顆接一顆不會疊 */
@@ -382,7 +387,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     splash: (x, z, k) => splash(x, z, k), sfx: k => D?.sfx(k), sfxBus: () => D?.sfxBus?.() ?? null, grantMoney: (n, via) => D?.grantMoney?.(n, via),
     gear: id => D?.fishGear?.(id) ?? 0, addGear: (id, d) => D?.addFishGear?.(id, d), oyster: () => D?.fishOyster?.() ?? 0, useOyster: () => D?.useFishOyster?.(),
     replayStage: setReplayStage, replayBoat, lo: () => !!D?.coarse, boatApOn: () => ap.on && mode === 'boat' && mySeat === 0,
-    boatApStop: msg => stopAutopilot(msg),
+    boatApStop: msg => stopAutopilot(msg), topStackSync: refreshTopStackPos,
   }, ui!.root);
   try { openFishTrophy(deps.scene); } catch { /* 展示架失敗不影響海面玩法 */ }
   try { openWeighHoist(deps.scene); } catch { /* 過磅吊架失敗不影響海面玩法 */ }

@@ -74,6 +74,8 @@ export type FishCtx = {
   boatApOn?: () => boolean;
   /** 關閉自動舵機（駕駛中魚時呼叫） */
   boatApStop?: (msg?: string) => void;
+  /** 釣魚開始／結束時重算頂端堆疊（魚群細條／自駕列）位置 */
+  topStackSync?: () => void;
 };
 import { topStackBox } from './topStack';
 
@@ -328,6 +330,7 @@ export function closeFish() {
   removeEventListener('contextmenu', onFishContext);
   mouseSt = FISH_MOUSE_IDLE;
   document.body.classList.remove('plazaFishing', 'fishPanelOpen', 'fishFight');
+  C?.topStackSync?.();
   clearFishToastTop();
   ffx?.dispose(); ffx = null;
   if (gfx) {
@@ -465,6 +468,7 @@ function enterFish() {
   sm.gear = rod; sm.item = pick[rod];
   sm.enter();
   document.body.classList.add('plazaFishing');
+  C.topStackSync?.();
   if (ui) { ui.hud.classList.add('on'); ui.acts.classList.add('on'); syncFishToastTop(); }
   if (!ok) void fetchState();
   if (castHintOn(castHintN())) toastTop(rod === 'float' ? '按住「拋竿」蓄力，放開就拋出去；浮標整個沉下去再按「收竿」' : `按住「拋竿」蓄力；收線節奏：${LURE_TIP[pick.lure as LureKey]}`, 4);
@@ -482,6 +486,7 @@ export function exitFish(why = '') {
   catchT = 0; dropFishMesh();
   closePanel();
   document.body.classList.remove('plazaFishing', 'fishFight');
+  C.topStackSync?.();
   if (why) toast(why, '#9fe0ff', 1.6);
 }
 /** 釣魚中要吃掉搖桿：岸上一直擋（不然走掉）；船上只有拉扯時擋（駕駛開船＝自動收線） */
