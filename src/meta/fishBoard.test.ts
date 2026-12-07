@@ -64,4 +64,11 @@ describe('釣魚歷史排行榜', () => {
     expect(isFishBoard('fBig')).toBe(true);
     expect(isFishBoard('seat')).toBe(false);
   });
+  it('若回應有 at 或 maxAt 就收下釣到時間，沒有就省略', () => {
+    const withAt = parseFishLb({ big: { rows: [{ rank: 1, nick: '甲', kg: 1, at: 1_710_000_000_000 }] } })!;
+    expect(withAt.big.rows[0].at).toBe(1_710_000_000_000);
+    const withMax = parseFishLb({ big: { rows: [{ rank: 1, nick: '甲', kg: 1, maxAt: 1_710_000_000 }] } })!;
+    expect(withMax.big.rows[0].at).toBe(1_710_000_000_000);
+    expect(parseFishLb({ big: { rows: [{ rank: 1, nick: '甲', kg: 1 }] } })!.big.rows[0].at).toBeUndefined();
+  });
 });

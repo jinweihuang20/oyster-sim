@@ -15,20 +15,29 @@ export type FishLbRow = {
   /** 單尾最重 */ kg: number; sp: string; name: string;
   /** 累積總重 */ total: number; n: number;
   /** 總賣魚收入 */ rev: number;
+  /** 單尾最重釣到的時間（毫秒；伺服器目前的 GET /s/fish/lb 沒有回傳，有才填） */ at?: number;
 };
 export type FishLbBoard = { rows: FishLbRow[]; mine: FishLbRow | null; count: number };
 export type FishLb = Record<'big' | 'weight' | 'rev', FishLbBoard>;
 
 const num = (v: unknown, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 const str = (v: unknown) => (v == null ? '' : String(v));
+/** 單尾最重的釣到時間（毫秒）。伺服器資料庫有 max_at，但目前 GET /s/fish/lb 沒有回傳；若之後有 at／maxAt 就收下。 */
+function parseAt(x: any): number | undefined {
+  const at = Number(x?.at ?? x?.At ?? x?.maxAt ?? x?.MaxAt);
+  if (!Number.isFinite(at) || at <= 0) return undefined;
+  return at < 1e12 ? at * 1000 : at;
+}
 function parseRow(x: any): FishLbRow | null {
   if (!x || typeof x !== 'object') return null;
   const rk = Number(x.rank);
+  const at = parseAt(x);
   return {
     rank: x.rank == null || !Number.isFinite(rk) || rk <= 0 ? null : rk,
     k: str(x.k), nick: str(x.nick) || '剝蚵人', tag: str(x.tag), title: x.title ? str(x.title) : null, atitle: x.atitle ? str(x.atitle) : null,
     foil: !!x.foil, me: !!x.me,
     kg: num(x.kg), sp: str(x.sp), name: str(x.name), total: num(x.total), n: Math.max(0, Math.floor(num(x.n))), rev: Math.max(0, Math.floor(num(x.rev))),
+    ...(at != null ? { at } : {}),
   };
 }
 function parseBoard(b: any): FishLbBoard {
