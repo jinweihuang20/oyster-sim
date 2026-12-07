@@ -7,6 +7,7 @@
  * - 幾何、材質、貼圖都在這裡建、離開廣場（closeWeighHoist）時全部釋放；魚模型是共用快取，不在這裡釋放。
  */
 import * as THREE from 'three';
+import { releaseTpCamOccludeTree } from '../../world/tpCamOcclude';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { parseFishLb, fmtKg, type FishLb, type FishLbRow } from '../../meta/fishBoard';
 import { socialGet, socialId, socialTest } from '../../meta/social';
@@ -265,6 +266,7 @@ export function makeWeighHoist(): WeighHoist {
   const frameGeo = buildFrameGeometry();
   const frameMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const frame = new THREE.Mesh(frameGeo, frameMat);
+  frame.name = 'weighHoistFrame';
   frame.castShadow = false;
   root.add(frame);
 
@@ -290,26 +292,38 @@ export function makeWeighHoist(): WeighHoist {
   hookGeo.rotateZ(Math.PI * 0.8);
   const ironMat = new THREE.MeshLambertMaterial({ color: IRON });
 
-  type SlotView = { slot: HoistSlot; chain: THREE.Mesh; hook: THREE.Mesh; fish: THREE.Mesh | null };
+  type SlotView = { slot: HoistSlot; chain: THREE.Mesh; hook: THREE.Mesh; fish: THREE.Mesh | null; fishOrigMat?: THREE.Material | THREE.Material[] };
   const views: SlotView[] = HOIST_SLOTS.map(slot => {
     const chain = new THREE.Mesh(chainGeo, ironMat);
     const hook = new THREE.Mesh(hookGeo, ironMat);
+    chain.name = `weighHoistChain${slot.rank}`;
+    hook.name = `weighHoistHook${slot.rank}`;
     chain.position.set(slot.cx, HOIST_BEAM_BOTTOM, HOIST_FISH_Z);
     root.add(chain, hook);
     return { slot, chain, hook, fish: null };
   });
 
-  const setBannerFace = (face: { mat: THREE.MeshBasicMaterial; tex: THREE.CanvasTexture | null }, cells: string[][]) => {
+  const setBannerFace = (face: { mat: THREE.MeshBasicMaterial; mesh: THREE.Mesh; tex: THREE.CanvasTexture | null }, cells: string[][]) => {
     const next = new THREE.CanvasTexture(paintBanner(cells));
     next.colorSpace = THREE.SRGBColorSpace;
     next.minFilter = THREE.LinearFilter; next.magFilter = THREE.LinearFilter; next.generateMipmaps = false;
     next.needsUpdate = true;
-    face.mat.map = next;
-    face.mat.needsUpdate = true;
+    const mat = face.mesh.material as THREE.MeshBasicMaterial;
+    mat.map = next;
+    mat.needsUpdate = true;
     face.tex?.dispose();
     face.tex = next;
   };
-  const dropFish = (v: SlotView) => { v.fish?.removeFromParent(); v.fish = null; };
+  const dropFish = (v: SlotView) => {
+    if (!v.fish) return;
+    const cur = v.fish.material;
+    v.fish.removeFromParent();
+    // 透視淡化會 clone 材質；只丟掉複本，共用的 fishMaterial／照片材質留給水族箱、展示板
+    if (v.fishOrigMat && cur !== v.fishOrigMat) {
+      for (const x of Array.isArray(cur) ? cur : [cur]) x.dispose();
+    }
+    v.fish = null; v.fishOrigMat = undefined;
+  };
   /** 鐵鍊從頂樑下緣垂到 topY，鐵鉤掛在鍊尾 */
   const hang = (v: SlotView, topY: number) => {
     const h = hoistChainHang(topY);
@@ -327,6 +341,8 @@ export function makeWeighHoist(): WeighHoist {
     m.scale.setScalar(fit.scale);
     m.quaternion.copy(quat);
     m.position.set(fit.x, fit.y, fit.z);
+    m.name = `weighHoistFish${v.slot.rank}`;
+    v.fishOrigMat = m.material;
     root.add(m);
     v.fish = m;
     const top = hoistFishBox(m.geometry, fit, quat).max.y;
@@ -346,13 +362,32 @@ export function makeWeighHoist(): WeighHoist {
     dispose() {
       if (dead.done) return;
       dead.done = true;
+      releaseTpCamOccludeTree(root);
       for (const v of views) dropFish(v);
+      const dropMat = (m: THREE.Material | THREE.Material[]) => {
+        for (const x of Array.isArray(m) ? m : [m]) {
+          if ('map' in x) (x as THREE.MeshBasicMaterial).map = null;
+          x.dispose();
+        }
+      };
       for (const f of [bannerPlaza, bannerDock]) {
+        const cur = f.mesh.material;
+        dropMat(cur);
+        if (f.mat !== cur) dropMat(f.mat);
         f.tex?.dispose(); f.tex = null;
-        f.mat.map = null; f.mat.dispose();
       }
-      bannerGeo.dispose(); chainGeo.dispose(); hookGeo.dispose(); ironMat.dispose();
-      frameGeo.dispose(); frameMat.dispose();
+      dropMat(frame.material);
+      if (frameMat !== frame.material) frameMat.dispose();
+      const ironSeen = new Set<THREE.Material>();
+      for (const v of views) {
+        for (const mesh of [v.chain, v.hook]) {
+          const m = mesh.material as THREE.Material;
+          if (!ironSeen.has(m)) { ironSeen.add(m); m.dispose(); }
+        }
+      }
+      if (!ironSeen.has(ironMat)) ironMat.dispose();
+      bannerGeo.dispose(); chainGeo.dispose(); hookGeo.dispose();
+      frameGeo.dispose();
       root.removeFromParent();
     },
   };
@@ -369,12 +404,21 @@ export function closeWeighHoist() {
   hoist?.dispose(); hoist = null;
 }
 
+/**
+ * 吊架要掛在 plazaWorld 底下，第三人稱鏡頭透視（tickTpCamOcclude）才掃得到。
+ * 那個機制在廣場開著時只掃 plazaWorld 與 plazaSea，掛在 scene 根下會被略過。
+ */
+export function hoistAttachRoot(scene: THREE.Object3D): THREE.Object3D {
+  if (scene.name === 'plazaWorld') return scene;
+  return scene.getObjectByName('plazaWorld') ?? scene;
+}
+
 /** 進廣場時呼叫：蓋起吊架，抓一次全服大物榜前三名；離開廣場呼叫 closeWeighHoist 釋放 */
 export function openWeighHoist(scene: THREE.Object3D) {
   closeWeighHoist();
   try {
     hoist = makeWeighHoist();
-    scene.add(hoist.root);
+    hoistAttachRoot(scene).add(hoist.root);
   } catch {
     closeWeighHoist();
     return;

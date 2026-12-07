@@ -117,3 +117,47 @@ test('CR-46：大型網格只測目前 drawRange 內的三角形（分棟裁剪�
   expect(opacityOf(big)).toBeCloseTo(0.2, 5);
   clearTpCamOcclude();
 });
+
+test('廣場開著時只掃 plazaWorld／plazaSea：掛在 scene 根下（旁邊）的物件不會淡', () => {
+  clearTpCamOcclude();
+  const scene = new THREE.Scene();
+  const plaza = new THREE.Group(); plaza.name = 'plazaWorld'; scene.add(plaza);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 50);
+  camera.position.set(0, 1, 5);
+  camera.updateMatrixWorld();
+  const focus = new THREE.Vector3(0, 1, 0);
+  const inside = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2, 0.2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  inside.position.set(0, 1, 2.5);
+  plaza.add(inside);
+  const beside = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2, 0.2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  beside.position.set(0, 1, 2.5);
+  scene.add(beside);
+  scene.updateMatrixWorld(true);
+  tickTpCamOcclude(1 / 60, scene, camera, focus, true, true);
+  expect(opacityOf(inside)).toBeCloseTo(0.2, 5);
+  expect(opacityOf(beside)).toBe(1);
+  clearTpCamOcclude();
+});
+
+test('淡化會複製材質，同一個共用材質的另一個網格不會變透明', () => {
+  clearTpCamOcclude();
+  const scene = new THREE.Scene();
+  const plaza = new THREE.Group(); plaza.name = 'plazaWorld'; scene.add(plaza);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 50);
+  camera.position.set(0, 1, 5);
+  camera.updateMatrixWorld();
+  const focus = new THREE.Vector3(0, 1, 0);
+  const shared = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 1 });
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2, 0.2), shared);
+  hit.position.set(0, 1, 2.5);
+  const other = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2, 0.2), shared);
+  other.position.set(8, 1, 2.5);
+  plaza.add(hit, other);
+  scene.updateMatrixWorld(true);
+  tickTpCamOcclude(1 / 60, scene, camera, focus, true, true);
+  expect(opacityOf(hit)).toBeCloseTo(0.2, 5);
+  expect(hit.material).not.toBe(shared);
+  expect(other.material).toBe(shared);
+  expect(shared.opacity).toBe(1);
+  clearTpCamOcclude();
+});

@@ -159,6 +159,29 @@ export function clearTpCamOcclude() {
   candAge = CAND_REFRESH;
 }
 
+/** 這棵樹上的網格若正在半透明，先還原並移出透視清單（拆除／離開場景時呼叫） */
+export function releaseTpCamOccludeTree(root: THREE.Object3D) {
+  root.traverse(o => {
+    if (!(o as THREE.Mesh).isMesh) return;
+    const mesh = o as THREE.Mesh;
+    const rec = faded.get(mesh);
+    if (rec) {
+      try { restoreRec(rec); } catch { /* */ }
+      faded.delete(mesh);
+    }
+    want.delete(mesh);
+    delete mesh.userData._tpOccSnaps;
+    delete mesh.userData._tpOccChunks;
+  });
+  candAge = CAND_REFRESH;
+}
+
+/** 測試用：重建並回傳目前會參與第三人稱透視射線的網格 */
+export function listTpCamOccludeMeshes(scene: THREE.Scene, camera: THREE.Camera): THREE.Mesh[] {
+  refreshCand(collectRoots(scene, camera));
+  return cand.slice();
+}
+
 export function tickTpCamOcclude(
   dt: number,
   scene: THREE.Scene,

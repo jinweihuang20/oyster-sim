@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import * as THREE from 'three';
 import { FISH_SPECIES, fishGeometry } from './boats/fishModel';
-import { hoistShowFromLb, hoistPlaqueLines, hoistBannerCells, hoistFit, hoistFishBox, hoistFishQuat, EMPTY_HOIST_SHOW, makeWeighHoist } from './boats/weighHoist';
+import { hoistShowFromLb, hoistPlaqueLines, hoistBannerCells, hoistFit, hoistFishBox, hoistFishQuat, EMPTY_HOIST_SHOW, makeWeighHoist, openWeighHoist, closeWeighHoist, hoistAttachRoot } from './boats/weighHoist';
 import { HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_FISH_Z, HOIST_MARGIN, HOIST_BEAM_BOTTOM, HOIST_BANNER_TOP, HOIST_BANNER_BOTTOM, HOIST_BANNER_TEX, HOIST_FISH_MIN_Y, HOIST_HEAD_Y, HOIST_OBS_R, HOIST_WALK_PAD, HOIST_RACK_CLEAR, hoistToWorld, weighHoistObstacles, hoistPassageWidth, hoistInnerWidth, hoistBannerFaces, hoistBannerCellWorld, hoistChainHang } from './hoistLayout';
 import { tidalRackLayout } from './tidalFlat';
 import { SMOKE_CENTER, TIDAL_FLAT } from './layout';
 import { parseFishLb } from '../meta/fishBoard';
+import { makeFishMesh } from './boats/fishModel';
+import { tickTpCamOcclude, clearTpCamOcclude, listTpCamOccludeMeshes } from '../world/tpCamOcclude';
 
 beforeAll(() => {
   const g = globalThis as Record<string, unknown>;
@@ -293,5 +295,79 @@ describe('過磅吊架：資源釋放', () => {
     h.dispose();
     h.setShow(s);
     expect(() => h.dispose()).not.toThrow();
+  });
+});
+
+
+describe('過磅吊架：第三人稱透視', () => {
+  it('掛在 plazaWorld 底下，立柱／頂樑／橫額／鐵鉤／鐵鍊都在透視清單；離開廣場後移除', () => {
+    clearTpCamOcclude();
+    const scene = new THREE.Scene();
+    const plaza = new THREE.Group(); plaza.name = 'plazaWorld'; scene.add(plaza);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 80);
+    expect(hoistAttachRoot(scene)).toBe(plaza);
+    openWeighHoist(scene);
+    const root = plaza.getObjectByName('weighHoist');
+    expect(root).toBeTruthy();
+    expect(root!.parent).toBe(plaza);
+    const names = listTpCamOccludeMeshes(scene, camera).map(m => m.name);
+    expect(names).toContain('weighHoistFrame');
+    expect(names).toContain('weighHoistBannerPlaza');
+    expect(names).toContain('weighHoistBannerDock');
+    for (const r of [1, 2, 3]) {
+      expect(names).toContain(`weighHoistHook${r}`);
+      expect(names).toContain(`weighHoistChain${r}`);
+    }
+    closeWeighHoist();
+    const after = listTpCamOccludeMeshes(scene, camera).map(m => m.name);
+    expect(after).not.toContain('weighHoistFrame');
+    expect(after).not.toContain('weighHoistBannerPlaza');
+    expect(plaza.getObjectByName('weighHoist')).toBeFalsy();
+    clearTpCamOcclude();
+  });
+  it('掛上魚之後魚也在清單裡；離開後移除，且不改其他地方的共用魚材質', () => {
+    clearTpCamOcclude();
+    const scene = new THREE.Scene();
+    const plaza = new THREE.Group(); plaza.name = 'plazaWorld'; scene.add(plaza);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 80);
+    const probe = makeFishMesh('suzuki')!;
+    const shared = probe.material;
+    const h = makeWeighHoist();
+    hoistAttachRoot(scene).add(h.root);
+    h.setShow(hoistShowFromLb(lb([
+      row({ sp: 'suzuki' }),
+      row({ rank: 2, k: 'b', nick: 'B', sp: 'suzuki' }),
+      row({ rank: 3, k: 'c', nick: 'C', sp: 'suzuki' }),
+    ])));
+    const names = listTpCamOccludeMeshes(scene, camera).map(m => m.name);
+    expect(names).toContain('weighHoistFish1');
+    expect(names).toContain('weighHoistFish2');
+    expect(names).toContain('weighHoistFish3');
+    expect(probe.material).toBe(shared);
+    expect((shared as THREE.Material & { opacity: number }).opacity).toBe(1);
+    h.dispose();
+    const after = listTpCamOccludeMeshes(scene, camera).map(m => m.name);
+    expect(after.filter(n => n.startsWith('weighHoist'))).toEqual([]);
+    expect(probe.material).toBe(shared);
+    expect((shared as THREE.Material & { opacity: number }).opacity).toBe(1);
+    clearTpCamOcclude();
+  });
+  it('鏡頭與玩家之間被立柱擋住時，門樓會半透明；低畫質同樣掛在 plazaWorld', () => {
+    clearTpCamOcclude();
+    const scene = new THREE.Scene();
+    const plaza = new THREE.Group(); plaza.name = 'plazaWorld'; scene.add(plaza);
+    const h = makeWeighHoist();
+    hoistAttachRoot(scene).add(h.root);
+    const post = hoistToWorld(-HOIST_DIM.postX, 0);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 80);
+    camera.position.set(post.x, 3, post.z + 4);
+    camera.updateMatrixWorld();
+    const focus = new THREE.Vector3(post.x, 3, post.z - 4);
+    scene.updateMatrixWorld(true);
+    tickTpCamOcclude(1 / 60, scene, camera, focus, true, true);
+    const frame = h.root.getObjectByName('weighHoistFrame') as THREE.Mesh;
+    expect((frame.material as THREE.Material & { opacity: number }).opacity).toBeCloseTo(0.2, 5);
+    h.dispose();
+    clearTpCamOcclude();
   });
 });
