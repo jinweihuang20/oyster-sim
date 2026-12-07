@@ -128,18 +128,13 @@ describe('碼頭指示避開按鈕', () => {
   });
 });
 
-describe('撞船：釣魚中不會落海（t2221u）', () => {
+describe('撞船：船上不會落海（t2400u）', () => {
   const boat = { x: -60, z: 0, h: 0 };
-  it('沒在釣魚的人照舊被甩出去，釣魚中（已拋竿／等魚／收線／拉魚）會留下', () => {
+  it('船上任何人（沒釣魚、釣魚中、駕駛、乘客）都不會被甩出去', () => {
     const seats = ['drv', 'pax', 'fish', ''];
-    const busy = new Set(['fish']);
-    const k = ramKnockSeats(seats, boat, 1, 0, c => busy.has(c));
-    expect(k.map(x => x.connId)).toEqual(['drv', 'pax']);
-    expect(k[0]).toEqual({ connId: 'drv', ...knockSpot(boat, 1, 0, 0), h: 0 });
-    const none = ramKnockSeats(seats, boat, 1, 0, () => false);
-    expect(none.map(x => x.connId)).toEqual(['drv', 'pax', 'fish']);
-    const allFish = ramKnockSeats(seats, boat, 1, 0, c => c === 'drv' || c === 'pax' || c === 'fish');
-    expect(allFish).toEqual([]);
+    expect(ramKnockSeats(seats, boat, 1, 0, () => false)).toEqual([]);
+    expect(ramKnockSeats(seats, boat, 1, 0, () => true)).toEqual([]);
+    expect(ramKnockSeats(seats, boat, 1, 0, c => c === 'fish')).toEqual([]);
   });
   it('姿勢代碼／自己的階段：甩竿到拉魚算釣魚中，拿竿、蓄力、秀漁獲不算', () => {
     expect(fishingBusySt(fishPoseCode('cast', false, false))).toBe(true);
@@ -163,9 +158,9 @@ describe('撞船：釣魚中不會落海（t2221u）', () => {
     expect(fishingBusyPhase('land')).toBe(false);
     expect(fishingBusyPhase('off')).toBe(false);
   });
-  it('本機預測假撞與 main 接線都用 ramKnockSeats，並以姿勢代碼判斷釣魚中', () => {
+  it('本機預測假撞仍走 ramKnockSeats（一律不落水），且不再提示會把人撞下水', () => {
     const src = readFileSync(new URL('./plazaBoats.ts', import.meta.url), 'utf8');
     expect(src).toMatch(/const knocked = ramKnockSeats\(o\.seats, o, ux, uz, ramFishing\)/);
-    expect(src).toMatch(/fishingBusySt\(isMe\(c\) \? fishPoseNow\(\) : \(fishers\.get\(c\)\?\.st \?\? 0\)\)/);
+    expect(src).not.toMatch(/撞到有人的船會把人撞下水/);
   });
 });

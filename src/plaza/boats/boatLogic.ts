@@ -186,20 +186,14 @@ export function knockSpot(t: { x: number; z: number }, ux: number, uz: number, k
   return { x: clamp(t.x + ux * 2.6 - uz * side, PB.sea.x0, PB.sea.x1), z: clamp(t.z + uz * 2.6 + ux * side, PB.sea.z0, PB.sea.z1) };
 }
 
-/** 撞船落水名單：沒在釣魚的人沿撞擊方向甩出；fishing(connId)＝正在釣魚就跳過（本機預測跟伺服器同一套） */
+/** 撞船落水名單：船上的人一律不落水（任何狀態，含沒在釣魚）。回傳空陣列；船停下／冷卻／撞擊音效由呼叫端處理。fishing 參數保留，呼叫端不必改。 */
 export function ramKnockSeats(
-  seats: readonly string[],
-  boat: { x: number; z: number; h: number },
-  ux: number, uz: number,
-  fishing: (connId: string) => boolean,
+  _seats: readonly string[],
+  _boat: { x: number; z: number; h: number },
+  _ux: number, _uz: number,
+  _fishing?: (connId: string) => boolean,
 ) {
-  const knocked: { connId: string; x: number; z: number; h: number }[] = [];
-  seats.forEach((c, i) => {
-    if (!c || fishing(c)) return;
-    const p = knockSpot(boat, ux, uz, i);
-    knocked.push({ connId: c, x: p.x, z: p.z, h: boat.h });
-  });
-  return knocked;
+  return [] as { connId: string; x: number; z: number; h: number }[];
 }
 
 /** 船身擺動（跟出海採蚵的 placeRaft 一致）：回傳 y 偏移、rx、rz */

@@ -1,5 +1,5 @@
 /**
- * 廣場西側海面：5 艘膠筏的控制器（上下船、開船、載人、撞船落水、游泳、救人、船上丟殼）。
+ * 廣場西側海面：5 艘膠筏的控制器（上下船、開船、載人、撞船、游泳、救人、船上丟殼）。
  * 座位／落水／救人由伺服器判定；位置由駕駛回報（10Hz）。伺服器還沒更新時＝只有自己看得到（本機模式）。
  */
 import * as THREE from 'three';
@@ -339,7 +339,7 @@ function boatDriveTip(): string {
   if (ap.on) return `自動駕駛・${BOAT_AP_ROUTE_LABEL[ap.route]}・${BOAT_AP_SPEED_LABEL[ap.speed]}`;
   if (localOnly) return '只有你看得到（伺服器未更新）';
   if (boatTrollingNow()) return TROLL_DRIVE_TIP;
-  return Math.abs(boats[myBoat].v) >= PB.ramSpeed ? '全速：撞到有人的船會把人撞下水' : '';
+  return '';
 }
 /** 駕駛看本機船速、乘客看同步過來的船速（b.v 已由 tv 內插）；只在數值或區間變了才改文字 */
 function syncBoatSpd() {
@@ -1011,7 +1011,7 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
           b.bumpT = 0.45; o.sway = Math.max(o.sway, 0.5);
           const [p] = hullPts(b); splash((p[0] + o.x) / 2, (p[1] + o.z) / 2, Math.min(1.6, 0.5 + Math.abs(v0) / 4));
           D.sfx('bump');
-          // 撞得夠猛、對方船上有人：請伺服器判定落水
+          // 撞得夠猛、對方船上有人：請伺服器處理撞擊（船上的人不再落水）
           if (isHardRam(v0) && ramCd <= 0 && !boatEmpty(o.seats)) {
             ramCd = PB.ramCd;
             if (localOnly || o.fake) fakeRam(b, o, hit.ux, hit.uz);
