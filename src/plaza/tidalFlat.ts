@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import type { MatFn } from '../dm/weapons';
 import { rboxEnv, rcyl } from '../core/geo';
 import { TIDAL_FLAT } from './layout';
-import { hoistClearsRack } from './hoistLayout';
 
 type AddFn = (
   geo: THREE.BufferGeometry,
@@ -16,7 +15,7 @@ export type RackPole = { x: number; y: number; z: number; h: number; rx?: number
 
 /**
  * 養殖竹架的位置：每排兩根直竿＋一根橫竿，竿上吊蚵串。
- * 廣場和碼頭之間那座「漁港過磅吊架」換掉靠碼頭那側兩排中間的一段（hoistClearsRack），其餘竹架照舊。
+ * 全部竹架都在；巨物展示已搬到南側步道入口，不再佔泥地。
  */
 export function tidalRackLayout(lowDetail = false) {
   const { xInner, xOuter, zMin, zMax } = TIDAL_FLAT;
@@ -39,7 +38,6 @@ export function tidalRackLayout(lowDetail = false) {
     for (let i = 0; i < polesPerRow; i++) {
       const t = i / Math.max(1, polesPerRow - 1);
       const pz = z0 + (z1 - z0) * t;
-      if (hoistClearsRack(rx - 0.55, pz)) { cleared.push({ row: r, z: pz }); continue; }
       const h = 1.15 + (i % 3) * 0.08;
       uprights.push({ x: rx, y: h * 0.5, z: pz, h });
       uprights.push({ x: rx - 1.1, y: h * 0.5, z: pz, h });

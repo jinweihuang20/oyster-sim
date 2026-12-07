@@ -2,9 +2,9 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import * as THREE from 'three';
 import { FISH_SPECIES, fishGeometry } from './boats/fishModel';
 import { hoistShowFromLb, hoistPlaqueLines, hoistBannerCells, hoistFit, hoistFishBox, hoistFishQuat, EMPTY_HOIST_SHOW, makeWeighHoist, openWeighHoist, closeWeighHoist, hoistAttachRoot } from './boats/weighHoist';
-import { HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_FISH_Z, HOIST_MARGIN, HOIST_BEAM_BOTTOM, HOIST_BANNER_TOP, HOIST_BANNER_BOTTOM, HOIST_BANNER_TEX, HOIST_FISH_MIN_Y, HOIST_HEAD_Y, HOIST_OBS_R, HOIST_WALK_PAD, HOIST_RACK_CLEAR, hoistToWorld, weighHoistObstacles, hoistPassageWidth, hoistInnerWidth, hoistBannerFaces, hoistBannerCellWorld, hoistChainHang } from './hoistLayout';
+import { HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_FISH_Z, HOIST_MARGIN, HOIST_BEAM_BOTTOM, HOIST_BANNER_TOP, HOIST_BANNER_BOTTOM, HOIST_BANNER_TEX, HOIST_RAIL_TOP, HOIST_OBS_R, HOIST_WALK_PAD, hoistToWorld, weighHoistObstacles, hoistInnerWidth, hoistBannerFaces, hoistBannerCellWorld, hoistChainHang } from './hoistLayout';
 import { tidalRackLayout } from './tidalFlat';
-import { SMOKE_CENTER, TIDAL_FLAT } from './layout';
+import { PROM, PROM_M, PROM_WALK_S, PLAT, SAND, onPromenade } from './promenade';
 import { parseFishLb } from '../meta/fishBoard';
 import { makeFishMesh } from './boats/fishModel';
 import { tickTpCamOcclude, clearTpCamOcclude, listTpCamOccludeMeshes } from '../world/tpCamOcclude';
@@ -91,9 +91,9 @@ describe('過磅吊架：魚縮放與位置', () => {
     const head = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
     expect(head.y).toBeGreaterThan(0.99);
   });
-  it('每條魚的最低點（含鐵鉤和縮放後包圍盒）高於角色頭頂，並再留一點空間', () => {
-    expect(HOIST_FISH_MIN_Y).toBeGreaterThan(HOIST_HEAD_Y);
-    expect(HOIST_BANNER_BOTTOM).toBeGreaterThan(HOIST_FISH_MIN_Y);
+  it('門樓不再橫跨通道：橫額下緣高過欄杆扶手；魚和鐵鉤都在橫額上方', () => {
+    expect(HOIST_BANNER_BOTTOM).toBeGreaterThan(HOIST_RAIL_TOP);
+    expect(HOIST.y + HOIST_BANNER_BOTTOM).toBeGreaterThan(PROM.pathY + HOIST_RAIL_TOP);
     for (const sp of FISH_SPECIES) {
       const geo = fishGeometry(sp.id);
       for (const slot of HOIST_SLOTS) {
@@ -101,13 +101,12 @@ describe('過磅吊架：魚縮放與位置', () => {
         const b = hoistFishBox(geo, fit);
         const hang = hoistChainHang(b.max.y);
         const lowest = Math.min(b.min.y, hang.hookBottom);
-        expect(lowest, sp.id).toBeGreaterThanOrEqual(HOIST_FISH_MIN_Y);
-        expect(hang.hookBottom, sp.id).toBeGreaterThanOrEqual(HOIST_FISH_MIN_Y);
+        expect(lowest, sp.id).toBeGreaterThan(HOIST_BANNER_TOP);
+        expect(hang.hookBottom, sp.id).toBeGreaterThan(HOIST_BANNER_TOP);
       }
     }
-    // 空鉤也要高過頭頂
     for (const slot of HOIST_SLOTS) {
-      expect(hoistChainHang(slot.y1).hookBottom).toBeGreaterThanOrEqual(HOIST_FISH_MIN_Y);
+      expect(hoistChainHang(slot.y1).hookBottom).toBeGreaterThan(HOIST_BANNER_TOP);
     }
   });
 });
@@ -148,28 +147,25 @@ describe('過磅吊架：資料與木牌文字', () => {
   });
 });
 
-describe('過磅吊架：蚵串架換位', () => {
-  it('一般畫質：只清中央段、靠碼頭那兩排（r=2、r=3）；靠沙灘的 r=0、r=1 完整', () => {
+describe('過磅吊架：蚵串架已恢復', () => {
+  it('一般畫質：四排全部在，沒有被換掉的架子（跟做吊架前一樣）', () => {
     const l = tidalRackLayout(false);
-    expect(l.cleared.length).toBeGreaterThan(0);
     expect(l.rows).toBe(4);
-    const clearedRows = new Set(l.cleared.map(p => p.row));
-    expect([...clearedRows].sort()).toEqual([2, 3]);
-    for (const p of l.cleared) {
-      expect(Math.abs(p.z)).toBeLessThanOrEqual(HOIST_RACK_CLEAR.zMax);
-      expect(l.rowX[p.row] - 0.55).toBeLessThanOrEqual(HOIST_RACK_CLEAR.xMax);
-      expect(l.rowX[p.row] - 0.55).toBeGreaterThanOrEqual(HOIST_RACK_CLEAR.xMin);
-    }
-    // 兩端（|z| 大）的蚵串架照舊
-    const kept = l.uprights.filter(u => Math.abs(u.z) > HOIST_RACK_CLEAR.zMax);
-    expect(kept.length).toBeGreaterThan(0);
+    expect(l.cleared).toEqual([]);
+    expect(l.uprights.length).toBe(4 * 7 * 2);
+    expect(l.beams.length).toBe(4 * 7);
+    expect(l.hangAt.length).toBe(4 * 7 * 2);
   });
-  it('低畫質：只清最外排', () => {
+  it('低畫質：三排全部在，沒有被換掉的架子', () => {
     const l = tidalRackLayout(true);
     expect(l.rows).toBe(3);
-    expect([...new Set(l.cleared.map(p => p.row))]).toEqual([2]);
+    expect(l.cleared).toEqual([]);
+    expect(l.uprights.length).toBe(3 * 5 * 2);
+    expect(l.beams.length).toBe(3 * 5);
+    // 低畫質每隔一根才吊蚵串（i % 2 === 0，每排 3 處 × 2 串）
+    expect(l.hangAt.length).toBe(3 * 3 * 2);
   });
-  it('被清掉的架子都在吊架佔地範圍內；沒被清的不與吊架重疊', () => {
+  it('蚵串架都不與門樓碰撞重疊', () => {
     for (const low of [false, true]) {
       const l = tidalRackLayout(low);
       const hit = (x: number, z: number) => weighHoistObstacles().some(([ox, oz, r]) => Math.hypot(ox - x, oz - z) < r + 0.1);
@@ -179,26 +175,87 @@ describe('過磅吊架：蚵串架換位', () => {
 });
 
 describe('過磅吊架：位置與碰撞', () => {
-  it('整座吊架在泥地上、離開水邊與抽菸區，吊秤在柱子外側', () => {
-    expect(HOIST_DIM.scaleX).toBeGreaterThan(HOIST_DIM.postX + HOIST_DIM.postT / 2);
-    const spots = [[0, 0], [-HOIST_DIM.postX, 0], [HOIST_DIM.postX, 0], [HOIST_DIM.scaleX, 0], [HOIST_DIM.scaleX + 1.05, 0]];
-    for (const [lx, lz] of spots) {
-      const p = hoistToWorld(lx, lz);
-      expect(p.x).toBeGreaterThan(TIDAL_FLAT.xOuter);
-      expect(p.x).toBeLessThan(TIDAL_FLAT.xInner);
-      expect(Math.abs(p.z)).toBeLessThan(TIDAL_FLAT.zMax);
-      expect(Math.hypot(p.x - SMOKE_CENTER.x, p.z - SMOKE_CENTER.z)).toBeGreaterThan(5);
+  const railX = PROM.seaX + 0.06;
+  const walkWest = PROM.seaX + PROM_M;
+  const armLen = 1.05;
+  const discR = 0.34;
+  const out = Math.sign(HOIST_DIM.scaleX) || 1;
+  /** 門樓看得見的大致範圍（立柱、頂樑、橫額、吊秤手臂與秤盤） */
+  const footprint = () => {
+    const lxs = [
+      -HOIST_DIM.postX - 0.35, HOIST_DIM.postX + 0.35,
+      -HOIST_DIM.bannerW / 2, HOIST_DIM.bannerW / 2,
+      HOIST_DIM.scaleX, HOIST_DIM.scaleX + out * (armLen + discR),
+    ];
+    const pts = lxs.flatMap(lx => [hoistToWorld(lx, 0), hoistToWorld(lx, 0.2), hoistToWorld(lx, -0.2)]);
+    return pts;
+  };
+  const hitsWalk = (x: number, z: number, pad = 0) =>
+    PROM_WALK_S.some(r => x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad);
+  /** 廣場接到步道的入口地坪（apron：z 從 10.2 到 11.5）與步道起點 */
+  const inEntrance = (x: number, z: number, pad = 0) => {
+    const onApron = x >= PROM.seaX - pad && x <= PROM.landX + 0.42 + pad && z >= PROM.z0 - 1.3 - pad && z <= PROM.z0 + pad;
+    const onStart = hitsWalk(x, z, pad) && z <= PROM.z0 + 1.2;
+    return onApron || onStart;
+  };
+  const pushFromObs = (p: { x: number; z: number }) => {
+    for (const [ox, oz, r] of weighHoistObstacles()) {
+      const dx = p.x - ox, dz = p.z - oz, d = Math.hypot(dx, dz), lim = r + HOIST_WALK_PAD;
+      if (d < lim) {
+        if (d > 1e-4) { const k = (lim - d) / d; p.x += dx * k; p.z += dz * k; }
+        else p.x = ox + lim;
+      }
+    }
+    return p;
+  };
+
+  it('整座門樓靠在南側步道入口的海側欄杆外側，正面朝步道，吊秤在遠離入口那一側', () => {
+    expect(HOIST.yaw).toBeCloseTo(Math.PI / 2, 8);
+    expect(HOIST.y).toBeCloseTo(PROM.pathY, 5);
+    expect(HOIST.x).toBeLessThan(railX);
+    expect(HOIST.x).toBeGreaterThan(PROM.tetraX);
+    expect(HOIST.z).toBeGreaterThan(PROM.z0);
+    expect(HOIST.z).toBeLessThan(PLAT.z0);
+    // 正面（本地 +Z）對世界 +X：走在步道上的人往海看就看到正面
+    const front = hoistToWorld(0, 1);
+    expect(front.x).toBeCloseTo(HOIST.x + 1, 5);
+    expect(front.z).toBeCloseTo(HOIST.z, 5);
+    // 吊秤在觀看者左邊（本地 −X＝世界南），遠離入口
+    expect(HOIST_DIM.scaleX).toBeLessThan(-(HOIST_DIM.postX + HOIST_DIM.postT / 2));
+    expect(hoistToWorld(HOIST_DIM.scaleX, 0).z).toBeGreaterThan(HOIST.z);
+    expect(hoistToWorld(HOIST_DIM.scaleX, 0).z).toBeLessThan(PLAT.z0);
+    const northPost = hoistToWorld(HOIST_DIM.postX, 0);
+    expect(northPost.z).toBeGreaterThan(PROM.z0 + 1.2);
+    for (const p of footprint()) {
+      expect(p.x, `${p.x},${p.z}`).toBeLessThan(railX);
+      expect(p.z, `${p.x},${p.z}`).toBeGreaterThan(PROM.z0);
+      expect(p.z, `${p.x},${p.z}`).toBeLessThan(PLAT.z0);
     }
   });
-  it('碰撞只在兩根立柱上：各一個小圓，通道中間和吊秤都沒有碰撞', () => {
+  it('不擋步道入口、步道本身，也不跟欄杆、觀景台或沙地展示區重疊', () => {
+    for (const p of footprint()) {
+      expect(inEntrance(p.x, p.z), `入口 ${p.x},${p.z}`).toBe(false);
+      expect(hitsWalk(p.x, p.z), `步道 ${p.x},${p.z}`).toBe(false);
+      expect(p.x).toBeLessThan(SAND.x0);
+      expect(p.z).toBeLessThan(PLAT.z0);
+    }
+    const obs = weighHoistObstacles();
+    for (const [x, z, r] of obs) {
+      expect(inEntrance(x, z, r + HOIST_WALK_PAD), `碰撞擋入口 ${x},${z}`).toBe(false);
+      expect(hitsWalk(x, z, r + HOIST_WALK_PAD), `碰撞擋步道 ${x},${z}`).toBe(false);
+      expect(x + r).toBeLessThan(railX);
+    }
+  });
+  it('碰撞只在兩根立柱上：各一個小圓，吊秤沒有碰撞；立柱都在欄杆外側', () => {
     const obs = weighHoistObstacles();
     expect(obs).toHaveLength(2);
     const mid = hoistToWorld(0, 0);
     const scale = hoistToWorld(HOIST_DIM.scaleX, 0);
     for (const [x, z, r] of obs) {
       expect(r).toBe(HOIST_OBS_R);
-      expect(x).toBeGreaterThan(TIDAL_FLAT.xOuter);
-      expect(Math.abs(z)).toBeLessThan(TIDAL_FLAT.zMax);
+      expect(x).toBeLessThan(railX);
+      expect(z).toBeGreaterThan(PROM.z0);
+      expect(z).toBeLessThan(PLAT.z0);
       expect(Math.hypot(x - mid.x, z - mid.z)).toBeGreaterThan(r + HOIST_WALK_PAD + 1);
       expect(Math.hypot(x - scale.x, z - scale.z)).toBeGreaterThan(r);
     }
@@ -206,11 +263,34 @@ describe('過磅吊架：位置與碰撞', () => {
     for (const p of posts) {
       expect(obs.some(([x, z, r]) => Math.hypot(x - p.x, z - p.z) < 1e-6 && r === HOIST_OBS_R)).toBe(true);
     }
+    // 門樓不再當通道用，但兩柱仍分開、不併在一起
+    expect(hoistInnerWidth()).toBeGreaterThan(6);
   });
-  it('兩柱之間的通道淨寬夠人直接走過', () => {
-    expect(hoistInnerWidth()).toBeGreaterThan(9);
-    expect(hoistPassageWidth()).toBeGreaterThan(8);
-    expect(hoistPassageWidth()).toBe(2 * (HOIST_DIM.postX - HOIST_OBS_R - HOIST_WALK_PAD));
+  it('人在步道上走，碰撞不會把人推出欄杆外或掉進水裡', () => {
+    // 沿靠海可走西緣、入口與門樓旁邊取樣
+    const samples: { x: number; z: number }[] = [];
+    for (let z = PROM.z0; z <= 23; z += 0.25) {
+      samples.push({ x: walkWest, z });
+      samples.push({ x: walkWest + 0.4, z });
+      samples.push({ x: PROM.landX - PROM_M, z });
+    }
+    for (let x = PROM.seaX; x <= PROM.landX + 0.42; x += 0.3) {
+      samples.push({ x, z: PROM.z0 - 0.4 });
+      samples.push({ x, z: PROM.z0 });
+      samples.push({ x, z: PROM.z0 + 0.3 });
+    }
+    for (const s of samples) {
+      if (!hitsWalk(s.x, s.z) && !inEntrance(s.x, s.z)) continue;
+      const before = { ...s };
+      const after = pushFromObs({ ...s });
+      // 本來就在欄杆內側／步道上的人，不會被推到欄杆外（掉進水裡）
+      if (before.x >= railX) {
+        expect(after.x, `推出水面 ${before.x},${before.z} → ${after.x},${after.z}`).toBeGreaterThanOrEqual(railX);
+      }
+      expect(after.x, `推過消波塊 ${before.x},${before.z} → ${after.x}`).toBeGreaterThan(PROM.tetraX);
+      const stillOk = hitsWalk(after.x, after.z) || inEntrance(after.x, after.z) || onPromenade(after.x, after.z) || after.z <= PROM.z0;
+      expect(stillOk, `被推離可走範圍 ${before.x},${before.z} → ${after.x},${after.z}`).toBe(true);
+    }
   });
 });
 

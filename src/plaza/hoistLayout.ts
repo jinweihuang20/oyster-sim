@@ -1,45 +1,48 @@
 /**
- * 漁港過磅吊架（廣場和碼頭之間的泥地，門樓式）：純座標與規格，不碰 three／DOM。
- * 蚵棚架（tidalFlat.ts）、吊架 3D（boats/weighHoist.ts）、碰撞（session.ts）共用同一份數字。
+ * 漁港過磅吊架（門樓式巨物展示）：純座標與規格，不碰 three／DOM。
+ * 吊架 3D（boats/weighHoist.ts）、碰撞（session.ts）共用同一份數字。
  *
- * 本地座標：原點在吊架底座中心；+Z 是正面（朝廣場）；+X 是站在正面看過去的右邊；Y 向上。
- * 旋轉 yaw 後，本地 +Z 對到世界 +X（朝東，廣場），本地 +X 對到世界 -Z。
- * 人從碼頭往廣場走（世界 +X）是從兩根立柱中間穿過；只有兩根立柱有碰撞。
+ * 位置：南側海堤步道入口、靠海側白色欄杆外側（消波塊那一側）。
+ * 判斷依據：promenade.ts 寫明南側步道從廣場南緣 PROM.z0＝11.5 接到海堤盡頭，
+ * 海側欄杆在 PROM.seaX＝-24（promenadeGeo 從 z0+0.05 一路拉到盡頭）。
+ * 步道本身只有約 3.8 m 寬，門樓不再橫跨通道，改靠欄杆、正面朝步道（世界 +X，走進來的人往海看就看到正面）。
+ *
+ * 本地座標：原點在底座中心；+Z 是正面（朝步道）；+X 是站在正面看過去的右邊（往北、往入口）；Y 向上。
+ * 旋轉 yaw 後，本地 +Z 對到世界 +X，本地 +X 對到世界 -Z。
+ * 只有兩根立柱有碰撞，都在欄杆外側，不擋步道、不把人推出欄杆外。
  */
-export const HOIST = { x: -17.9, z: 0, yaw: Math.PI / 2 } as const;
+import { PROM } from './promenade';
 
-/** 角色頭頂高度（公尺；廣場註解與鏡頭高度約 1.55） */
-export const HOIST_HEAD_Y = 1.55;
-/** 魚／鐵鉤最低點比頭頂再高出這麼多，走過才不會覺得要低頭 */
-export const HOIST_HEAD_CLEAR = 0.35;
-/** 魚（含鐵鉤、縮放後包圍盒）最低點必須 ≥ 這個高度 */
-export const HOIST_FISH_MIN_Y = HOIST_HEAD_Y + HOIST_HEAD_CLEAR;
+export const HOIST = { x: -24.40, z: 16.8, y: PROM.pathY, yaw: Math.PI / 2 } as const;
 
-/** 吊架本體尺寸（公尺） */
+/** 步道欄杆扶手頂（相對步道地面 PROM.pathY）；門樓不再跨通道，魚／橫額只要高過扶手、好看就好 */
+export const HOIST_RAIL_TOP = 0.95;
+
+/** 吊架本體尺寸（公尺；比跨在泥地通道時略縮，才靠得住欄杆、不伸出入口） */
 export const HOIST_DIM = {
-  /** 兩根立柱的本地 x（對稱；門樓式往外拉開，中間讓人走過） */
-  postX: 5.0,
-  postH: 6.1,
-  postT: 0.28,
+  /** 兩根立柱的本地 x（對稱） */
+  postX: 3.5,
+  postH: 4.2,
+  postT: 0.24,
   /** 頂樑中心高度與厚度 */
-  beamY: 5.85,
-  beamT: 0.32,
+  beamY: 3.95,
+  beamT: 0.26,
   /** 頂樑下方大橫額（一條、三格） */
-  bannerW: 9.2,
-  bannerH: 1.15,
-  /** 橫額下緣高度 */
-  bannerY0: 2.20,
+  bannerW: 6.4,
+  bannerH: 1.05,
+  /** 橫額下緣高度（相對步道地面；高過欄杆扶手） */
+  bannerY0: 1.20,
   /** 橫額木板厚度（沿本地 z） */
   bannerT: 0.06,
-  /** 吊秤立柱本地 x（右柱外側，手臂再往外伸，不擋通道） */
-  scaleX: 5.85,
+  /** 吊秤立柱本地 x（負＝觀看者左邊＝世界南，遠離入口） */
+  scaleX: -5.15,
 } as const;
 
 /** 頂樑下緣、橫額上緣／下緣：魚掛在頂樑與橫額之間 */
 export const HOIST_BEAM_BOTTOM = HOIST_DIM.beamY - HOIST_DIM.beamT / 2;
 export const HOIST_BANNER_TOP = HOIST_DIM.bannerY0 + HOIST_DIM.bannerH;
 export const HOIST_BANNER_BOTTOM = HOIST_DIM.bannerY0;
-/** 橫額貼圖面：稍微貼在木板兩外側（+Z 廣場、−Z 碼頭） */
+/** 橫額貼圖面：稍微貼在木板兩外側（+Z 步道、−Z 海） */
 export const HOIST_BANNER_FACE_Z = HOIST_DIM.bannerT / 2 + 0.008;
 /** 橫額貼圖解析度（要夠大，幾步外也看得清） */
 export const HOIST_BANNER_TEX = { w: 4096, h: 512 } as const;
@@ -48,11 +51,11 @@ export const HOIST_BANNER_TEX = { w: 4096, h: 512 } as const;
 export type HoistSlot = { rank: 1 | 2 | 3; cx: number; y0: number; y1: number; hw: number; hd: number };
 const cell = HOIST_DIM.bannerW / 3;
 export const HOIST_SLOTS: readonly HoistSlot[] = [
-  { rank: 1, cx: 0, y0: 3.55, y1: 5.50, hw: 1.40, hd: 0.55 },
-  { rank: 2, cx: -cell, y0: 3.45, y1: 5.10, hw: 1.15, hd: 0.55 },
-  { rank: 3, cx: cell, y0: 3.45, y1: 5.10, hw: 1.15, hd: 0.55 },
+  { rank: 1, cx: 0, y0: 2.38, y1: 3.68, hw: 1.05, hd: 0.45 },
+  { rank: 2, cx: -cell, y0: 2.32, y1: 3.42, hw: 0.85, hd: 0.45 },
+  { rank: 3, cx: cell, y0: 2.32, y1: 3.42, hw: 0.85, hd: 0.45 },
 ];
-/** 魚的本地 z（吊在門樓中線） */
+/** 魚的本地 z（吊在門樓中線，略靠正面） */
 export const HOIST_FISH_Z = 0.02;
 /** 魚四周留的邊距（佔格子的比例） */
 export const HOIST_MARGIN = 0.10;
@@ -81,7 +84,8 @@ export function hoistBannerFaces(): { plaza: { z: number; rotY: number }; dock: 
 
 /**
  * 某一面從觀看者左邊到右邊的名次。
- * 中間永遠是第一名。廣場面左邊是第二名（本地 −X）；碼頭面轉了 180 度，觀看者左邊變成本地 +X，是第三名。
+ * 中間永遠是第一名。步道那面（plaza）觀看者面對正面，左邊是本地 −X＝第二名；
+ * 海那面轉了 180 度，觀看者左邊變成本地 +X，是第三名。
  */
 export function hoistBannerRankOrder(side: HoistBannerSide): readonly [1 | 2 | 3, 1 | 2 | 3, 1 | 2 | 3] {
   return side === 'plaza' ? [2, 1, 3] : [3, 1, 2];
@@ -108,29 +112,16 @@ export function hoistToWorld(lx: number, lz: number): { x: number; z: number } {
   return { x: HOIST.x + lx * c + lz * s, z: HOIST.z - lx * s + lz * c };
 }
 
-/**
- * 被吊架換掉的蚵串架範圍（世界座標）：只清掉這個矩形裡的竹架，兩端的蚵串架照舊。
- * x 看架列中心（兩排靠碼頭那側），z 看每根竹柱。
- */
-export const HOIST_RACK_CLEAR = { xMin: -19.3, xMax: -16.6, zMin: -6.2, zMax: 6.2 } as const;
-export const hoistClearsRack = (rowCenterX: number, poleZ: number) =>
-  rowCenterX >= HOIST_RACK_CLEAR.xMin && rowCenterX <= HOIST_RACK_CLEAR.xMax
-  && poleZ >= HOIST_RACK_CLEAR.zMin && poleZ <= HOIST_RACK_CLEAR.zMax;
-
 /** 立柱碰撞圓半徑；走路另外還有 0.2 公尺的人半徑（見 walkSeat） */
 export const HOIST_OBS_R = 0.28;
 /** 走路推出障礙圓時加的人半徑，跟 src/world/walkSeat.ts 一致 */
 export const HOIST_WALK_PAD = 0.2;
-/** 兩柱碰撞圓（含人半徑）之間的通道淨寬 */
-export function hoistPassageWidth(): number {
-  return 2 * (HOIST_DIM.postX - HOIST_OBS_R - HOIST_WALK_PAD);
-}
-/** 兩柱內側之間的幾何淨寬（不含碰撞） */
+/** 兩柱內側之間的幾何淨寬（不含碰撞；這座門樓不橫跨步道，人從旁邊走） */
 export function hoistInnerWidth(): number {
   return 2 * HOIST_DIM.postX - HOIST_DIM.postT;
 }
 
-/** 碰撞圓 [x, z, r]：只有兩根立柱各一個小圓，通道中間、吊秤都沒有碰撞 */
+/** 碰撞圓 [x, z, r]：只有兩根立柱各一個小圓，都在欄杆外側 */
 export function weighHoistObstacles(): [number, number, number][] {
   const out: [number, number, number][] = [];
   const add = (lx: number, lz: number, r: number) => { const p = hoistToWorld(lx, lz); out.push([p.x, p.z, r]); };

@@ -159,7 +159,7 @@ const ring = (r: number, tube: number, x: number, y: number, z: number, hex: num
   return tint(g, hex);
 };
 
-/** 門樓本體＋橫額木框＋外側吊秤：全部合併成一個幾何（頂點色），一個材質。通道中間沒有底板、沒有下橫檔。 */
+/** 門樓本體＋橫額木框＋外側吊秤：全部合併成一個幾何（頂點色），一個材質。靠欄杆擺，不橫跨步道。 */
 function buildFrameGeometry(): THREE.BufferGeometry {
   const D = HOIST_DIM, px = D.postX, pH = D.postH, pT = D.postT;
   const parts: THREE.BufferGeometry[] = [];
@@ -185,12 +185,12 @@ function buildFrameGeometry(): THREE.BufferGeometry {
   for (const s of [-0.5, 0.5]) {
     parts.push(box(0.05, D.bannerH, D.bannerT + 0.02, s * (D.bannerW / 3), by, 0, WOOD_D));
   }
-  // 老式吊秤：整座都在右柱外側，手臂往外伸，不伸進門洞、不擋入口
-  const sx = D.scaleX, armLen = 1.05, topY = 3.2;
+  // 老式吊秤：在遠離入口那一側的柱外，手臂往外伸，不伸進門洞、不擋入口
+  const sx = D.scaleX, armLen = 1.05, topY = 3.2, out = Math.sign(sx) || 1;
   parts.push(box(0.16, topY, 0.16, sx, topY / 2, 0, POST));
-  parts.push(box(armLen, 0.12, 0.12, sx + armLen / 2, topY - 0.06, 0, WOOD_D));
-  parts.push(strut(new THREE.Vector3(sx, topY - 0.7, 0), new THREE.Vector3(sx + 0.55, topY - 0.12, 0), 0.08, WOOD));
-  const ax = sx + armLen - 0.08, dy = 2.35;
+  parts.push(box(armLen, 0.12, 0.12, sx + out * armLen / 2, topY - 0.06, 0, WOOD_D));
+  parts.push(strut(new THREE.Vector3(sx, topY - 0.7, 0), new THREE.Vector3(sx + out * 0.55, topY - 0.12, 0), 0.08, WOOD));
+  const ax = sx + out * (armLen - 0.08), dy = 2.35;
   parts.push(ring(0.06, 0.016, ax, topY - 0.2, 0, IRON));
   parts.push(box(0.03, 0.34, 0.03, ax, topY - 0.38, 0, IRON));
   parts.push(disc(0.34, 0.12, ax, dy, 0, BRASS));
@@ -260,7 +260,7 @@ export type WeighHoist = {
 export function makeWeighHoist(): WeighHoist {
   const root = new THREE.Group();
   root.name = 'weighHoist';
-  root.position.set(HOIST.x, 0, HOIST.z);
+  root.position.set(HOIST.x, HOIST.y, HOIST.z);
   root.rotation.y = HOIST.yaw;
 
   const frameGeo = buildFrameGeometry();
