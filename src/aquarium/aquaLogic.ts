@@ -64,6 +64,31 @@ export function feedPick(oysterLeft: number, shrimp: number): 'oyster' | 'shrimp
   return oysterLeft > 0 ? 'oyster' : shrimp > 0 ? 'shrimp' : null;
 }
 export const FEED_NAME = { oyster: '蚵仔肉', shrimp: '蝦仔餌' } as const;
+/** 蚵仔肉每天免費額度（跟出海釣魚共用）；跟 fishLogic.FISH.oysterPerDay 同一個數字 */
+export const OYSTER_DAY = 20;
+
+export type FeedHint = { btn: string; note: string; disabled: boolean };
+/** 餵食鈕文字＋旁邊一直顯示的說明（有幾個餌、一天一次、沒有時哪裡取得、今天餵過下次何時） */
+export function feedHint(o: { oyster: number; shrimp: number; fedToday: boolean; hasFish: boolean }): FeedHint {
+  const stock = `現在有蚵仔肉 ${Math.max(0, o.oyster)} 塊、蝦仔餌 ${Math.max(0, o.shrimp)} 個。`;
+  const how = '用 1 個蚵仔肉或蝦仔餌餵整缸，一天一次。';
+  const get = `蚵仔肉每天有 ${OYSTER_DAY} 塊免費額度（跟出海釣魚共用），蝦仔餌在雜貨店可以買。`;
+  const next = '今天已經餵過了，下次可以餵是台北時間明天 0:00。';
+  if (!o.hasFish) return { btn: '餵食', note: `${how}${stock}魚缸裡還沒有魚。`, disabled: true };
+  if (o.fedToday) return { btn: '今天餵過了', note: `${how}${stock}${next}`, disabled: true };
+  const pick = feedPick(o.oyster, o.shrimp);
+  if (!pick) return { btn: '需要蚵仔肉或蝦仔餌', note: `${how}${stock}${get}`, disabled: true };
+  return { btn: `餵食（用 1 個${FEED_NAME[pick]}）`, note: `${how}${stock}`, disabled: false };
+}
+
+const platesKey = () => (typeof __PREVIEW__ !== 'undefined' && __PREVIEW__ ? 'preview:' : '') + 'aquaPlates';
+/** 顯示名牌開關（預設關：全景不顯示，跟拍只顯示那一尾） */
+export function loadPlatesOn(): boolean {
+  try { return localStorage.getItem(platesKey()) === '1'; } catch { return false; }
+}
+export function savePlatesOn(on: boolean) {
+  try { localStorage.setItem(platesKey(), on ? '1' : '0'); } catch { /* */ }
+}
 
 /**
  * 超大型展示缸（公尺；固定大小，像水族館的大缸）：最大的魚（fishLenM 上限 2.2 m）照真實比例也游得開。

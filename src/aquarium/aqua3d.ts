@@ -14,6 +14,8 @@ export type AquaView = {
   setFish(fish: AquaFish[], hungry: number): void;
   follow(id: number | null): void;
   following(): number | null;
+  /** true＝顯示全部名牌（重疊的會藏起來）；false＝全景不顯示，跟拍只顯示那一尾 */
+  setPlatesAll(on: boolean): void;
   stop(): void;
 };
 
@@ -63,6 +65,7 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
   let fish: Swim[] = [];
   let look = hungerLook(0);
   let followId: number | null = null;
+  let platesAll = false;
   // 全景鏡頭：繞缸中心
   const orbit: { yaw: number; pitch: number; dist: number } = { yaw: 0, pitch: 0.12, dist: CAM.full };
   const center = new THREE.Vector3(0, TANK.h / 2, 0);
@@ -173,15 +176,30 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
       camPos.lerp(q, Math.min(1, dt * 4)); camLook.lerp(center, Math.min(1, dt * 4));
     }
     cam.position.copy(camPos); cam.lookAt(camLook);
-    // 銘牌：全景每尾小字；跟拍時只留那尾
+    // 銘牌：預設全景不顯示、跟拍只顯示那一尾；「顯示名牌」開著才全部顯示，太近的藏起來（留比較近的、跟拍那尾一定留）
     const w = canvas.clientWidth, h = canvas.clientHeight;
+    type Pl = { s: Swim; x: number; y: number; d: number; keep: boolean };
+    const placed: Pl[] = [];
+    const tmp: Pl[] = [];
     for (const s of fish) {
-      const show = !fs || fs === s;
       q.copy(s.pos); q.y += Math.max(0.12, s.len * 0.3); q.project(cam);
-      if (!show || q.z > 1 || q.z < -1 || Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05) { s.plate.style.display = 'none'; continue; }
-      s.plate.style.display = '';
-      s.plate.style.transform = `translate(${((q.x + 1) / 2 * w).toFixed(1)}px,${((1 - q.y) / 2 * h).toFixed(1)}px) translate(-50%,-100%)`;
-      s.plate.classList.toggle('on', fs === s);
+      const off = q.z > 1 || q.z < -1 || Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05;
+      const x = (q.x + 1) / 2 * w, y = (1 - q.y) / 2 * h;
+      const follow = fs === s;
+      const want = follow || (platesAll && !off);
+      if (off || !want) { s.plate.style.display = 'none'; continue; }
+      tmp.push({ s, x, y, d: cam.position.distanceTo(s.pos), keep: follow });
+    }
+    tmp.sort((a, b) => (b.keep ? 1 : 0) - (a.keep ? 1 : 0) || a.d - b.d);
+    const minD = 52;
+    for (const p of tmp) {
+      const hit = placed.some(o => Math.hypot(p.x - o.x, p.y - o.y) < minD);
+      if (hit && !p.keep) { p.s.plate.style.display = 'none'; continue; }
+      placed.push(p);
+      p.s.plate.style.display = '';
+      p.s.plate.style.opacity = hit && p.keep ? '0.85' : '1';
+      p.s.plate.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-100%)`;
+      p.s.plate.classList.toggle('on', fs === p.s);
     }
     void t;
   };
@@ -199,6 +217,7 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
     setFish,
     follow(id) { followId = id != null && fish.some(s => s.f.id === id) ? id : null; },
     following: () => followId,
+    setPlatesAll(on) { platesAll = !!on; },
     stop() {
       if (stopped) return; stopped = true; cancelAnimationFrame(raf); ro?.disconnect();
       canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move);

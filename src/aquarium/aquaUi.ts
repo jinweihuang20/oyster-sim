@@ -1,10 +1,10 @@
 /**
  * 「我的水族箱」面板：3D 大缸＋清單（點一下跟拍、放生要再確認）＋餵食＋擴充。
- * 從圖鑑「魚類」分頁、≡ 選單（工寮／廣場／主畫面都有）打開；只用 HTTP，不用在廣場也能看、能餵。
+ * 從圖鑑「魚類」分頁、主畫面功能列、≡ 選單（工寮／廣場／主畫面都有）打開；只用 HTTP，不用在廣場也能看、能餵。
  * 舊伺服器／沒網路：面板照開，說明原因，不會壞。
  */
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand, type AquaRes } from './aquaNet';
-import { aquaErrText, aquaOrder, feedPick, fmtKg, fmtMoney, hungerLook, FEED_NAME, TIER_NAME, type Aqua } from './aquaLogic';
+import { aquaErrText, aquaOrder, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_NAME, TIER_NAME, type Aqua } from './aquaLogic';
 import { mountAqua3d, type AquaView } from './aqua3d';
 
 export type AquaDeps = {
@@ -25,6 +25,9 @@ let view: AquaView | null = null;
 let aqua: Aqua | null = null;
 let busy = false;
 let confirmId: number | null = null;
+/** 從圖鑑打開的：關閉後回到圖鑑「魚類」分頁 */
+let fromDex = false;
+let platesOn = false;
 /** 最後一次從伺服器拿到的魚缸（釣獲提示判斷滿不滿用）；old＝伺服器還沒開放 */
 export const aquaCache: { aqua: Aqua | null; old: boolean } = { aqua: null, old: false };
 
@@ -39,32 +42,59 @@ export function aquaUpdate(a: Aqua | null) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
+function syncPbd() {
+  document.getElementById('pbd')?.classList.toggle('show', !!document.querySelector('.panel.sheet.show'));
+}
+function restoreDex() {
+  const dex = document.getElementById('dex');
+  if (!dex) return;
+  dex.classList.add('show');
+  document.querySelector<HTMLButtonElement>('#dexTabs button[data-t="fish"]')?.click();
+  syncPbd();
+}
+
 export function closeAquarium() {
+  const back = fromDex;
+  fromDex = false;
   view?.stop(); view = null;
   box?.remove(); box = null; confirmId = null;
+  syncPbd();
+  if (back) restoreDex();
 }
 
 export function openAquarium() {
   if (!D) return;
+  const dexOpen = !!document.getElementById('dex')?.classList.contains('show') || fromDex;
+  fromDex = false;
   closeAquarium();
+  fromDex = dexOpen;
+  platesOn = loadPlatesOn();
   if (document.pointerLockElement) document.exitPointerLock();
   box = document.createElement('div');
-  box.id = 'aquaPanel'; box.className = 'panel show';
+  box.id = 'aquaPanel'; box.className = 'panel sheet show';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '我的水族箱');
-  box.innerHTML = `<h2>我的水族箱</h2>
+  box.innerHTML = `<div class="ph"><h2>我的水族箱</h2><button type="button" class="px aqClose" aria-label="關閉">✕</button></div>
+    <div class="pb">
     <div class="aqStage"><canvas class="aqCv" aria-label="魚缸 3D，拖曳旋轉、雙指或滾輪縮放、點魚跟拍"></canvas><div class="aqPlates"></div>
-      <button type="button" class="aqBack" hidden>回全景</button><p class="aqNo3d" hidden>這台裝置看不到 3D，清單照常可以用</p></div>
-    <p class="aqTip">拖曳旋轉、雙指或滾輪縮放；點魚或清單跟拍，再點一次回全景</p>
+      <button type="button" class="aqBack" hidden>回全景</button>
+      <button type="button" class="aqPlatesBtn" aria-pressed="false">顯示名牌</button>
+      <p class="aqNo3d" hidden>這台裝置看不到 3D，清單照常可以用</p></div>
+    <p class="aqTip">拖曳旋轉、雙指或滾輪縮放；點魚或清單跟拍，再點一次回全景。全景預設不顯示名牌。</p>
     <p class="aqStat">讀取中…</p><p class="aqHunger" hidden></p>
     <div class="aqActs"><button type="button" class="aqFeed">餵食</button><button type="button" class="aqExpand">擴充</button></div>
+    <p class="aqFeedHint"></p>
     <ul class="aqList"></ul>
-    <button type="button" class="aqClose">關閉</button>`;
+    <button type="button" class="aqClose">關閉</button>
+    </div>`;
   document.body.appendChild(box);
   const q = <T extends HTMLElement>(s: string) => box!.querySelector<T>(s)!;
-  q<HTMLButtonElement>('.aqClose').onclick = closeAquarium;
+  box.querySelectorAll<HTMLButtonElement>('.aqClose').forEach(b => b.onclick = closeAquarium);
   q<HTMLButtonElement>('.aqFeed').onclick = () => void feed();
   q<HTMLButtonElement>('.aqExpand').onclick = () => void expand();
   q<HTMLButtonElement>('.aqBack').onclick = () => { view?.follow(null); syncFollow(); };
+  q<HTMLButtonElement>('.aqPlatesBtn').onclick = () => {
+    platesOn = !platesOn; savePlatesOn(platesOn); view?.setPlatesAll(platesOn); syncPlatesBtn();
+  };
   q<HTMLUListElement>('.aqList').addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const row = t.closest<HTMLElement>('[data-id]'); if (!row) return;
@@ -76,8 +106,19 @@ export function openAquarium() {
   });
   view = mountAqua3d(q<HTMLCanvasElement>('.aqCv'), q<HTMLElement>('.aqPlates'), { lo: D.lo(), onPick: () => syncFollow() });
   if (!view) q<HTMLElement>('.aqNo3d').hidden = false;
+  view?.setPlatesAll(platesOn);
+  syncPlatesBtn();
   aqua = aquaCache.aqua; paint();
+  syncPbd();
   void load();
+}
+
+function syncPlatesBtn() {
+  if (!box) return;
+  const b = box.querySelector<HTMLButtonElement>('.aqPlatesBtn'); if (!b) return;
+  b.setAttribute('aria-pressed', platesOn ? 'true' : 'false');
+  b.classList.toggle('on', platesOn);
+  b.textContent = platesOn ? '顯示名牌：開' : '顯示名牌';
 }
 
 async function load() {
@@ -99,9 +140,12 @@ function paint(note = '') {
   if (!box || !D) return;
   const stat = box.querySelector<HTMLElement>('.aqStat')!, hun = box.querySelector<HTMLElement>('.aqHunger')!;
   const feedB = box.querySelector<HTMLButtonElement>('.aqFeed')!, expB = box.querySelector<HTMLButtonElement>('.aqExpand')!;
+  const hint = box.querySelector<HTMLElement>('.aqFeedHint')!;
   const list = box.querySelector<HTMLUListElement>('.aqList')!;
   if (!aqua) {
     stat.textContent = note || '讀取中…'; hun.hidden = true; feedB.disabled = expB.disabled = true; list.innerHTML = '';
+    hint.hidden = !note; hint.textContent = note ? '' : '';
+    if (note) hint.hidden = true;
     view?.setFish([], 0); return;
   }
   const a = aqua, n = a.fish.length;
@@ -109,13 +153,16 @@ function paint(note = '') {
   stat.textContent = note || `${n}／${a.cap} 尾・${n ? (fedToday ? '今天餵過了' : '今天還沒餵') : '還沒有魚，釣到時選「留下來養」'}`;
   const look = hungerLook(a.hungry, n > 0);
   hun.hidden = !look.text; hun.textContent = look.text;
-  const pick = feedPick(D.oysterLeft(), D.shrimp());
-  feedB.disabled = busy || !n || fedToday || !pick;
-  feedB.textContent = !n ? '餵食' : fedToday ? '今天餵過了' : pick ? `餵食（用 1 個${FEED_NAME[pick]}）` : '沒有蚵仔肉或蝦仔餌';
+  const h = feedHint({ oyster: D.oysterLeft(), shrimp: D.shrimp(), fedToday, hasFish: n > 0 });
+  feedB.disabled = busy || h.disabled;
+  feedB.textContent = h.btn;
+  hint.hidden = false;
+  hint.textContent = h.note;
   const up = a.lv < a.caps.length - 1 ? a.upCost[a.lv] : undefined;
   expB.hidden = up == null;
   if (up != null) { expB.textContent = `擴充到 ${a.caps[a.lv + 1]} 尾（${fmtMoney(up)}）`; expB.disabled = busy || D.money() < up; }
   view?.setFish(a.fish, a.hungry);
+  view?.setPlatesAll(platesOn);
   list.innerHTML = aquaOrder(a.fish).map(f => `<li data-id="${f.id}" class="t${f.tier}${f.gold ? ' gold' : ''}" role="button" tabindex="0">
       <span class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</span><small>${TIER_NAME[f.tier] ?? ''}・${fmtKg(f.kg)} kg</small>
       ${confirmId === f.id ? `<span class="aqConfirm">放回海裡，不會拿到錢<button type="button" class="aqRelYes">確定放生</button><button type="button" class="aqRelNo">取消</button></span>` : '<button type="button" class="aqRel">放生</button>'}
@@ -137,10 +184,13 @@ async function run(p: Promise<AquaRes>, okMsg: (r: AquaRes) => string | null) {
 
 async function feed() {
   if (!D || !aqua || busy) return;
-  const item = feedPick(D.oysterLeft(), D.shrimp()); if (!item) return;
-  await run(aquaFeed(D.pid(), item), () => {
-    if (item === 'oyster') D!.useOyster(); else D!.useShrimp();
-    return `餵好了（用掉 1 個${FEED_NAME[item]}）`;
+  const item = feedHint({ oyster: D.oysterLeft(), shrimp: D.shrimp(), fedToday: aqua.fed === aqua.today && !!aqua.today, hasFish: aqua.fish.length > 0 });
+  if (item.disabled) return;
+  const pick = (D.oysterLeft() > 0 ? 'oyster' : D.shrimp() > 0 ? 'shrimp' : null);
+  if (!pick) return;
+  await run(aquaFeed(D.pid(), pick), () => {
+    if (pick === 'oyster') D!.useOyster(); else D!.useShrimp();
+    return `餵好了（用掉 1 個${FEED_NAME[pick]}）`;
   });
 }
 

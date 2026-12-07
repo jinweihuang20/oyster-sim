@@ -42,7 +42,7 @@ import { inDriftTide } from './plaza/tideClock';
 import { fish3dDbg, fillTackleThumbs, tackleThumbCached } from './plaza/boats/fish3d';
 import { initFeed, openFeed } from './cook/feed';
 import { initHudMenu } from './ui/hudMenu';
-import { initAquarium, openAquarium } from './aquarium/aquaUi';
+import { initAquarium, openAquarium, closeAquarium, aquariumOpen } from './aquarium/aquaUi';
 import { initCookBroadcast, syncCookDexOnce } from './meta/cookBroadcast';
 import { initFood, openFood, openFoodStall, renderFoodStall, rollShuck, rollScoop, rollAma, dailyFoodBag, renderFoodShop } from './food/pantry';
 import { foodStallSpawn, PLAZA_LAMP_XZ } from './plaza/layout';
@@ -8160,6 +8160,7 @@ if (SHOT) setTimeout(() => {
 // 開始／結算畫面嘛會當開雜貨店、圖鑑、設定
 for (const [b, t] of [['oShop', 'shopBtn'], ['oDex', 'dexBtn'], ['oSet', 'setBtn'], ['rDex', 'dexBtn'], ['rSet', 'setBtn']] as const) $(b).onclick = () => ($(t) as HTMLButtonElement).click();
 $('oInstall').onclick = () => $('installApp').classList.add('show');
+$('oAqua').onclick = () => openAquarium();
 $('installAppClose').onclick = () => $('installApp').classList.remove('show');
 {
   const standalone = window.matchMedia('(display-mode: standalone)').matches
@@ -8914,6 +8915,7 @@ initFeedback({
 });
 /** 關閉最上層可關視窗（ESC／手機返回共用）。主選單／結算不關。 */
 function closeTopModal(): boolean {
+  if (aquariumOpen()) { closeAquarium(); return true; }
   if (closeWeaponPreview()) return true;
   if (plazaLeaveAskIsOpen()) { plazaCloseLeaveAsk(); return true; }
   if (plazaPlayersIsOpen()) { plazaClosePlayers(); return true; }

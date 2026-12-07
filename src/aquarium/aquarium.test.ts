@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, swimBox, swimTarget, TANK, aquaOrder, aquaErrText, plateText, type Aqua } from './aquaLogic';
+import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, swimBox, swimTarget, TANK, aquaOrder, aquaErrText, plateText, OYSTER_DAY, type Aqua } from './aquaLogic';
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand } from './aquaNet';
 import { fishLenM } from '../plaza/boats/fishHoist';
 import { fishGearBodyHtml } from '../plaza/boats/plazaFish';
@@ -126,4 +126,39 @@ describe('釣具面板魚獲清單', () => {
     expect(h).not.toContain('data-keep'); expect(h).toContain('魚缸滿了');
   });
   it('舊呼叫（沒給 hold）不變', () => { expect(fishGearBodyHtml(base)).not.toContain('fpHold'); });
+});
+
+describe('餵食說明', () => {
+  it('額度數字跟釣魚共用的每天免費塊數一致', () => {
+    expect(OYSTER_DAY).toBe(FISH.oysterPerDay);
+  });
+  it('一直說明用什麼餵、有幾個、一天一次', () => {
+    const h = feedHint({ oyster: 18, shrimp: 3, fedToday: false, hasFish: true });
+    expect(h.disabled).toBe(false);
+    expect(h.btn).toContain('蚵仔肉');
+    expect(h.note).toContain('餵整缸');
+    expect(h.note).toContain('一天一次');
+    expect(h.note).toContain('蚵仔肉 18 塊');
+    expect(h.note).toContain('蝦仔餌 3 個');
+  });
+  it('兩樣都沒有：鈕寫需要哪種餌，並說明哪裡取得', () => {
+    const h = feedHint({ oyster: 0, shrimp: 0, fedToday: false, hasFish: true });
+    expect(h.disabled).toBe(true);
+    expect(h.btn).toBe('需要蚵仔肉或蝦仔餌');
+    expect(h.note).toContain('免費額度');
+    expect(h.note).toContain('雜貨店');
+    expect(h.note).not.toMatch(/剝蚵/);
+  });
+  it('今天餵過了：寫下次可餵是台北時間明天 0:00，仍列出身上有幾個', () => {
+    const h = feedHint({ oyster: 20, shrimp: 0, fedToday: true, hasFish: true });
+    expect(h.disabled).toBe(true);
+    expect(h.btn).toBe('今天餵過了');
+    expect(h.note).toContain('台北時間明天 0:00');
+    expect(h.note).toContain('蚵仔肉 20 塊');
+  });
+  it('還沒有魚也可以看到說明', () => {
+    const h = feedHint({ oyster: 20, shrimp: 1, fedToday: false, hasFish: false });
+    expect(h.disabled).toBe(true);
+    expect(h.note).toContain('還沒有魚');
+  });
 });
