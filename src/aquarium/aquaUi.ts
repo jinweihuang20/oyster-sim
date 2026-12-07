@@ -203,10 +203,11 @@ async function feed() {
   if (item.disabled) return;
   const pick = (D.oysterLeft() > 0 ? 'oyster' : D.shrimp() > 0 ? 'shrimp' : null);
   if (!pick) return;
-  await run(aquaFeed(D.pid(), pick), () => {
+  const r = await run(aquaFeed(D.pid(), pick), () => {
     if (pick === 'oyster') D!.useOyster(); else D!.useShrimp();
     return `餵好了（用掉 1 個${FEED_NAME[pick]}）`;
   });
+  if (r.ok) view?.playFeed();
 }
 
 async function release(id: number) {

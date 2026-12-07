@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, expandOffer, expandConfirmText, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaErrText, plateText, OYSTER_DAY, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua } from './aquaLogic';
+import { habitOf, isBenthic, habitYRange, clampInTank, pushOutRocks, steerOffGlass, TANK_ROCKS, WATER_TOP, sandShadow, stepFood, foodTarget, foodEaten } from './aquaHabit';
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand } from './aquaNet';
 import { fishLenM } from '../plaza/boats/fishHoist';
 import { fishGearBodyHtml } from '../plaza/boats/plazaFish';
@@ -260,5 +261,64 @@ describe('水族箱擴充價錢（伺服器 upCost 是剩餘價錢，不是依�
     expect(o).toMatchObject({ kind: 'max', disabled: true });
     expect(o.btn).toBe('已達上限');
     expect(expandOffer({ ...base, lv: 2, cap: 16, upCost: [20000] }, 99999).kind).toBe('max');
+  });
+});
+
+describe('水族箱習性（避壁、底棲、不出缸）', () => {
+  it('石斑、比目、魟、章魚是底棲；鬼蝠魟、旗魚、普通泳魚不是', () => {
+    expect(isBenthic('hata')).toBe(true);
+    expect(isBenthic('hirame')).toBe(true);
+    expect(isBenthic('ei')).toBe(true);
+    expect(isBenthic('kue')).toBe(true);
+    expect(isBenthic('tako')).toBe(true);
+    expect(isBenthic('manta')).toBe(false);
+    expect(isBenthic('kajiki')).toBe(false);
+    expect(habitOf({ sp: 'hata', tier: 0, kg: 0.4, name: '', gold: false, val: 0, id: 1, at: 0 })).toBe('benthic');
+    expect(habitOf({ sp: 'jinbei', tier: 3, kg: 400, name: '', gold: false, val: 0, id: 1, at: 0 })).toBe('giant');
+    expect(habitOf({ sp: 'aji', tier: 0, kg: 0.3, name: '', gold: false, val: 0, id: 1, at: 0 })).toBe('school');
+    expect(habitOf({ sp: 'gt', tier: 2, kg: 20, name: '', gold: false, val: 0, id: 1, at: 0 })).toBe('cruise');
+  });
+  it('底棲高度貼在沙地附近，不會浮到水面', () => {
+    const y = habitYRange('benthic', 0.6);
+    expect(y.y0).toBeGreaterThan(TANK.sand);
+    expect(y.y1).toBeLessThan(TANK.sand + 0.5);
+    expect(y.y1).toBeLessThan(WATER_TOP - 1);
+    const mid = habitYRange('cruise', 0.6);
+    expect(mid.y1).toBeGreaterThan(y.y1);
+  });
+  it('clampInTank 不會讓魚穿出缸外（含身長邊距）', () => {
+    const p = clampInTank({ x: 99, y: 99, z: -99 }, 1.2, 'cruise');
+    expect(Math.abs(p.x)).toBeLessThan(TANK.w / 2);
+    expect(Math.abs(p.z)).toBeLessThan(TANK.d / 2);
+    expect(p.y).toBeLessThanOrEqual(WATER_TOP);
+    expect(p.y).toBeGreaterThan(TANK.sand);
+    const b = clampInTank({ x: 0, y: 4, z: 0 }, 0.5, 'benthic');
+    expect(b.y).toBeLessThan(TANK.sand + 0.5);
+  });
+  it('大魚被岩石推開，小魚可以從縫鑽', () => {
+    const rock = TANK_ROCKS[0];
+    const big = pushOutRocks({ x: rock.x, y: 1, z: rock.z }, 1.2);
+    expect(Math.hypot(big.x - rock.x, big.z - rock.z)).toBeGreaterThan(rock.r);
+    const small = pushOutRocks({ x: rock.x, y: 1, z: rock.z }, 0.3);
+    expect(small.x).toBe(rock.x);
+  });
+  it('朝玻璃游會把朝牆的速度削掉', () => {
+    const v = steerOffGlass({ x: 5.4, y: 2, z: 0 }, { x: 2, y: 0, z: 0 }, 0.8, 'cruise');
+    expect(v.x).toBeLessThan(2);
+    expect(v.x).toBeGreaterThanOrEqual(0);
+  });
+  it('魚影離沙越近越清楚', () => {
+    const near = sandShadow(TANK.sand + 0.1, 1);
+    const far = sandShadow(TANK.sand + 2.5, 1);
+    expect(near.opacity).toBeGreaterThan(far.opacity);
+    expect(near.scale).toBeGreaterThan(0.3);
+  });
+  it('餵料從水面沉到沙上就停；靠近會吃掉', () => {
+    let f = { x: 0, y: WATER_TOP, z: 0, vy: -0.8, eaten: false };
+    for (let i = 0; i < 40; i++) f = stepFood(f, 0.2);
+    expect(f.y).toBeCloseTo(TANK.sand + 0.04, 5);
+    expect(f.vy).toBe(0);
+    expect(foodTarget({ x: 0, y: 2, z: 0 }, [f], 3)).toMatchObject({ x: 0, z: 0 });
+    expect(foodEaten({ x: 0, y: f.y, z: 0 }, f, 0.3)).toBe(true);
   });
 });
