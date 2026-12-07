@@ -102,7 +102,7 @@ export type FishDexView = { refresh(): void; stop(release?: boolean): void; open
 /**
  * 把圖鑑畫進 host（格子 → 點卡片看 3D／照片）；回傳 refresh（資料變了重畫）／stop（關掉：停 3D、放掉 WebGL）／open（打開某條魚的詳情）。
  */
-export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: string | null) => void } = {}): FishDexView {
+export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: string | null) => void; onAquarium?: () => void } = {}): FishDexView {
   let detail: string | null = null;
   let stopViewer: (() => void) | null = null;
   let thumbJob = 0;
@@ -170,7 +170,8 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
       return `<div class="fdxCard t${s.tier}${d ? '' : ' no'}" role="button" tabindex="0" data-sp="${s.id}"><span class="fdxTier">${TIER[s.tier] ?? ''}</span><span class="fdxGd${gm.has(s.id) ? ' on' : ''}" role="img" aria-label="${GOLD_LABEL}${gm.has(s.id) ? '已釣到' : '還沒釣到'}">金</span><span class="fdxImg">${img}</span><b>${d ? esc(s.name) : '？？？'}</b><small>${d ? `最大 ${kgS(d.kg)} kg・${d.n} 條` : '還沒釣過'}</small></div>`;
     }).join('')}</div>`
       : `<p class="fdxEmpty">${FISH_DEX_FILTER_EMPTY}</p>`;
-    host.innerHTML = `<p class="fdxHead">已經釣過 ${got}／${FISH_SPECIES.length} 種<span class="fdxGoldHead">${esc(goldProgressText(gm))}</span></p>${filtHtml}${nw ? `<p class="fdxNext">${esc(nw)}</p>` : ''}${gridHtml}`;
+    host.innerHTML = `<p class="fdxHead">已經釣過 ${got}／${FISH_SPECIES.length} 種<span class="fdxGoldHead">${esc(goldProgressText(gm))}</span></p>${opts.onAquarium ? '<p class="fdxAqua"><button type="button" class="fdxAquaBtn">我的水族箱</button></p>' : ''}${filtHtml}${nw ? `<p class="fdxNext">${esc(nw)}</p>` : ''}${gridHtml}`;
+    host.querySelector<HTMLButtonElement>('.fdxAquaBtn')?.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); opts.onAquarium?.(); });
     host.querySelectorAll<HTMLButtonElement>('.fdxFiltChip').forEach(btn => {
       btn.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();

@@ -20,6 +20,8 @@ export type HudMenuDeps = {
   openFriends: () => void;
   openCookDex: () => void;
   openFood: () => void;
+  /** 我的水族箱（第一階段：自己養） */
+  openAquarium?: () => void;
 };
 
 let D: HudMenuDeps;
@@ -43,6 +45,7 @@ const ICON = {
   install: sv('<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M12 16.5h.01M9 6h6"/>'),
   admin: sv('<path d="M5 20V10l7-5 7 5v10"/><path d="M10 20v-5h4v5"/>'),
   set: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  aqua: sv('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 15c3-1.5 6 1.5 9 0s6-1.5 9 0"/><path d="M8 10.5c1.5-1.6 4-1.6 5.5 0-1.5 1.6-4 1.6-5.5 0zM13.5 10.5l2-1.3v2.6z"/>'),
   x: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 
@@ -119,6 +122,7 @@ export function openHudMenu() {
     { k: 'ach', n: '成就', ic: ICON.ach, dot: menuItemDot('ach', flags), go: () => click('oAch') },
     { k: 'dex', n: '圖鑑', ic: ICON.dex, go: () => click('dexBtn') },
     { k: 'cook', n: '蚵仔煎圖鑑', ic: ICON.cook, go: () => D.openCookDex() },
+    ...(D.openAquarium ? [{ k: 'aqua', n: '我的水族箱', ic: ICON.aqua, go: () => D.openAquarium?.() }] : []),
     { k: 'friends', n: '好友', ic: ICON.friends, dot: menuItemDot('friends', flags), go: () => D.openFriends() },
     { k: 'rank', n: '排行榜', ic: ICON.rank, go: () => click('oRank') },
     { k: 'tut', n: '教學', ic: ICON.tut, go: () => click('oTut') },

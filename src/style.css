@@ -5523,3 +5523,44 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
 .oyPop .oyPopBody p{margin:3px 0 2px;line-height:1.35}
 .oyPop .oyPopBody small{color:#5a6b7c;font-variant-numeric:tabular-nums}
 .oyPop .oyPopBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+/* 我的水族箱（aquarium/aquaUi.ts）：面板層級；3D 大缸＋銘牌＋清單 */
+#aquaPanel{width:min(96vw,760px)!important;max-width:calc(100vw - 16px)!important;padding:14px 16px;z-index:var(--z-panel)}
+#aquaPanel h2{margin:0 0 8px}
+#aquaPanel .aqStage{position:relative;width:100%;height:min(52vh,400px);border:3px solid #2b3238;border-radius:6px;overflow:hidden;background:#0d3a52}
+#aquaPanel .aqCv{display:block;width:100%;height:100%;touch-action:none}
+#aquaPanel .aqPlates{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#aquaPanel .aqPlate{position:absolute;left:0;top:0;white-space:nowrap;font-size:11px;line-height:1.2;padding:1px 6px;border-radius:8px;background:rgba(8,24,34,.72);color:#e6f6ff}
+#aquaPanel .aqPlate.gold{color:#ffd76a}
+#aquaPanel .aqPlate.on{font-size:13px;font-weight:700;background:rgba(8,24,34,.88)}
+#aquaPanel .aqBack{position:absolute;right:8px;top:8px;padding:6px 12px;font-size:13px}
+#aquaPanel .aqNo3d{position:absolute;inset:auto 0 40% 0;margin:0;color:#cfe8f5;font-size:14px}
+#aquaPanel .aqTip{margin:6px 0 0;font-size:12px;opacity:.75}
+#aquaPanel .aqStat{margin:8px 0 2px;font-weight:700}
+#aquaPanel .aqHunger{margin:2px 0;color:#b8571c;font-size:14px}
+#aquaPanel .aqActs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+#aquaPanel .aqActs button{padding:8px 14px;font-size:14px}
+#aquaPanel .aqList{list-style:none;margin:6px 0 10px;padding:0;text-align:left;max-height:32vh;overflow:auto}
+#aquaPanel .aqList li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 8px;border-bottom:1px solid rgba(0,0,0,.18);cursor:pointer}
+#aquaPanel .aqList li.on{background:rgba(64,150,200,.22)}
+#aquaPanel .aqList li .aqName{font-weight:700}
+#aquaPanel .aqList li small{opacity:.8}
+#aquaPanel .aqList li.t2 .aqName{color:#8a3fb0}
+#aquaPanel .aqList li.t3 .aqName{color:#b0401f}
+#aquaPanel .aqGd{font-style:normal;font-size:11px;background:#d9a520;color:#3a2600;border-radius:4px;padding:0 4px;margin-right:4px}
+#aquaPanel .aqRel,#aquaPanel .aqRelYes,#aquaPanel .aqRelNo{margin-left:auto;padding:4px 10px;font-size:13px}
+#aquaPanel .aqConfirm{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:12px}
+#aquaPanel .aqConfirm button{margin-left:0}
+/* 釣獲提示：留下來養／放進魚獲（跟釣獲卡同層，畫面下方中間；不搶既有按鈕位置） */
+#aquaKeep{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 150px);transform:translateX(-50%);z-index:var(--z-toast-top);display:flex;flex-direction:column;align-items:stretch;gap:6px;width:min(86vw,320px);padding:10px 12px;border-radius:10px;background:rgba(14,30,40,.92);border:2px solid #7cc4e4;color:#fff;text-align:center}
+#aquaKeep .akT{margin:0;font-weight:700}
+#aquaKeep .akWhy{margin:0;font-size:13px;color:#ffd76a}
+#aquaKeep button{padding:9px 10px;font-size:15px}
+#aquaKeep .akKeep{background:#2c7fa8;color:#fff;border:0;border-radius:8px}
+#aquaKeep .akHold{background:#e8e2d6;color:#2a1a0a;border:0;border-radius:8px}
+#aquaKeep .akLeft{margin-left:4px;font-size:12px;opacity:.75}
+/* 釣具面板的魚獲清單 */
+.fpHold{margin-top:8px;text-align:left}
+.fpHoldRow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:4px 0;font-size:13px}
+.fpHoldRow .fpKeep{font-size:12px;padding:4px 8px}
+.fdxAqua{margin:4px 0 8px}
+.fdxAqua .fdxAquaBtn{padding:7px 14px;font-size:14px}

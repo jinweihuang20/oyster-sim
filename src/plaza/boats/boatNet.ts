@@ -256,7 +256,7 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
       return { ok: !!r?.ok, err: r?.err, pay: r?.pay != null ? num(r.pay) : undefined, bonus: num(r?.bonus), total: r?.total != null ? num(r.total) : undefined, n: Math.max(1, num(r?.n, 1)), need: num(r?.need), gold: !!r?.gold };
     },
     /** 釣魚（PlazaWorld.Fish.cs）：回傳原始物件，plazaFish.ts 自己正規化 */
-    fish: (m: 'FishState' | 'FishCast' | 'FishCast2' | 'FishRoll' | 'FishReel' | 'FishLand' | 'FishSell' | 'FishAbandon', ...a: unknown[]): Promise<any> => call(m, ...a),
+    fish: (m: 'FishState' | 'FishCast' | 'FishCast2' | 'FishRoll' | 'FishReel' | 'FishLand' | 'FishSell' | 'FishAbandon' | 'AquaKeep' | 'AquaGet', ...a: unknown[]): Promise<any> => call(m, ...a),
     /** 船上釣魚姿勢（給別人看；舊伺服器沒有就算了） */
     fishPose(dx: number, dz: number, yaw: number, st: number) {
       if (fishPoseBusy || !supported || fishPoseOld) return;

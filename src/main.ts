@@ -42,6 +42,7 @@ import { inDriftTide } from './plaza/tideClock';
 import { fish3dDbg, fillTackleThumbs, tackleThumbCached } from './plaza/boats/fish3d';
 import { initFeed, openFeed } from './cook/feed';
 import { initHudMenu } from './ui/hudMenu';
+import { initAquarium, openAquarium } from './aquarium/aquaUi';
 import { initCookBroadcast, syncCookDexOnce } from './meta/cookBroadcast';
 import { initFood, openFood, openFoodStall, renderFoodStall, rollShuck, rollScoop, rollAma, dailyFoodBag, renderFoodShop } from './food/pantry';
 import { foodStallSpawn, PLAZA_LAMP_XZ } from './plaza/layout';
@@ -7043,7 +7044,7 @@ $('dexClose').onclick = () => closeCookDexView();
   let fv: FishDexView | null = null;
   setFishDexHook({
     show(host) {
-      fv?.stop(false); fv = mountFishDex(host);
+      fv?.stop(false); fv = mountFishDex(host, { onAquarium: () => openAquarium() });
       void Social.fishDex().then(r => { if (r && fishDexMerge(r) && fv && !host.hidden) fv.refresh(); });
     },
     hide() { fv?.stop(); fv = null; },
@@ -8304,6 +8305,18 @@ initFood({
 // 全服廣播（全服首創、阿婆好評）：主選單、工寮、廣場都輪詢
 initCookBroadcast();
 syncCookDexOnce(Object.keys(save.cookDex ?? {}).map(Number));
+// 我的水族箱：圖鑑「魚類」分頁、≡ 選單都能開（工寮／廣場／主畫面），只走 HTTP；餵食扣 1 個蚵仔肉（每天額度）或蝦仔餌，擴充照伺服器回的價錢扣錢
+initAquarium({
+  pid: () => statsId,
+  money: () => save.money,
+  spend: (n, via) => { const c = Math.max(0, Math.floor(n)); if (save.money < c) return false; save.money -= c; persist(); updHud(); track('aqua_spend', { amount: c, via, money: save.money }); return true; },
+  oysterLeft: () => oysterLeft(taipeiDay(Date.now()), save.meds.fishOyDay ?? 0, save.meds.fishOyUsed ?? 0),
+  useOyster: () => { const d = taipeiDay(Date.now()); if (save.meds.fishOyDay !== d) { save.meds.fishOyDay = d; save.meds.fishOyUsed = 0; } save.meds.fishOyUsed = (save.meds.fishOyUsed ?? 0) + 1; persist(); },
+  shrimp: () => save.meds.fishBaitShrimp ?? 0,
+  useShrimp: () => { save.meds.fishBaitShrimp = Math.max(0, (save.meds.fishBaitShrimp ?? 0) - 1); persist(); },
+  lo: () => COARSE || mix.eco,
+  toast: (m) => toast(m, '#9fe0ff', 1.8),
+});
 initHudMenu({
   shopNew: () => !!document.querySelector('#shopBtn .newDot'),
   friendAlert: () => friendHasAlert(),
@@ -8314,6 +8327,7 @@ initHudMenu({
   openFriends: () => void openFriends(),
   openCookDex: () => openCookDex(),
   openFood: () => openFood(),
+  openAquarium: () => openAquarium(),
 });
 initFeed({
   getSave: () => save, persist, isTut: () => !!tut,

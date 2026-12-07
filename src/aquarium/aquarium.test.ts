@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, swimBox, swimTarget, TANK, aquaOrder, aquaErrText, plateText, type Aqua } from './aquaLogic';
+import { aquaGet, aquaFeed, aquaRelease, aquaExpand } from './aquaNet';
+import { fishLenM } from '../plaza/boats/fishHoist';
+import { fishGearBodyHtml } from '../plaza/boats/plazaFish';
+import { FISH } from '../plaza/boats/fishLogic';
+
+const srv = { v: 1, lv: 0, cap: 8, caps: [8, 12, 16], upCost: [8000, 20000], fed: '2026-12-07', today: '2026-12-07', hungry: 0,
+  fish: [{ id: 3, sp: 'gt', name: '浪人鰺', tier: 3, kg: 40.5, gold: true, val: 9000, at: 1 }, { id: 1, sp: 'tilapia', name: '吳郭魚', tier: 0, kg: 0.8, gold: false, val: 10, at: 2 }] };
+
+describe('水族箱資料', () => {
+  it('normAqua 接伺服器 camelCase、壞資料回 null', () => {
+    const a = normAqua(srv)!;
+    expect(a.cap).toBe(8); expect(a.fish).toHaveLength(2); expect(a.fish[0].gold).toBe(true);
+    expect(normAqua(null)).toBeNull(); expect(normAqua({ lv: 1 })).toBeNull();
+    expect(normAqua({ ...srv, fish: [{ id: 0, sp: '' }] })!.fish).toHaveLength(0);
+  });
+  it('PascalCase 也接得住', () => {
+    expect(normAqua({ Lv: 1, Cap: 12, Caps: [8, 12, 16], Fish: [] })!.cap).toBe(12);
+  });
+  it('列表：巨物先、同級大的先', () => {
+    expect(aquaOrder(normAqua(srv)!.fish).map(f => f.id)).toEqual([3, 1]);
+  });
+  it('銘牌寫真名、公斤、金色', () => {
+    expect(plateText(normAqua(srv)!.fish[0])).toBe('金色 浪人鰺・40.5 kg');
+  });
+});
+
+describe('餓的外觀（魚不會死）', () => {
+  it('0～1 天正常、2 天游慢變暗、4 天躲起來', () => {
+    expect(hungerLook(1)).toMatchObject({ speed: 1, dim: 0, hide: false });
+    const h2 = hungerLook(2); expect(h2.speed).toBeLessThan(1); expect(h2.dim).toBeGreaterThan(0); expect(h2.hide).toBe(false);
+    expect(hungerLook(4).hide).toBe(true); expect(hungerLook(30).hide).toBe(true);
+    expect(hungerLook(9, false).text).toBe('');
+  });
+});
+
+describe('釣獲提示', () => {
+  it('10 秒；金色、傳說、巨物比較久', () => {
+    expect(keepWaitS({ tier: 0, gold: false })).toBe(10);
+    expect(keepWaitS({ tier: 1, gold: false })).toBe(10);
+    expect(keepWaitS({ tier: 2, gold: false })).toBeGreaterThan(10);
+    expect(keepWaitS({ tier: 0, gold: true })).toBeGreaterThan(10);
+    expect(keepWaitS({ tier: 3, gold: false })).toBeGreaterThan(10);
+  });
+  it('按鈕寫放棄多少錢', () => { expect(keepBtnText(1234)).toBe('留下來養（放棄約 $1,234）'); });
+  it('滿缸、沒連線、舊伺服器只能放進魚獲並說原因', () => {
+    const full: Aqua = { ...normAqua(srv)!, cap: 2 };
+    expect(keepGate({ online: true, oldServer: false, aqua: full })).toEqual({ ok: false, why: expect.stringContaining('滿') });
+    expect(keepGate({ online: false, oldServer: false, aqua: null }).ok).toBe(false);
+    expect(keepGate({ online: true, oldServer: true, aqua: null })).toEqual({ ok: false, why: expect.stringContaining('伺服器') });
+    expect(keepGate({ online: true, oldServer: false, aqua: null }).ok).toBe(true);
+    expect(keepGate({ online: true, oldServer: false, aqua: normAqua(srv) }).ok).toBe(true);
+  });
+  it('錯誤碼都有中文', () => {
+    for (const k of ['full', 'gone', 'old_server', 'fed_today', 'max', 'offline']) expect(aquaErrText(k)).toMatch(/[\u4e00-\u9fff]/);
+    expect(aquaErrText('???', '預設')).toBe('預設');
+  });
+});
+
+describe('餵食', () => {
+  it('蚵仔肉優先、再來蝦仔餌、都沒有不能餵', () => {
+    expect(feedPick(3, 5)).toBe('oyster'); expect(feedPick(0, 5)).toBe('shrimp'); expect(feedPick(0, 0)).toBeNull();
+  });
+});
+
+describe('超大型魚缸：真實比例', () => {
+  it('最大的魚（2.2 m）照原尺寸也游得開', () => {
+    const big = fishLenM(1e6);
+    expect(big).toBeCloseTo(2.2, 5);
+    const b = swimBox(big);
+    expect(b.hx).toBeGreaterThan(big * 1.5); expect(b.hz).toBeGreaterThan(big * 0.6); expect(b.y1 - b.y0).toBeGreaterThan(big);
+  });
+  it('游動目標都在缸內（含魚身）', () => {
+    let s = 1; const rng = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (const len of [0.22, 0.8, 2.2]) for (const hide of [false, true]) for (let i = 0; i < 200; i++) {
+      const p = swimTarget(len, rng, hide);
+      expect(Math.abs(p.x) + len / 2).toBeLessThanOrEqual(TANK.w / 2);
+      expect(Math.abs(p.z)).toBeLessThanOrEqual(TANK.d / 2);
+      expect(p.y).toBeGreaterThan(TANK.sand); expect(p.y).toBeLessThan(TANK.h);
+      if (hide) expect(p.z).toBeLessThan(0);
+    }
+  });
+});
+
+describe('水族箱連線（HTTP，任何地方都能開）', () => {
+  const mk = (status: number, body: unknown, seen: { url?: string; init?: RequestInit }) =>
+    (async (url: string, init?: RequestInit) => { seen.url = url; seen.init = init; return new Response(JSON.stringify(body), { status }); }) as unknown as typeof fetch;
+  it('GET 帶玩家 id', async () => {
+    const seen: { url?: string } = {};
+    const r = await aquaGet('abc-12345', mk(200, { ok: true, aqua: srv }, seen), 'http://x/s');
+    expect(seen.url).toBe('http://x/s/aqua?id=abc-12345'); expect(r.ok).toBe(true); expect(r.aqua!.fish).toHaveLength(2);
+  });
+  it('舊伺服器 404＝old_server，不會壞', async () => {
+    const r = await aquaGet('abc-12345', mk(404, {}, {}), 'http://x/s');
+    expect(r).toMatchObject({ ok: false, err: 'old_server', aqua: null });
+  });
+  it('沒網路＝offline', async () => {
+    const r = await aquaGet('abc-12345', (async () => { throw new Error('net'); }) as unknown as typeof fetch, 'http://x/s');
+    expect(r.err).toBe('offline');
+  });
+  it('餵食／放生／擴充送對的欄位', async () => {
+    const seen: { url?: string; init?: RequestInit } = {};
+    await aquaFeed('abc-12345', 'shrimp', mk(200, { ok: true, aqua: srv }, seen), 'http://x/s');
+    expect(seen.url).toBe('http://x/s/aqua/feed'); expect(JSON.parse(String(seen.init!.body))).toEqual({ id: 'abc-12345', item: 'shrimp' });
+    await aquaRelease('abc-12345', 3, mk(200, { ok: true, aqua: srv }, seen), 'http://x/s');
+    expect(JSON.parse(String(seen.init!.body))).toEqual({ id: 'abc-12345', fish: 3 });
+    const r = await aquaExpand('abc-12345', 1, mk(200, { ok: true, aqua: srv, cost: 8000, lv: 1 }, seen), 'http://x/s');
+    expect(JSON.parse(String(seen.init!.body))).toEqual({ id: 'abc-12345', lv: 1 }); expect(r.cost).toBe(8000);
+  });
+  it('伺服器回錯誤碼照實傳回', async () => {
+    const r = await aquaFeed('abc-12345', 'oyster', mk(200, { ok: false, err: 'fed_today', aqua: srv }, {}), 'http://x/s');
+    expect(r).toMatchObject({ ok: false, err: 'fed_today' }); expect(r.aqua).not.toBeNull();
+  });
+});
+
+describe('釣具面板魚獲清單', () => {
+  const base = { rod: 'float' as const, pick: { float: 'shrimp', lure: FISH.lures[0].k } as any, owns: () => true, countOf: () => 1, holdN: 1, holdVal: 300 };
+  const hold = [{ sp: 'gt', name: '浪人鰺', tier: 3, kg: 40.5, val: 300, gold: true }];
+  it('每尾有留下來養', () => {
+    const h = fishGearBodyHtml({ ...base, hold });
+    expect(h).toContain('data-keep="0"'); expect(h).toContain('留下來養（放棄約 $300）'); expect(h).toContain('金色 浪人鰺');
+  });
+  it('不能養只說原因、沒有按鈕', () => {
+    const h = fishGearBodyHtml({ ...base, hold, keepWhy: '魚缸滿了，先放生或擴充' });
+    expect(h).not.toContain('data-keep'); expect(h).toContain('魚缸滿了');
+  });
+  it('舊呼叫（沒給 hold）不變', () => { expect(fishGearBodyHtml(base)).not.toContain('fpHold'); });
+});

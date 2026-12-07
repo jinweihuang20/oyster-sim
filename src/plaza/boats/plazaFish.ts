@@ -22,6 +22,9 @@ import { goldRecord, goldNamePrefix, fishBigText, GOLD_LABEL } from './fishGold'
 import { tackleGeometry } from '../../shop/tackleModel';
 import { hangLineEnd, hangTackleKey, hangTackleScale, lineTackleKey, lineTackleScale, tackleTieLocal } from './lineTackle';
 import { encodeTackleTn } from './fishTackleSync';
+import { keepGate, normAqua, aquaErrText, keepBtnText, type KeepGate } from '../../aquarium/aquaLogic';
+import { showKeepPrompt, hideKeepPrompt } from '../../aquarium/aquaKeep';
+import { aquaCache, aquaUpdate, openAquarium } from '../../aquarium/aquaUi';
 import { HOIST_S, HOIST_HANG_S, HOIST_TIP_DROP, HOIST_CARD_U, fishLenM, fightCloseK, fightFishDepth, fightFishYaw, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistU, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth } from './fishHoist';
 import { makeFishFx, FX, type FishFx } from './fishFx';
 import { mountFishDex, fishDexMerge, fishSeenMerge, type FishDexView } from './fishDex';
@@ -311,6 +314,7 @@ export function openFish(ctx: FishCtx, root: HTMLElement) {
   buildGfx(ctx.scene);
 }
 export function closeFish() {
+  hideKeepPrompt();
   stopReplay(); hideCatchCard(); cardEl?.remove(); cardEl = null;
   recReset(rec); recEndT = -1; wantReplay = false;
   if (cardTimer) { clearTimeout(cardTimer); cardTimer = 0; }
@@ -428,6 +432,7 @@ async function fetchState() {
   ok = true;
   hold = ((g(s, 'hold') ?? []) as any[]).map(normFish).filter((f): f is HoldFish => !!f);
   holdN = hold.length; holdVal = num(g(s, 'holdVal'));
+  void refreshAqua();
   dex = new Map(((g(s, 'dex') ?? []) as any[]).map(o => [String(g(o, 'sp') ?? ''), { kg: num(g(o, 'kg')), n: num(g(o, 'n')) }]));
   const chDex = fishDexMerge([...dex].map(([sp, d]) => ({ sp, kg: d.kg, n: d.n })));
   // 新魚種第二段線索：伺服器說到過對的時段地點的魚（舊伺服器沒有 seen）
@@ -693,8 +698,42 @@ async function endFight(kind: 'landed' | 'snap' | 'unhook') {
     rewardToast(`釣到${TIER[fish.tier] === '普通' ? '' : TIER[fish.tier] ?? ''} ${goldNamePrefix(fish.gold)}${fish.name}${tag}`, `${fish.kg.toFixed(fish.kg < 10 ? 2 : 1)} kg・約 ${money(fish.val)}`, 'mine', `fish:${Date.now()}`, giant ? 6 : undefined, fish.gold);
     if (full) toast('魚獲滿了！回碼頭賣魚', '#ffd76a', 2);
     showCatchCard(fish);
+    promptKeep(fish);
   }, Math.round(HOIST_S * HOIST_CARD_U * 1000));
 }
+// ---------------- 我的水族箱：留下來養 ----------------
+let aquaAt = -1e9;
+/** 跟廣場 hub 問自己的魚缸（判斷滿不滿）；舊伺服器沒有 AquaGet＝不能養 */
+async function refreshAqua(force = false) {
+  const n = C?.net(); if (!n || C?.localOnly()) return;
+  const now = Date.now(); if (!force && now - aquaAt < 30_000) return;
+  aquaAt = now;
+  const r = await n.fish('AquaGet');
+  if (r?.err === 'old_server') { aquaCache.old = true; return; }
+  if (r?.ok) aquaUpdate(normAqua(r.aqua));
+}
+function aquaGateNow(): KeepGate {
+  return keepGate({ online: ok && !!C?.net() && !C?.localOnly(), oldServer: aquaCache.old || oldServer, aqua: aquaCache.aqua });
+}
+/** 釣上來的魚：問要留下來養還是放進魚獲（魚已經在魚獲裡，沒選＝放進魚獲） */
+function promptKeep(fish: HoldFish) {
+  showKeepPrompt(fish, aquaGateNow(), () => keepFish(fish, hold.lastIndexOf(fish)));
+}
+/** 把魚獲裡第 idx 尾（伺服器順序）移到魚缸 */
+async function keepFish(fish: HoldFish, idx: number): Promise<boolean> {
+  const n = C?.net(); if (!n || !C) { toast(aquaErrText('offline'), '#ffb08a', 1.6); return false; }
+  const r = await n.fish('AquaKeep', idx, fish.sp, fish.kg); dbgLast.AquaKeep = r;
+  if (r?.err === 'old_server') aquaCache.old = true;
+  if (r && r.holdN != null) { holdN = num(r.holdN, holdN); holdVal = num(r.holdVal, holdVal); }
+  const a = normAqua(r?.aqua); if (a) aquaUpdate(a);
+  if (!r?.ok) { toast(aquaErrText(r?.err, '沒辦法放進魚缸'), '#ffb08a', 1.8); if (r?.err === 'gone') void fetchState(); if (panelOn) renderPanel(); return false; }
+  const i = hold.indexOf(fish); if (i >= 0) hold.splice(i, 1); else void fetchState();
+  holdN = num(r.holdN, hold.length);
+  toast(`${fish.gold ? '金色 ' : ''}${fish.name}放進魚缸了，可以從選單打開「我的水族箱」看`, '#9fe0ff', 2.2);
+  if (panelOn) renderPanel();
+  return true;
+}
+
 async function sellFish() {
   const n = C?.net(); if (!n || busy || !C) return;
   busy = true;
@@ -722,8 +761,12 @@ function gearPeekOf(g: Gear, peek: ItemKey | null, equipped: ItemKey): ItemKey {
 }
 /** 換餌面板「釣具」分頁內容（純 HTML；餌依 baitCatalog 分區排列，抽出來方便測試和截圖檢查）
  *  peek＝正在看說明的餌（點格子只換說明）；pick＝實際掛上的。要換上才按「換上」。 */
-export function fishGearBodyHtml(o: { rod: Gear; pick: Record<Gear, ItemKey>; peek?: ItemKey; owns: (g: Gear) => boolean; countOf: (k: ItemKey) => number; holdN: number; holdVal: number }): string {
+export function fishGearBodyHtml(o: { rod: Gear; pick: Record<Gear, ItemKey>; peek?: ItemKey; owns: (g: Gear) => boolean; countOf: (k: ItemKey) => number; holdN: number; holdVal: number; hold?: HoldFish[]; keepWhy?: string }): string {
   const { rod, pick, owns, countOf, holdN, holdVal } = o;
+  // 魚獲清單：每尾可以改成「留下來養」；不能養就說原因
+  const keepRows = o.hold?.length
+    ? `<div class="fpHold"><h5 class="fpSec">魚獲（可以改成留下來養）</h5>${o.keepWhy ? `<p class="fpMeta">${o.keepWhy}</p>` : ''}${o.hold.map((f, i) => `<div class="fpHoldRow"><span>${f.gold ? '金色 ' : ''}${f.name}・${f.kg.toFixed(f.kg < 10 ? 2 : 1)} kg</span>${o.keepWhy ? '' : `<button type="button" class="fpKeep" data-keep="${i}">${keepBtnText(f.val)}</button>`}</div>`).join('')}</div>`
+    : '';
   const peek = gearPeekOf(rod, o.peek ?? null, pick[rod]);
   const rodRow = (['float', 'lure'] as Gear[]).map(gr => `<button type="button" data-rod="${gr}" class="fpPick ${rod === gr ? 'on' : ''}" ${owns(gr) ? '' : 'disabled'}><b>${FISH.rods[gr].n}</b><small>${owns(gr) ? (gr === 'float' ? '掛餌等魚咬' : '操控假魚') : '雜貨店有賣'}</small></button>`).join('');
   const items = gearItems(rod);
@@ -743,7 +786,7 @@ export function fishGearBodyHtml(o: { rod: Gear; pick: Record<Gear, ItemKey>; pe
   // 說明一層就好：名稱＋釣法目標＋一行操作／拋距；不要一堆小框
   const how = rod === 'lure' ? LURE_TIP[peek as LureKey] : '浮標整個沉下去再收竿';
   const tip = `<div class="fpHintBox"><span class="fpHintLbl">說明</span><b class="fpHintName">${ITEM_NAME[peek]}</b>${itemHintHtml(peek, 'fhHint fpHint')}<p class="fpMeta">${how}・拋竿 ${cr.min}～${cr.max} m</p>${use}${pcMouse() ? `<p class="fpMeta">${PC_FISH_TIP}</p>` : ''}</div>`;
-  return `<h4>釣竿</h4><div class="fpRow">${rodRow}</div>${tip}<h4>${rod === 'float' ? '餌' : '假魚'}</h4>${itemRow}<p class="fpFoot">魚獲 ${holdN}／${FISH.holdMax}・約 ${money(holdVal)}（到碼頭全部賣得掉）</p>`;
+  return `<h4>釣竿</h4><div class="fpRow">${rodRow}</div>${tip}<h4>${rod === 'float' ? '餌' : '假魚'}</h4>${itemRow}<p class="fpFoot">魚獲 ${holdN}／${FISH.holdMax}・約 ${money(holdVal)}（到碼頭全部賣得掉）</p>${keepRows}`;
 }
 function openPanel(tab: 'gear' | 'dex') {
   panelTab = tab; panelOn = true;
@@ -761,7 +804,8 @@ function renderPanel() {
   if (panelTab === 'gear') {
     const peek = gearPeekOf(rod, gearPeek, pick[rod]);
     gearPeek = peek;
-    body = fishGearBodyHtml({ rod, pick, peek, owns, countOf, holdN, holdVal });
+    const gate = aquaGateNow();
+    body = fishGearBodyHtml({ rod, pick, peek, owns, countOf, holdN, holdVal, hold, keepWhy: gate.ok ? '' : gate.why });
   }
   dexView?.stop(false); dexView = null;
   ui.panel.innerHTML = tabs + `<div class="fpBody">${body}</div>`;
@@ -769,7 +813,7 @@ function renderPanel() {
     const b = ui.panel.querySelector<HTMLElement>('.fpBody');
     if (b) b.scrollTop = keepScroll;
   }
-  if (panelTab === 'dex') { const host = ui.panel.querySelector<HTMLElement>('.fpBody')!; host.classList.add('fdxHost'); dexView = mountFishDex(host); }
+  if (panelTab === 'dex') { const host = ui.panel.querySelector<HTMLElement>('.fpBody')!; host.classList.add('fdxHost'); dexView = mountFishDex(host, { onAquarium: () => openAquarium() }); }
   ui.panel.querySelector('.fpX')?.addEventListener('click', e => { e.preventDefault(); closePanel(); });
   ui.panel.querySelector('.fpLb')?.addEventListener('click', e => { e.preventDefault(); closePanel(); void import('../../meta/social').then(m => m.openFishBoard()); });
   ui.panel.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); panelTab = b.dataset.tab as 'gear' | 'dex'; if (panelTab === 'gear') gearPeek = pick[rod]; renderPanel(); }));
@@ -781,6 +825,10 @@ function renderPanel() {
   // 點餌／假魚：只換說明（peek），不立刻掛上
   ui.panel.querySelectorAll<HTMLButtonElement>('[data-item]').forEach(b => bindPanelTap(b, () => {
     gearPeek = b.dataset.item as ItemKey; renderPanel();
+  }));
+  ui.panel.querySelectorAll<HTMLButtonElement>('[data-keep]').forEach(b => bindPanelTap(b, () => {
+    const i = Number(b.dataset.keep), f = hold[i]; if (!f || b.disabled) return;
+    b.disabled = true; void keepFish(f, i);
   }));
   ui.panel.querySelectorAll<HTMLButtonElement>('[data-equip]').forEach(b => bindPanelTap(b, () => {
     if (sm.lineOut || sm.phase === 'fight') return;
