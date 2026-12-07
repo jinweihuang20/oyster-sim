@@ -8,8 +8,7 @@ import { FISH_SPECIES, goldTintColors, goldFishGeometry, fishGeometry, makeFishM
 import { mountFishDex, fishDexOrder, fishDexMerge } from './fishDex';
 import { normFish, FISH_CLIENT_V } from './plazaFish';
 import { normFishSync, fishSyncChanged, copyFishSync, newFishSync } from './fishSync';
-import { dockTrophyFromLb } from './fishTrophy';
-import type { FishLb, FishLbRow } from '../../meta/fishBoard';
+import { isTrophyGold } from './fishTrophy';
 
 const store = new Map<string, string>();
 beforeAll(() => {
@@ -215,13 +214,12 @@ describe('金色模型：靜態色調', () => {
 });
 
 describe('展示板：只有自己釣的那條金色魚才上色', () => {
-  const row = (o: Partial<FishLbRow>): FishLbRow => ({ rank: 1, k: 'k', nick: '甲', tag: '', title: null, atitle: null, foil: false, me: false, kg: 12.34, sp: FISH_SPECIES[0].id, name: '魚', total: 0, n: 0, rev: 0, ...o });
-  const lb = (r: FishLbRow): FishLb => ({ big: { rows: [r], mine: null, count: 1 }, weight: { rows: [], mine: null, count: 0 }, rev: { rows: [], mine: null, count: 0 } });
-  it('第一名是我、而且本機金色最重＝同一條 → gold；別人或對不上 → 一般', () => {
-    goldRecord(FISH_SPECIES[0].id, 12.34, T);
-    expect(goldIsMine(FISH_SPECIES[0].id, 12.34)).toBe(true);
-    expect(dockTrophyFromLb(lb(row({ me: true }))).first?.gold).toBe(true);
-    expect(dockTrophyFromLb(lb(row({ me: false }))).first?.gold).toBeUndefined();
-    expect(dockTrophyFromLb(lb(row({ me: true, kg: 50 }))).first?.gold).toBeUndefined();
+  it('自己而且本機金色最重＝同一條 → gold；別人或對不上 → 一般', () => {
+    const sp = FISH_SPECIES[0].id;
+    goldRecord(sp, 12.34, T);
+    expect(goldIsMine(sp, 12.34)).toBe(true);
+    expect(isTrophyGold(sp, 12.34, true)).toBe(true);
+    expect(isTrophyGold(sp, 12.34, false)).toBe(false);
+    expect(isTrophyGold(sp, 50, true)).toBe(false);
   });
 });
