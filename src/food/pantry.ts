@@ -109,14 +109,30 @@ export function purgeFood() {
 }
 
 // ----- 取得管道 -----
-/** 自己剝進碗的每一顆蚵仔肉都算一份食材蚵仔（完整／一般看有沒有剝破）；一般偷來、寵物產肉、新手教學不算。阿珀貓拳從阿婆碗偷來的是例外，會另外呼叫本函式。 */
+/**
+ * 自己剝進碗的每一顆蚵仔肉都算一份食材（完整／一般看有沒有剝破）。
+ * 一般蚵仔會再擲一次：偶爾改給大蚵或石蚵（見 FOOD_RATE.bigShare／rockShare，互斥）。
+ * 外傘頂洲、圖鑑大蚵／大如臉盆的蚵固定給大蚵；圖鑑石蚵固定給石蚵。
+ * 一般偷來、寵物產肉、新手教學不算。阿珀貓拳從阿婆碗偷來的是例外，會另外呼叫本函式（與一般蚵仔同一套擲法）。
+ */
+export function shuckFoodOf(
+  food: 'oyster' | 'bigoy' | 'rockoy' = 'oyster',
+  big = false,
+  tut = false,
+  rng: () => number = Math.random,
+): 'oyster' | 'bigoy' | 'rockoy' | null {
+  if (tut) return null;
+  if (big || food === 'bigoy') return 'bigoy';
+  if (food === 'rockoy') return 'rockoy';
+  const r = rng();
+  if (r < FOOD_RATE.bigShare) return 'bigoy';
+  if (r < FOOD_RATE.bigShare + FOOD_RATE.rockShare) return 'rockoy';
+  return 'oyster';
+}
 export function rollShuck(intact: boolean, big = false, food: 'oyster' | 'bigoy' | 'rockoy' = 'oyster') {
-  if (D.isTut()) return;
-  // 大蚵（外傘頂洲、蚵仔圖鑑的大蚵／大如臉盆的蚵）：入碗一顆就是一份大蚵（第一次拿到會跳提示）
-  if (big || food === 'bigoy') { addFood('bigoy', 1, 'shuck', intact ? 1 : 0); return; }
-  // 蚵仔圖鑑的石蚵：入碗一顆就是一份石蚵
-  if (food === 'rockoy') { addFood('rockoy', 1, 'shuck', intact ? 1 : 0); return; }
-  addFood('oyster', 1, 'shuck', intact ? 1 : 0, true);
+  const id = shuckFoodOf(food, big, D.isTut());
+  if (!id) return;
+  addFood(id, 1, 'shuck', intact ? 1 : 0, id === 'oyster');
 }
 /** used：入碗幾顆（與 rollShuck 同一批：教學、一般偷來、寵物產肉不算；烤台搶到再入碗的算）。每顆各自擲一次 */
 export function rollScoop(locId: string, used: number) {

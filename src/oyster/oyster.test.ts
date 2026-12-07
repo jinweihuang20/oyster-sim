@@ -68,20 +68,15 @@ describe('抽品種與保底', () => {
   it('保底門檻：稀有 800 顆、傳說 5000 顆', () => {
     expect(OY_PITY_RARE).toBe(800); expect(OY_PITY_LEGEND).toBe(5000);
   });
-  it('權重：一般蚵仔 8941.31，其餘普通合計 700、少見 250、稀有 103.69、傳說 5，總和 10000；同一級越後面越稀有', () => {
-    expect(OY_BY_ID.plain.w).toBeCloseTo(8941.31, 5);
-    expect(OY_BY_ID.stone.w).toBe(68);
-    expect(OY_BY_ID.stone.w).toBe(OY_BY_ID.big.w);
-    expect(OY_BY_ID.stone.tier).toBe(2);
+  it('權重：一般蚵仔 9000，其餘普通合計 700、少見 250、稀有 45、傳說 5，總和 10000；同一級越後面越稀有', () => {
+    expect(OY_BY_ID.plain.w).toBe(9000);
     const sum = (t: number, pred: (k: typeof OY_KINDS[number]) => boolean = () => true) =>
       OY_KINDS.filter(k => k.tier === t && pred(k)).reduce((a, k) => a + k.w, 0);
     expect(sum(0, k => k.id !== 'plain')).toBe(700);
     expect(sum(1)).toBe(250);
-    expect(sum(2)).toBeCloseTo(103.69, 5);
+    expect(sum(2)).toBeCloseTo(45, 5);
     expect(sum(3)).toBeCloseTo(5, 5);
-    const total = OY_KINDS.reduce((a, k) => a + k.w, 0);
-    expect(total).toBeCloseTo(10000, 5);
-    expect(OY_BY_ID.stone.w / total).toBeCloseTo(0.0068, 6);
+    expect(OY_KINDS.reduce((a, k) => a + k.w, 0)).toBeCloseTo(10000, 5);
     for (const t of [0, 1, 2, 3] as const) {
       const ks = OY_KINDS.filter(k => k.tier === t);
       for (let i = 1; i < ks.length; i++) expect(ks[i].w, `${ks[i].id} 應比 ${ks[i - 1].id} 稀有`).toBeLessThan(ks[i - 1].w);
@@ -96,7 +91,7 @@ describe('抽品種與保底', () => {
     for (let t = 0; t < 4; t++) expect(Math.abs(cnt[t] / N - exp[t])).toBeLessThan(Math.max(0.004, exp[t] * 0.2));
     expect(exp[0]).toBeGreaterThan(0.96); expect(exp[0]).toBeLessThan(0.98);
     expect(exp[1]).toBeGreaterThan(0.02); expect(exp[1]).toBeLessThan(0.03);
-    expect(exp[2]).toBeGreaterThan(0.009); expect(exp[2]).toBeLessThan(0.012);
+    expect(exp[2]).toBeGreaterThan(0.003); expect(exp[2]).toBeLessThan(0.006);
     expect(exp[3]).toBeGreaterThan(0.0003); expect(exp[3]).toBeLessThan(0.0006);
     expect(cnt[3]).toBeGreaterThan(0);
   });
@@ -161,12 +156,12 @@ describe('經濟數字', () => {
     expect(eco.oySizeMul).toEqual(ECO_DEFAULTS.oySizeMul); expect(eco.oyBonus).toEqual([0, 10, 50, 500]); expect(eco.oySpecialMul).toBe(2);
     applyEconomy({ ...ECO_DEFAULTS });
   });
-  it('平均每顆：大小倍率期望 1.16；名蚵加給期望約 $1.55（普通難度、白天、不計保底）', () => {
+  it('平均每顆：大小倍率期望 1.16；名蚵加給期望約 $1（普通難度、白天、不計保底）', () => {
     const sz = OY_SIZE_P.reduce((a, p, i) => a + p * ECO_DEFAULTS.oySizeMul[i], 0);
     expect(sz).toBeCloseTo(1.16);
     const W = OY_KINDS.reduce((a, k) => a + oyWeight(k, DAY), 0);
     const ev = OY_KINDS.reduce((a, k) => a + oyWeight(k, DAY) / W * ECO_DEFAULTS.oyBonus[k.tier] * (1 + OY_SIZE_P[3] * (ECO_DEFAULTS.oySpecialMul - 1)), 0);
-    expect(ev).toBeGreaterThan(1.4); expect(ev).toBeLessThan(1.7);
+    expect(ev).toBeGreaterThan(0.8); expect(ev).toBeLessThan(1.3);
   });
 });
 

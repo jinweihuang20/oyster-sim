@@ -25,8 +25,8 @@ export const FOODS: Food[] = [
   { id: 'veg', n: '青菜', cat: 'base', icon: 'leaf', color: '#5fa84a', life: 72, price: 10, how: '廣場食材攤購買，簽到第 7 天福袋也可能有' },
   // 主料 5 種
   { id: 'oyster', n: '一般蚵仔', cat: 'main', icon: 'oyster', color: '#c9c2b0', life: 0, quality: true, how: '每剝一顆蚵仔肉進碗就多一個（不會壞）' },
-  { id: 'bigoy', n: '大蚵', cat: 'main', icon: 'oyster', color: '#b8ad94', life: 48, quality: true, how: '剝到大蚵，每一顆入碗就得一份（外傘頂洲最常見，漲潮後更多）' },
-  { id: 'rockoy', n: '石蚵', cat: 'main', icon: 'oyster', color: '#8f8a7e', life: 48, quality: true, how: '剝到殼特別厚的石蚵，每一顆入碗就得一份（比較少見）' },
+  { id: 'bigoy', n: '大蚵', cat: 'main', icon: 'oyster', color: '#b8ad94', life: 48, quality: true, how: '剝蚵仔入碗時偶爾會是大蚵；外傘頂洲每顆都是大蚵，剝到圖鑑的大蚵或大如臉盆的蚵也一定得一份' },
+  { id: 'rockoy', n: '石蚵', cat: 'main', icon: 'oyster', color: '#8f8a7e', life: 48, quality: true, how: '剝蚵仔入碗時偶爾會是石蚵；剝到圖鑑的石蚵一定得一份' },
   { id: 'shrimp', n: '蝦仁', cat: 'extra', icon: 'shrimp', color: '#f19a8a', life: 48, how: '每一顆算進食材蚵仔的肉入碗時都有機會一起拿到：家 50%、王功 55%、東石 60%、布袋和外傘頂洲 70%、廣場和烤台 60%。拿到時蝦仁和花枝各一半' },
   { id: 'squid', n: '花枝', cat: 'extra', icon: 'squid', color: '#f3efe6', life: 48, how: '每一顆算進食材蚵仔的肉入碗時都有機會一起拿到：家 50%、王功 55%、東石 60%、布袋和外傘頂洲 70%、廣場和烤台 60%。拿到時蝦仁和花枝各一半' },
   // 蛋
@@ -61,6 +61,9 @@ export const FOOD_RATE = {
   scoop: { home: 0.50, wanggong: 0.55, dongshi: 0.60, budai: 0.70, waisan: 0.70, plaza: 0.60 } as Record<string, number>,
   /** 撈到時是蝦仁的比例（其餘花枝） */
   shrimpShare: 0.5,
+  /** 一般蚵仔入碗時改給大蚵／石蚵的機率（互斥，其餘仍是一般蚵仔） */
+  bigShare: 0.05,
+  rockShare: 0.05,
   /** 丟中阿婆掉祕傳醬 */
   amaSauce: 0.2,
   /** 簽到第 7 天食材福袋 3～5 份 */
