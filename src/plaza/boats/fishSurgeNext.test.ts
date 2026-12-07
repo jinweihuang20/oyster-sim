@@ -330,7 +330,7 @@ describe('魚群湧現分頁只給 #5636，下一波資訊不佔固定畫面', (
     expect(main).toContain('surgeNoteRefreshTimes()');
     expect(main).toContain('}, 20_000)');
     const v = read('./surgeView.ts');
-    expect(v).toContain('nextStripText(next, surgeClockNow(now))');
+    expect(v).toContain('nextStripSeg(next, surgeClockNow(now))');
     expect(v).not.toMatch(/requestAnimationFrame|performance\.now/);
     expect(read('./fishDex.ts')).toContain('nextInfoText(getNextWave(), surgeClockNow())');
     expect(main).toContain("return '隨便坐、無倒數'");

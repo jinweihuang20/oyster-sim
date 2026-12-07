@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>surge hud remain</title>
+  <link rel="stylesheet" href="../../../style.css">
+  <style>
+    html,body{margin:0;height:100%;background:#0b1a28}
+    :root{--sa-top:0px;--sa-right:0px;--sa-bottom:0px;--sa-left:0px;--pz-fabs-top:58px}
+    #pzLeftFabs{pointer-events:none;position:absolute;left:calc(var(--sa-left) + 10px);top:var(--pz-fabs-top);display:flex;gap:8px}
+    #pzLeftFabs>button{width:36px;height:36px;border-radius:50%;background:rgba(32,72,96,.5);border:1px solid rgba(232,246,255,.4)}
+    #fishActs{display:none}
+    #fishActs.on{display:flex}
+    body.plazaFishing #fishActs{display:flex}
+    /* 開始畫面：固定顯示 overlay，方便量副標；寬度跟著視窗 */
+    #overlay.gate.panel.show{
+      display:block!important;position:relative!important;inset:auto!important;transform:none!important;
+      height:auto!important;max-height:none!important;overflow:visible!important;
+      padding:8px!important;margin:0!important;background:#efe4cc;z-index:5;
+    }
+    #overlay.gate.panel.show .gQuick{margin-top:8px}
+  </style>
+</head>
+<body class="plazaMode plazaRoam">
+  <div id="top" style="position:absolute;left:0;right:0;top:0;height:50px;background:#234"></div>
+  <div id="pzLeftFabs"><button type="button" aria-label="地圖"></button><button type="button" aria-label="離開"></button></div>
+  <div id="fishActs" class="on"><button type="button" class="fhB">換餌</button><button type="button" class="fhB">圖鑑</button><button type="button" class="fhB fhX">不釣了</button></div>
+  <div id="boatCargo">蚵串 12／24・36 kg・約 $12,000</div>
+  <div id="pzTopStack">
+    <div id="surgeHud" class="on" role="status"></div>
+  </div>
+  <div id="overlay" class="gate panel show">
+    <div class="gQuick">
+      <button id="oPlaza" class="gMode gPlaza gBig" type="button"><span class="gmTx"><b>廣場</b><small id="oPlazaSub">休閒多人</small></span></button>
+      <button id="oFish" class="gMode gFish gBig" type="button" aria-label="釣魚">
+        <span class="gmTx"><b>釣魚</b><small id="oFishSub"></small></span>
+      </button>
+      <button id="oMore" class="gMode" type="button">更多</button>
+    </div>
+  </div>
+  <script>
+    function el(tag, cls, text) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text) n.textContent = text;
+      return n;
+    }
+    function appendDesc(into, desc) {
+      const d = el('span', 'surgeHudDesc');
+      const m = desc.match(/（[^）]+）/);
+      if (!m) d.textContent = desc;
+      else {
+        const fx = el('span', 'surgeHudFx', m[0]);
+        d.append(desc.slice(0, m.index), fx, desc.slice(m.index + m[0].length));
+      }
+      into.append(d);
+    }
+    function fillHud(segs) {
+      const hud = document.getElementById('surgeHud');
+      hud.replaceChildren();
+      segs.forEach((p, i) => {
+        if (i) hud.append(el('span', 'surgeHudSep', '｜'));
+        appendDesc(hud, p.desc);
+        if (p.time) hud.append(el('span', 'surgeHudTime', p.time));
+      });
+      hud.classList.toggle('on', segs.length > 0);
+      hud.classList.toggle('warn', segs.length === 1 && /後開始$/.test(segs[0].time || ''));
+      hud.classList.toggle('nx', segs.length === 1 && !segs[0].time || (segs[0] && segs[0].time && /^\d{1,2}:\d{2}$/.test(segs[0].time)));
+    }
+    function paintNote(head, remain, nextLine) {
+      const sub = document.getElementById('oFishSub');
+      sub.replaceChildren();
+      const row = el('span', 'fsNext');
+      if (head) {
+        row.append(el('span', 'fsHead', head));
+        if (remain) row.append(el('span', 'fsRemain', remain));
+      } else {
+        const raw = nextLine || '直達廣場碼頭';
+        const m = raw.match(/(\d{1,2}:\d{2})/);
+        if (m) {
+          row.append(el('span', 'fsHead', (raw.slice(0, m.index) + raw.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim()));
+          row.append(el('span', 'fsRemain', m[0]));
+        } else row.append(el('span', 'fsHead', raw));
+      }
+      sub.append(row);
+    }
+    const STATES = {
+      warn: { segs: [{ desc: '巨物出沒（巨物現身）・碼頭棧橋外', time: '0:45 後開始' }], note: ['魚群快來了・巨物出沒', ''] },
+      active: { segs: [{ desc: '巨物出沒（巨物現身）・碼頭棧橋外　魚群 18／15', time: '剩 6:12' }], note: ['魚群來了！巨物出沒', '・剩12分'] },
+      next: { segs: [{ desc: '下一波 巨物出沒', time: '22:00' }], note: ['', '', '下一波 22:00 巨物出沒'] },
+      dual: { segs: [
+        { desc: '大魚覓食・外海中段偏南　魚群 18／25', time: '剩 6:12' },
+        { desc: '巨物出沒・碼頭棧橋外　魚群 8／15', time: '剩 4:27' },
+      ], note: ['魚群來了！巨物出沒', '・剩12分'] },
+    };
+    const STACKS = {
+      walk: { cls: 'stkUp', fishing: false, cargo: false },
+      boat: { cls: 'stkUp', fishing: false, cargo: false },
+      fishing: { cls: '', fishing: true, cargo: false },
+      stkEnd: { cls: 'stkUp stkEnd', fishing: false, cargo: true },
+    };
+    window.setCase = function (state, stack) {
+      const b = document.body;
+      b.className = 'plazaMode plazaRoam';
+      const st = STATES[state];
+      const sk = STACKS[stack];
+      if (stack === 'boat' || stack === 'stkEnd') b.classList.add('plazaBoating');
+      if (sk.fishing) b.classList.add('plazaFishing', 'sFish');
+      const stackEl = document.getElementById('pzTopStack');
+      stackEl.className = sk.cls;
+      document.getElementById('fishActs').classList.toggle('on', !!sk.fishing);
+      document.getElementById('boatCargo').classList.toggle('on', !!sk.cargo);
+      fillHud(st.segs);
+      paintNote(st.note[0], st.note[1], st.note[2]);
+    };
+    function box(el) {
+      const r = el.getBoundingClientRect();
+      return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height };
+    }
+    window.measure = function () {
+      const vw = innerWidth, vh = innerHeight;
+      const items = [];
+      const check = (el, name) => {
+        if (!el) return;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || el.hidden) {
+          items.push({ name, hidden: true, text: el.textContent });
+          return;
+        }
+        const r = box(el);
+        const p = el.parentElement ? box(el.parentElement) : r;
+        const inView = r.l >= -0.5 && r.t >= -0.5 && r.r <= vw + 0.5 && r.b <= vh + 0.5;
+        const inParent = r.l >= p.l - 0.5 && r.r <= p.r + 0.5 && r.t >= p.t - 0.5 && r.b <= p.b + 0.5;
+        const noSelfClip = el.scrollWidth <= el.clientWidth + 1;
+        items.push({ name, hidden: false, text: el.textContent, r, inView, inParent, noSelfClip, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
+      };
+      document.querySelectorAll('.surgeHudTime').forEach((el, i) => check(el, 'hudTime' + (i || '')));
+      document.querySelectorAll('#oFishSub .fsRemain').forEach((el, i) => check(el, 'noteTime' + (i || '')));
+      return { vw, vh, items };
+    };
+    window.setCase('active', 'walk');
+  </script>
+</body>
+</html>

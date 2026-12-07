@@ -263,15 +263,40 @@ export function surgePhaseAt(s: SurgeState, now: number): 'warn' | 'on' | 'over'
   return 'on';
 }
 
-/** 頂端提示列。compact＝窄畫面，不加效果短語，避免把倒數擠掉。
- * 預告「小魚群（咬餌超快）・碼頭棧橋外　0:45 後開始」；進行中再加「魚群 18／40　剩 6:12」。 */
-export function surgeHudText(s: SurgeState, now: number, compact = false): string {
+/** 細條一段：desc 不夠寬可省略，time（倒數／開始時刻）必須整段看得見。 */
+export type SurgeHudSeg = { desc: string; time: string };
+/** 預告或進行中的一場 → 說明＋倒數；結束＝null。compact＝不加效果短語。 */
+export function surgeHudSeg(s: SurgeState, now: number, compact = false): SurgeHudSeg | null {
   const ph = surgePhaseAt(s, now);
+  if (ph === 'over') return null;
   const fx = compact ? '' : `（${SURGE_KIND_EFFECT[s.kind]}）`;
-  const head = `${SURGE_KIND_NAME[s.kind]}${fx}・${s.place || '海上'}`;
-  if (ph === 'over') return '';
-  if (ph === 'warn') return `${head}　${fmtSurgeClock(s.startAt - now)} 後開始`;
-  return `${head}　魚群 ${s.left}／${s.max}　剩 ${fmtSurgeClock(s.endAt - now)}`;
+  const stock = ph === 'on' ? `　魚群 ${s.left}／${s.max}` : '';
+  const desc = `${SURGE_KIND_NAME[s.kind]}${fx}・${s.place || '海上'}${stock}`;
+  const time = ph === 'warn' ? `${fmtSurgeClock(s.startAt - now)} 後開始` : `剩 ${fmtSurgeClock(s.endAt - now)}`;
+  return { desc, time };
+}
+/** 頂端提示列文字（測試／無 DOM 時用）。compact＝窄畫面，不加效果短語。 */
+export function surgeHudText(s: SurgeState, now: number, compact = false): string {
+  const p = surgeHudSeg(s, now, compact);
+  return p ? `${p.desc}　${p.time}` : '';
+}
+/** 並存的各場（手動＋排程）都拆成 desc＋time，兩場以上自動 compact。 */
+export function surgeHudManySegs(list: readonly SurgeState[], now: number): SurgeHudSeg[] {
+  const live = list.filter(s => surgePhaseAt(s, now) !== 'over');
+  const compact = live.length > 1;
+  const out: SurgeHudSeg[] = [];
+  for (const s of live) { const p = surgeHudSeg(s, now, compact); if (p) out.push(p); }
+  return out;
+}
+/** 下一波細條：時刻（HH:mm）放到 time，其餘當可省略的說明；「魚群快到了」沒有獨立時刻。 */
+export function nextStripSeg(n: SurgeNext | null, now: number): SurgeHudSeg | null {
+  const t = nextStripText(n, now);
+  if (!t) return null;
+  const m = t.match(/(\d{1,2}:\d{2})/);
+  if (!m || m.index == null) return { desc: t, time: '' };
+  const time = m[1];
+  const desc = `${t.slice(0, m.index)}${t.slice(m.index + time.length)}`.replace(/\s+/g, ' ').trim();
+  return { desc, time };
 }
 
 /** 在範圍內（用餌的位置；這裡用船／人的位置當近似，給提示用） */

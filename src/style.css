@@ -4650,10 +4650,12 @@ body.plazaBoating #boatCargo{top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58p
 /* 沒有釣魚列、有置中船貨、螢幕夠寬：同一列靠右，用釣魚工具列空出來的位置，不留空白給還沒出現的釣魚列 */
 #pzTopStack.stkUp.stkEnd{padding-left:0;padding-right:10px;align-items:flex-end;left:max(calc(var(--sa-left,0px) + 96px),50%);box-sizing:border-box}
 @media (prefers-reduced-motion:reduce){#pzTopStack{transition:none}}
-#surgeHud{display:none;box-sizing:border-box;max-width:100%;height:24px;line-height:22px;padding:0 12px;border-radius:12px;background:#0e343c;border:1px solid rgba(150,240,230,.55);color:#dffaf6;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-#surgeHud.on{display:block}
+#surgeHud{display:none;box-sizing:border-box;max-width:100%;width:max-content;min-width:0;height:24px;line-height:22px;padding:0 12px;border-radius:12px;background:#0e343c;border:1px solid rgba(150,240,230,.55);color:#dffaf6;font-size:12px;font-weight:700;overflow:hidden;pointer-events:none;flex-direction:row;align-items:center;gap:6px}
+#surgeHud.on{display:flex}
 #surgeHud.warn{background:#142840;border-style:dashed}
 #surgeHud.nx{background:#16313a;border-color:rgba(150,240,230,.3)}
+#surgeHud .surgeHudDesc{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#surgeHud .surgeHudTime,#surgeHud .surgeHudSep{flex:0 0 auto;flex-shrink:0;white-space:nowrap}
 #surgeHud .surgeHudFx{font-weight:700}
 /* 直式手機（360～540）隱藏效果短語，避免把倒數擠出 24px 細條；較寬畫面才顯示 */
 @media (max-width:540px){#surgeHud .surgeHudFx{display:none}}
@@ -5460,15 +5462,31 @@ body:is(.plazaMode,.plazaRoam) #hint{top:max(var(--pz-hint-top, calc(var(--sa-to
 html body #overlay.gate.panel.show .gFish{padding-left:8px!important;padding-right:8px!important;gap:8px!important}
 html body #overlay.gate.panel.show .gFish .gmTx small#oFishSub{
   display:flex;flex-direction:column;align-items:flex-start;gap:1px;
-  font-size:10px;white-space:normal;overflow:hidden;text-overflow:unset;min-width:0;line-height:1.25;
+  font-size:10px;white-space:normal;overflow:hidden;text-overflow:unset;min-width:0;max-width:100%;line-height:1.25;
 }
-html body #overlay.gate.panel.show .gFish .fsNext,
+html body #overlay.gate.panel.show .gFish .fsNext{
+  display:flex;flex-direction:row;align-items:baseline;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;
+}
+html body #overlay.gate.panel.show .gFish .fsHead{
+  min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+html body #overlay.gate.panel.show .gFish .fsRemain{
+  flex:0 0 auto;flex-shrink:0;white-space:nowrap;
+}
 html body #overlay.gate.panel.show .gFish .fsSlots{
   display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 html body #overlay.gate.panel.show .gFish .fsSlots{font-size:10px;opacity:.92}
 html body #overlay.gate.panel.show .gFish .fsNw{white-space:nowrap}
 html body #overlay.gate.panel.show .gFish .fsSlots[hidden]{display:none!important}
+/* 窄螢幕／矮橫放會把模式卡副標整段藏起來；釣魚卡的倒數仍要看得見 */
+@media (max-width:350px){
+  html body #overlay.gate.panel.show .gFish .gmTx small#oFishSub{display:flex!important}
+}
+@media (orientation:landscape) and (max-height:500px){
+  html body #overlay.gate.panel.show .gFish .gmTx small#oFishSub,
+  html body #overlay.gate.panel.show .gQuick .gFish .gmTx small#oFishSub{display:flex!important}
+}
 
 /* 廣場操作鈕：只改外觀（圓角 16、邊框 2、間距 8、高度對齊藍鈕），位置／容器／偏移全部維持原排版 */
 :root{

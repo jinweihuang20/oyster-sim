@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
-import { SURGE_KIND_EFFECT, SURGE_KIND_NAME, applySurgeEvt, nextStripText, setNextWave, surgeClockNow, surgeEndMsg, surgeHudManyText, surgeListFromState, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeNext, type SurgeState } from './fishSurge';
+import { applySurgeEvt, nextStripSeg, setNextWave, surgeClockNow, surgeEndMsg, surgeHudManySegs, surgeListFromState, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeHudSeg, type SurgeNext, type SurgeState } from './fishSurge';
 import type { SurgeEvt } from './boatNet';
 import { TOP_STACK_ID, syncTopStackVars } from './topStack';
 
@@ -110,14 +110,13 @@ function sync(now = Date.now()) {
   if (!V) return;
   syncMarkers(now);
   const live = liveList(now);
-  const sg = surgeHudManyText(live, now);
-  // 沒有湧現：15 分鐘內才顯示下一波（同一條細條）
-  const s = sg || nextStripText(next, surgeClockNow(now));
-  const isNext = !sg && !!s;
+  const segs = live.length ? surgeHudManySegs(live, now) : (() => { const p = nextStripSeg(next, surgeClockNow(now)); return p ? [p] : []; })();
+  const s = segs.map(p => p.time ? `${p.desc}　${p.time}` : p.desc).join(' ｜ ');
+  const isNext = !live.length && !!s;
   if (s !== V.text) {
     const wasOn = !!V.text;
     V.text = s;
-    if (isNext || live.length !== 1) V.hud.textContent = s; else fillSurgeHud(V.hud, live[0], s);
+    fillSurgeHudSegs(V.hud, segs);
     V.hud.classList.toggle('on', !!s);
     if (wasOn !== !!s) syncTopStackVars();
   }
@@ -126,16 +125,37 @@ function sync(now = Date.now()) {
   V.hud.classList.toggle('nx', isNext);
 }
 
-/** 種類名後面加效果短語（.surgeHudFx）；窄畫面用 CSS 藏起來，文字本身不用 innerHTML，避免地點名稱被當成標記。 */
-function fillSurgeHud(hud: HTMLDivElement, st: SurgeState | null, text: string) {
+/** 說明（.surgeHudDesc，不夠寬省略）＋倒數（.surgeHudTime，不縮小、不換行）。效果短語仍包在 .surgeHudFx，窄畫面用 CSS 藏。不用 innerHTML。 */
+function appendDesc(into: HTMLElement, desc: string) {
+  const el = document.createElement('span');
+  el.className = 'surgeHudDesc';
+  const m = desc.match(/（[^）]+）/);
+  if (!m || m.index == null) el.textContent = desc;
+  else {
+    const fx = document.createElement('span');
+    fx.className = 'surgeHudFx';
+    fx.textContent = m[0];
+    el.append(desc.slice(0, m.index), fx, desc.slice(m.index + m[0].length));
+  }
+  into.append(el);
+}
+function fillSurgeHudSegs(hud: HTMLDivElement, segs: SurgeHudSeg[]) {
   hud.replaceChildren();
-  if (!st || !text) return;
-  const fx = `（${SURGE_KIND_EFFECT[st.kind]}）`;
-  const name = SURGE_KIND_NAME[st.kind];
-  const span = document.createElement('span');
-  span.className = 'surgeHudFx';
-  span.textContent = fx;
-  hud.append(name, span, text.slice(name.length + fx.length));
+  segs.forEach((p, i) => {
+    if (i) {
+      const sep = document.createElement('span');
+      sep.className = 'surgeHudSep';
+      sep.textContent = '｜';
+      hud.append(sep);
+    }
+    appendDesc(hud, p.desc);
+    if (p.time) {
+      const tm = document.createElement('span');
+      tm.className = 'surgeHudTime';
+      tm.textContent = p.time;
+      hud.append(tm);
+    }
+  });
 }
 
 export function openSurgeView(scene: THREE.Scene, root: HTMLElement) {

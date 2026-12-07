@@ -46,14 +46,10 @@ function fitSlots(el: HTMLElement) {
   if (s.scrollWidth > s.clientWidth + 1) s.hidden = true;
 }
 
-/** 第一行擠不下就拿掉「・剩12分／・快結束」，版面位置不變 */
+/** 剩餘時間不再藏起來：改由 .fsHead 省略，.fsRemain 不縮小。 */
 function fitRemain(el: HTMLElement) {
   const rem = el.querySelector('.fsRemain') as HTMLElement | null;
-  const next = el.querySelector('.fsNext') as HTMLElement | null;
-  if (!rem || !next) return;
-  rem.hidden = false;
-  if (!next.clientWidth) return;
-  if (next.scrollWidth > next.clientWidth + 1) rem.hidden = true;
+  if (rem) rem.hidden = false;
 }
 
 function bindResize() {
@@ -72,7 +68,10 @@ function paint(parts: SurgeNoteParts) {
   const next = document.createElement('span');
   next.className = 'fsNext';
   if (parts.head) {
-    appendWithNowrapTimes(next, parts.head);
+    const head = document.createElement('span');
+    head.className = 'fsHead';
+    appendWithNowrapTimes(head, parts.head);
+    next.append(head);
     if (parts.remain) {
       const rem = document.createElement('span');
       rem.className = 'fsRemain';
@@ -80,7 +79,24 @@ function paint(parts: SurgeNoteParts) {
       next.append(rem);
     }
   } else {
-    appendWithNowrapTimes(next, parts.next || FALLBACK);
+    const raw = parts.next || FALLBACK;
+    TIME_RE.lastIndex = 0;
+    const m = TIME_RE.exec(raw);
+    if (m && m.index != null) {
+      const head = document.createElement('span');
+      head.className = 'fsHead';
+      appendWithNowrapTimes(head, `${raw.slice(0, m.index)}${raw.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim());
+      next.append(head);
+      const tm = document.createElement('span');
+      tm.className = 'fsRemain';
+      tm.textContent = m[0];
+      next.append(tm);
+    } else {
+      const head = document.createElement('span');
+      head.className = 'fsHead';
+      appendWithNowrapTimes(head, raw);
+      next.append(head);
+    }
   }
   el.append(next);
   if (parts.slots) {
