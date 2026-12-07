@@ -43,6 +43,7 @@ import { tackleGeometry } from '../../shop/tackleModel';
 import { hangLineEnd, hangTackleScale, lineTackleScale, tackleTieLocal } from './lineTackle';
 import { decodeTackleTn } from './fishTackleSync';
 import { openFishTrophy, closeFishTrophy } from './fishTrophy';
+import { openWeighHoist, closeWeighHoist } from './weighHoist';
 import { openSurgeView, closeSurgeView, onSurgeState, onSurgeEvt, onSurgeNext, tickSurgeView, surgeRadar } from './surgeView';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
@@ -384,6 +385,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     boatApStop: msg => stopAutopilot(msg),
   }, ui!.root);
   try { openFishTrophy(deps.scene); } catch { /* 展示架失敗不影響海面玩法 */ }
+  try { openWeighHoist(deps.scene); } catch { /* 過磅吊架失敗不影響海面玩法 */ }
   syncUi();
 }
 /** 精彩回放：藏起現場的船（instanced 船、自己開的那艘、船頭燈）與其他玩家；false＝照原樣還原 */
@@ -421,6 +423,7 @@ export function closePlazaBoats() {
   clearTopStackVars();
   closeFish();
   closeFishTrophy();
+  closeWeighHoist();
   setReplayStage(false);
   for (const c of [...fishers.keys()]) dropFisher(c);
   stand.on = false;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { MatFn } from '../dm/weapons';
 import { rboxEnv, rcyl } from '../core/geo';
 import { TIDAL_FLAT } from './layout';
+import { hoistClearsRack } from './hoistLayout';
 
 type AddFn = (
   geo: THREE.BufferGeometry,
@@ -10,6 +11,46 @@ type AddFn = (
   parent: THREE.Object3D,
   cast?: boolean,
 ) => THREE.Mesh;
+
+export type RackPole = { x: number; y: number; z: number; h: number; rx?: number; rz?: number };
+
+/**
+ * 養殖竹架的位置：每排兩根直竿＋一根橫竿，竿上吊蚵串。
+ * 廣場和碼頭之間那座「漁港過磅吊架」換掉靠碼頭那側兩排中間的一段（hoistClearsRack），其餘竹架照舊。
+ */
+export function tidalRackLayout(lowDetail = false) {
+  const { xInner, xOuter, zMin, zMax } = TIDAL_FLAT;
+  const width = Math.abs(xInner - xOuter);
+  const mudW = width * 0.62;
+  const rows = lowDetail ? 3 : 4;
+  const polesPerRow = lowDetail ? 5 : 7;
+  const rowX0 = xInner - 2.2;
+  const rowGap = (mudW - 3.2) / Math.max(1, rows - 1);
+  const uprights: RackPole[] = [];
+  const beams: RackPole[] = [];
+  const hangAt: { x: number; y: number; z: number }[] = [];
+  const cleared: { row: number; z: number }[] = [];
+  const rowX: number[] = [];
+  for (let r = 0; r < rows; r++) {
+    const rx = rowX0 - r * rowGap;
+    rowX.push(rx);
+    const z0 = zMin + 1.6;
+    const z1 = zMax - 1.6;
+    for (let i = 0; i < polesPerRow; i++) {
+      const t = i / Math.max(1, polesPerRow - 1);
+      const pz = z0 + (z1 - z0) * t;
+      if (hoistClearsRack(rx - 0.55, pz)) { cleared.push({ row: r, z: pz }); continue; }
+      const h = 1.15 + (i % 3) * 0.08;
+      uprights.push({ x: rx, y: h * 0.5, z: pz, h });
+      uprights.push({ x: rx - 1.1, y: h * 0.5, z: pz, h });
+      beams.push({ x: rx - 0.55, y: h * 0.78, z: pz, h: 1.15, rz: Math.PI / 2 });
+      if (!lowDetail || i % 2 === 0) {
+        hangAt.push({ x: rx - 0.25, y: h, z: pz }, { x: rx - 0.85, y: h, z: pz });
+      }
+    }
+  }
+  return { uprights, beams, hangAt, cleared, rows, rowX };
+}
 
 /**
  * 廣場西側潮間帶：泥灘＋淺水＋養殖竹架示意（可走；互動之後再加）。
@@ -60,30 +101,7 @@ export function makePlazaTidalFlat(
   const bamboo = M(0x8a6a38, { roughness: 0.88 });
   const rope = M(0xc8b070, { roughness: 0.8 });
   const segs = lowDetail ? 4 : 6;
-  const rows = lowDetail ? 3 : 4;
-  const polesPerRow = lowDetail ? 5 : 7;
-  const rowX0 = xInner - 2.2;
-  const rowGap = (mudW - 3.2) / Math.max(1, rows - 1);
-  type PoleSpec = { x: number; y: number; z: number; h: number; rx?: number; rz?: number };
-  const uprights: PoleSpec[] = [];
-  const beams: PoleSpec[] = [];
-  const hangAt: { x: number; y: number; z: number }[] = [];
-  for (let r = 0; r < rows; r++) {
-    const rx = rowX0 - r * rowGap;
-    const z0 = zMin + 1.6;
-    const z1 = zMax - 1.6;
-    for (let i = 0; i < polesPerRow; i++) {
-      const t = i / Math.max(1, polesPerRow - 1);
-      const pz = z0 + (z1 - z0) * t;
-      const h = 1.15 + (i % 3) * 0.08;
-      uprights.push({ x: rx, y: h * 0.5, z: pz, h });
-      uprights.push({ x: rx - 1.1, y: h * 0.5, z: pz, h });
-      beams.push({ x: rx - 0.55, y: h * 0.78, z: pz, h: 1.15, rz: Math.PI / 2 });
-      if (!lowDetail || i % 2 === 0) {
-        hangAt.push({ x: rx - 0.25, y: h, z: pz }, { x: rx - 0.85, y: h, z: pz });
-      }
-    }
-  }
+  const { uprights, beams, hangAt } = tidalRackLayout(lowDetail);
   const poleGeo = rcyl(0.037, 0.042, 1, segs);
   const beamGeo = rcyl(0.028, 0.028, 1, 4);
   const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
