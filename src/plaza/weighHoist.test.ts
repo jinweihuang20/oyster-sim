@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import * as THREE from 'three';
 import { FISH_SPECIES, fishGeometry } from './boats/fishModel';
-import { hoistShowFromLb, hoistPlaqueLines, hoistFit, hoistFishBox, hoistFishQuat, EMPTY_HOIST_SHOW, makeWeighHoist } from './boats/weighHoist';
-import { HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_MARGIN, HOIST_BEAM_BOTTOM, HOIST_BANNER_TOP, HOIST_BANNER_BOTTOM, HOIST_BANNER_TEX, HOIST_FISH_MIN_Y, HOIST_HEAD_Y, HOIST_OBS_R, HOIST_WALK_PAD, HOIST_RACK_CLEAR, hoistToWorld, weighHoistObstacles, hoistPassageWidth, hoistInnerWidth, hoistBannerFaces, hoistChainHang } from './hoistLayout';
+import { hoistShowFromLb, hoistPlaqueLines, hoistBannerCells, hoistFit, hoistFishBox, hoistFishQuat, EMPTY_HOIST_SHOW, makeWeighHoist } from './boats/weighHoist';
+import { HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_FISH_Z, HOIST_MARGIN, HOIST_BEAM_BOTTOM, HOIST_BANNER_TOP, HOIST_BANNER_BOTTOM, HOIST_BANNER_TEX, HOIST_FISH_MIN_Y, HOIST_HEAD_Y, HOIST_OBS_R, HOIST_WALK_PAD, HOIST_RACK_CLEAR, hoistToWorld, weighHoistObstacles, hoistPassageWidth, hoistInnerWidth, hoistBannerFaces, hoistBannerCellWorld, hoistChainHang } from './hoistLayout';
 import { tidalRackLayout } from './tidalFlat';
 import { SMOKE_CENTER, TIDAL_FLAT } from './layout';
 import { parseFishLb } from '../meta/fishBoard';
@@ -213,7 +213,7 @@ describe('過磅吊架：位置與碰撞', () => {
 });
 
 describe('過磅吊架：橫額兩面', () => {
-  it('碼頭那面和廣場那面都朝外，文字不是鏡像（兩片 FrontSide，不用 DoubleSide）', () => {
+  it('碼頭那面和廣場那面都朝外，文字不是鏡像（兩片 FrontSide，各一張貼圖，不共用同一格序、不翻 UV）', () => {
     const faces = hoistBannerFaces();
     expect(faces.plaza.z).toBeGreaterThan(0);
     expect(faces.dock.z).toBeLessThan(0);
@@ -233,13 +233,50 @@ describe('過磅吊架：橫額兩面', () => {
     expect(pm.side).toBe(THREE.FrontSide);
     expect(dm.side).toBe(THREE.FrontSide);
     expect(pm.side).not.toBe(THREE.DoubleSide);
-    expect(pm.map).toBe(dm.map);
     expect(pm.map).toBeTruthy();
+    expect(dm.map).toBeTruthy();
+    expect(pm.map).not.toBe(dm.map);
     expect(pm.map!.repeat.x).toBeGreaterThan(0);
     expect(dm.map!.repeat.x).toBeGreaterThan(0);
     expect(HOIST_BANNER_TEX.w).toBeGreaterThanOrEqual(2048);
     expect(HOIST_BANNER_TEX.h).toBeGreaterThanOrEqual(384);
     h.dispose();
+  });
+  it('用每一面的世界座標對格子中心和魚的位置，兩面都對上名次；中間那格一定是第一名', () => {
+    // 面對廣場時觀看者左邊是第二名；面對碼頭時左右對調，左邊是第三名。不靠陣列寫死去對魚。
+    const expected = { plaza: [2, 1, 3], dock: [3, 1, 2] } as const;
+    for (const side of ['plaza', 'dock'] as const) {
+      for (const i of [0, 1, 2] as const) {
+        const rank = expected[side][i];
+        const cell = hoistBannerCellWorld(side, i);
+        const fishSlot = HOIST_SLOTS.find(s => s.rank === rank)!;
+        const fish = hoistToWorld(fishSlot.cx, HOIST_FISH_Z);
+        // 門樓的左右是世界 Z（吊架本地 x）；世界 X 是碼頭↔廣場，兩面橫額只差前後
+        expect(cell.z, `${side} 第 ${i + 1} 格（從觀看者左邊數）對準第${rank}名的魚`).toBeCloseTo(fish.z, 5);
+        expect(cell.rank, `${side} 第 ${i + 1} 格`).toBe(rank);
+      }
+    }
+    expect(hoistBannerCellWorld('plaza', 1).rank).toBe(1);
+    expect(hoistBannerCellWorld('dock', 1).rank).toBe(1);
+    // 同一條第二名的魚，廣場面在觀看者左邊、碼頭面在觀看者右邊，世界座標卻是同一個
+    const fish2 = hoistToWorld(HOIST_SLOTS.find(s => s.rank === 2)!.cx, HOIST_FISH_Z);
+    expect(hoistBannerCellWorld('plaza', 0).z).toBeCloseTo(fish2.z, 5);
+    expect(hoistBannerCellWorld('dock', 2).z).toBeCloseTo(fish2.z, 5);
+  });
+  it('「你的最大」跟著第一名那格；「虛位以待」寫在對應名次的格子', () => {
+    const s = hoistShowFromLb(lb([row({})], row({ rank: 9, k: 'me', me: true, name: '鯖魚', kg: 2 })));
+    const plaza = hoistBannerCells(s, 'plaza');
+    const dock = hoistBannerCells(s, 'dock');
+    expect(plaza[1][0]).toBe('第1名');
+    expect(dock[1][0]).toBe('第1名');
+    expect(plaza[1].some(l => l.startsWith('你的最大'))).toBe(true);
+    expect(dock[1].some(l => l.startsWith('你的最大'))).toBe(true);
+    expect(plaza[0].some(l => l.startsWith('你的最大'))).toBe(false);
+    expect(plaza[2].some(l => l.startsWith('你的最大'))).toBe(false);
+    expect(plaza[0]).toEqual(['第2名', '虛位以待']);
+    expect(plaza[2]).toEqual(['第3名', '虛位以待']);
+    expect(dock[0]).toEqual(['第3名', '虛位以待']);
+    expect(dock[2]).toEqual(['第2名', '虛位以待']);
   });
 });
 

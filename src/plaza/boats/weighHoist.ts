@@ -14,8 +14,8 @@ import { makeFishMesh, FISH_FALLBACK_MODEL } from './fishModel';
 import { isTrophyGold, type TrophyCatch } from './fishTrophy';
 import {
   HOIST, HOIST_DIM, HOIST_SLOTS, HOIST_FISH_Z, HOIST_MARGIN, HOIST_BEAM_BOTTOM,
-  HOIST_BANNER_TEX, hoistBannerFaces, hoistChainHang, HOIST_HOOK_R, HOIST_HOOK_TUBE,
-  type HoistSlot,
+  HOIST_BANNER_TEX, hoistBannerFaces, hoistBannerRankOrder, hoistChainHang,
+  HOIST_HOOK_R, HOIST_HOOK_TUBE, type HoistSlot, type HoistBannerSide,
 } from '../hoistLayout';
 
 // ---------- 資料：全服前三名 ----------
@@ -62,6 +62,16 @@ export function hoistPlaqueLines(rank: 1 | 2 | 3, c: TrophyCatch | null, mine: H
   const lines = [`第${rank}名`, c.nick, `${c.name}  ${fmtKg(c.kg)} 公斤`];
   if (rank === 1 && mine) lines.push(`你的最大：${mine.name}  ${fmtKg(mine.kg)} 公斤`);
   return lines;
+}
+
+/** 某一面橫額從觀看者左邊到右邊的三格文字；中間是第一名，「你的最大」跟著第一名那格 */
+export function hoistBannerCells(show: HoistShow, side: HoistBannerSide): string[][] {
+  const byRank: Record<1 | 2 | 3, string[]> = {
+    1: hoistPlaqueLines(1, show.first, show.mine),
+    2: hoistPlaqueLines(2, show.second, show.mine),
+    3: hoistPlaqueLines(3, show.third, show.mine),
+  };
+  return hoistBannerRankOrder(side).map(rank => byRank[rank]);
 }
 
 // ---------- 魚的姿勢與縮放 ----------
@@ -258,21 +268,21 @@ export function makeWeighHoist(): WeighHoist {
   frame.castShadow = false;
   root.add(frame);
 
-  // 橫額貼圖：兩片正面朝外的面（廣場 +Z、碼頭 −Z），共用同一張貼圖，文字都不是鏡像
+  // 橫額貼圖：兩片正面朝外的面，各用一張貼圖（左右順序不同，文字都不鏡像）
   const bannerGeo = new THREE.PlaneGeometry(HOIST_DIM.bannerW - 0.16, HOIST_DIM.bannerH - 0.12);
   const bannerY = HOIST_DIM.bannerY0 + HOIST_DIM.bannerH / 2;
-  const bannerMat = new THREE.MeshBasicMaterial({ transparent: false, side: THREE.FrontSide });
   const faces = hoistBannerFaces();
-  const bannerPlaza = new THREE.Mesh(bannerGeo, bannerMat);
-  bannerPlaza.name = 'weighHoistBannerPlaza';
-  bannerPlaza.position.set(0, bannerY, faces.plaza.z);
-  bannerPlaza.rotation.y = faces.plaza.rotY;
-  const bannerDock = new THREE.Mesh(bannerGeo, bannerMat);
-  bannerDock.name = 'weighHoistBannerDock';
-  bannerDock.position.set(0, bannerY, faces.dock.z);
-  bannerDock.rotation.y = faces.dock.rotY;
-  root.add(bannerPlaza, bannerDock);
-  let bannerTex: THREE.CanvasTexture | null = null;
+  const mkFace = (side: HoistBannerSide, pose: { z: number; rotY: number }) => {
+    const mat = new THREE.MeshBasicMaterial({ transparent: false, side: THREE.FrontSide });
+    const mesh = new THREE.Mesh(bannerGeo, mat);
+    mesh.name = side === 'plaza' ? 'weighHoistBannerPlaza' : 'weighHoistBannerDock';
+    mesh.position.set(0, bannerY, pose.z);
+    mesh.rotation.y = pose.rotY;
+    root.add(mesh);
+    return { mat, mesh, tex: null as THREE.CanvasTexture | null };
+  };
+  const bannerPlaza = mkFace('plaza', faces.plaza);
+  const bannerDock = mkFace('dock', faces.dock);
   // 鐵鍊（一根圓柱，高度用縮放）與鐵鉤（共用幾何、共用材質）
   const chainGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 5);
   chainGeo.translate(0, -0.5, 0);
@@ -289,15 +299,15 @@ export function makeWeighHoist(): WeighHoist {
     return { slot, chain, hook, fish: null };
   });
 
-  const setBanner = (cells: string[][]) => {
+  const setBannerFace = (face: { mat: THREE.MeshBasicMaterial; tex: THREE.CanvasTexture | null }, cells: string[][]) => {
     const next = new THREE.CanvasTexture(paintBanner(cells));
     next.colorSpace = THREE.SRGBColorSpace;
     next.minFilter = THREE.LinearFilter; next.magFilter = THREE.LinearFilter; next.generateMipmaps = false;
     next.needsUpdate = true;
-    bannerMat.map = next;
-    bannerMat.needsUpdate = true;
-    bannerTex?.dispose();
-    bannerTex = next;
+    face.mat.map = next;
+    face.mat.needsUpdate = true;
+    face.tex?.dispose();
+    face.tex = next;
   };
   const dropFish = (v: SlotView) => { v.fish?.removeFromParent(); v.fish = null; };
   /** 鐵鍊從頂樑下緣垂到 topY，鐵鉤掛在鍊尾 */
@@ -329,15 +339,18 @@ export function makeWeighHoist(): WeighHoist {
     setShow(s) {
       if (dead.done) return;
       const picks = [s.first, s.second, s.third] as const;
-      setBanner(HOIST_SLOTS.map((slot, i) => hoistPlaqueLines(slot.rank, picks[i], s.mine)));
+      setBannerFace(bannerPlaza, hoistBannerCells(s, 'plaza'));
+      setBannerFace(bannerDock, hoistBannerCells(s, 'dock'));
       views.forEach((v, i) => placeFish(v, picks[i]));
     },
     dispose() {
       if (dead.done) return;
       dead.done = true;
       for (const v of views) dropFish(v);
-      bannerTex?.dispose(); bannerTex = null;
-      bannerMat.map = null; bannerMat.dispose();
+      for (const f of [bannerPlaza, bannerDock]) {
+        f.tex?.dispose(); f.tex = null;
+        f.mat.map = null; f.mat.dispose();
+      }
       bannerGeo.dispose(); chainGeo.dispose(); hookGeo.dispose(); ironMat.dispose();
       frameGeo.dispose(); frameMat.dispose();
       root.removeFromParent();

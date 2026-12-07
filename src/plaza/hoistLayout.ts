@@ -69,12 +69,37 @@ export function hoistChainHang(fishTopY: number): { len: number; hookY: number; 
   return { len, hookY, hookBottom };
 }
 
+export type HoistBannerSide = 'plaza' | 'dock';
+
 /** 橫額兩面：各用一片正面朝外的面（不要 DoubleSide，文字才不會鏡像） */
 export function hoistBannerFaces(): { plaza: { z: number; rotY: number }; dock: { z: number; rotY: number } } {
   return {
     plaza: { z: HOIST_BANNER_FACE_Z, rotY: 0 },
     dock: { z: -HOIST_BANNER_FACE_Z, rotY: Math.PI },
   };
+}
+
+/**
+ * 某一面從觀看者左邊到右邊的名次。
+ * 中間永遠是第一名。廣場面左邊是第二名（本地 −X）；碼頭面轉了 180 度，觀看者左邊變成本地 +X，是第三名。
+ */
+export function hoistBannerRankOrder(side: HoistBannerSide): readonly [1 | 2 | 3, 1 | 2 | 3, 1 | 2 | 3] {
+  return side === 'plaza' ? [2, 1, 3] : [3, 1, 2];
+}
+
+/**
+ * 某一面、從觀看者左邊數來第幾格（0、1、2）的格子中心，在吊架本地座標的 x。
+ * 由這一面的旋轉算出（貼圖左邊＝平面本地 −X），不查魚的位置，才能拿去跟魚對。
+ */
+export function hoistBannerCellLocalX(side: HoistBannerSide, cellFromLeft: 0 | 1 | 2): number {
+  const planeLocalX = (cellFromLeft - 1) * (HOIST_DIM.bannerW / 3);
+  return planeLocalX * Math.cos(hoistBannerFaces()[side].rotY);
+}
+
+/** 某一面某一格中心的世界座標，以及這格要寫的名次 */
+export function hoistBannerCellWorld(side: HoistBannerSide, cellFromLeft: 0 | 1 | 2): { x: number; z: number; rank: 1 | 2 | 3 } {
+  const p = hoistToWorld(hoistBannerCellLocalX(side, cellFromLeft), hoistBannerFaces()[side].z);
+  return { x: p.x, z: p.z, rank: hoistBannerRankOrder(side)[cellFromLeft] };
 }
 
 /** 本地 (lx, lz) → 世界 (x, z) */
