@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rboxEnv, rcyl } from '../core/geo';
+import { remoteWalkOn } from './walkSync';
 import { applyOutfitToRig, normalizeOutfitIds, outfitKey, headTopLift, setOutfitDetailVisible, setRigPlayerTag } from '../shop/equipVisual';
 import { makePet, petRidesHead, petWorldScale, tickPetAnim } from '../shop/pets';
 import { seatedGroundPetSpot, REMOTE_SEATED_BOWL, REMOTE_SEATED_BASIN } from '../shop/petSeat';
@@ -3128,10 +3129,9 @@ function hashPid(pid: string) {
         if (toT > 0.04) moveSp = Math.max(moveSp, Math.min(2.8, toT * 8));
         // 遲滯：避免 Sync 間閃爍站／走；蹲／躺不要被走路或站姿衰減蓋掉
         const posed = !r.seated && ((r.phase || '') === 'crouch' || (r.phase || '') === 'lie');
-        let walkOn = !!rj._walkOn;
-        if (posed) walkOn = false;
-        else if (walkOn) walkOn = moveSp > 0.08 || !!r.moving;
-        else walkOn = moveSp > 0.22 || !!r.moving;
+        // 對方在釣魚（岸上 fishPost）就不播走路：舊版仍把搖桿當 moving 送來也站著
+        const fishing = fishPosts.has(r.connId);
+        const walkOn = remoteWalkOn({ seated: !!r.seated, fishing, posed, moveSp, flagged: !!r.moving, prev: !!rj._walkOn });
         rj._walkOn = walkOn;
         const gaitSp = walkOn ? Math.max(moveSp, r.moving ? 0.9 : 0.55) : moveSp;
         const walkAmp = Math.min(1, gaitSp / 1.2);

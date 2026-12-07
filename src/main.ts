@@ -6366,11 +6366,12 @@ function launchPlaza(opts?: RaceMatched | { party?: { code?: string; create?: bo
     }),
     ownsFlag: () => save.shop.owned.includes('plazaFlag'),
     getMoving: () => {
+      // 依實際位移，不是搖桿：釣魚時人沒動就不要讓 session 誤判（session 也會再以 plazaSyncMoving 擋一次）
       if (!walking) return false;
-      if (joy.x * joy.x + joy.y * joy.y > 0.04) return true;
-      for (const c of walkKeys) if (/Key[WASD]|Arrow/.test(c)) return true;
-      return false;
+      return performance.now() - walkMovingT < 200;
     },
+    getFishing: () => plazaFishing(),
+    getMounted: () => plazaBoatsActive(),
     getUmb: () => umbHeld || umbT > 0 || petUmbT > 0,
     getEco: () => mix.eco,
     hasOwnPet: () => !!(petNow() && petRidesHead(petNow()!.id) && !(mgActive || plazaOnMg()) && !isPlazaRaceMode()),

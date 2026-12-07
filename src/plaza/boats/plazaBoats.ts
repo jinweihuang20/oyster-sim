@@ -1383,8 +1383,8 @@ function poseFisher(f: Fisher, rig: PlayerRig, dt: number, hidden: boolean) {
   if (inp.phase === 'charge') inp.power = chargePower(t - f.stT);
   const gear = inp.lure ? 'lure' : 'float';
   if (!f.rod || f.rod.kind !== gear) { f.rod?.dispose(); f.rod = makeRod(gear); }
-  if (f.boat) { if (f.moving) { f.ph += plazaGaitRate(DECK.walkSpd) * dt; posePlazaWalkCycle(rig, f.ph, walkAmpOf(DECK.walkSpd)); } }
-  else {
+  // 釣魚中不播走路（本地甲板仍可在等魚時走；別人看到的是釣魚姿勢，腳站著）
+  if (!f.boat) {
     // 岸上：面向拋竿方向（走路的遠端位置照舊）
     let dy = f.tyaw - f.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); f.yaw += dy * (1 - Math.exp(-10 * dt));
     rig.outer.rotation.y = f.yaw;

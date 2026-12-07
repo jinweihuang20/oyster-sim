@@ -18,6 +18,7 @@ import { plazaShedPosts } from './props';
 import { shedName } from './shedRow';
 import { plazaStallObstacles } from './ambiance';
 import { fishTrophyObstacles } from './boats/fishTrophy';
+import { plazaSyncMoving, syncWalkSpeed as walkSpeedFromSamp } from './walkSync';
 import { weighHoistObstacles } from './hoistLayout';
 import { buildPlazaMapMarkers, drawPlazaMap } from './map';
 import { createPlazaWorldView, tickPlazaTags, type PlazaWorldView } from './worldView';
@@ -84,6 +85,10 @@ export type PlazaDeps = {
   getWalkXZ: () => { x: number; z: number };
   getYaw: () => number;
   getMoving: () => boolean;
+  /** 自己正在釣魚：Sync 不送走路（搖桿按著人其實沒動） */
+  getFishing?: () => boolean;
+  /** 在船上或水裡：世界座標跟著載具走，不當成走路 */
+  getMounted?: () => boolean;
   /** 是否正撐傘（同步給其他人） */
   getUmb: () => boolean;
   /** 坐下時左右轉頭（相對座位）；第一人稱走動也可送，第三人稱走動為 0 */
@@ -3322,7 +3327,12 @@ export function tickPlaza(dt: number) {
     const phase = seated
       ? (mgSit ? 'mg' : smokeSit ? 'smoke' : restSit ? 'rest' : (sp ?? deps.getPhase()))
       : (sp === 'jump' || sp === 'crouch' || sp === 'lie' ? sp : 'walk');
-    const moving = !seated && deps.getMoving();
+    const moving = plazaSyncMoving({
+      seated,
+      fishing: !!deps.getFishing?.(),
+      mounted: !!deps.getMounted?.(),
+      speed: syncWalkSpeed(p.x, p.z, nowMsForWalk()),
+    });
     // 第三人稱（走動／坐下／躺著繞鏡頭）：鎖 look，身體朝向用 yaw；第一人稱坐下仍同步轉頭
     const lockLook = !!(deps.getTpv?.() ?? false);
     const lookYaw = lockLook ? 0 : (deps.getLookYaw?.() ?? 0);
@@ -3346,6 +3356,15 @@ export function tickPlaza(dt: number) {
   }
 }
 
+/** 上次採樣的本機位置（算實際水平速度，不用搖桿） */
+const walkSamp = { x: 0, z: 0, t: 0 };
+function nowMsForWalk() { return typeof performance !== 'undefined' ? performance.now() : 0; }
+function syncWalkSpeed(x: number, z: number, nowMs: number): number {
+  const r = walkSpeedFromSamp(walkSamp.t ? walkSamp : null, x, z, nowMs);
+  walkSamp.x = r.samp.x; walkSamp.z = r.samp.z; walkSamp.t = r.samp.t;
+  return r.speed;
+}
+function resetSyncWalkSpeed() { walkSamp.t = 0; }
 /** 上次送出的 Sync（變化偵測用；at=0 表示下一次一定送） */
 const lastSync = { at: 0, x: 0, z: 0, yaw: 0, phase: '', count: -1, moving: false, umb: false, lookYaw: 0, pitch: 0 };
 function angDiff(a: number, b: number) {
@@ -3355,7 +3374,7 @@ function angDiff(a: number, b: number) {
   return Math.abs(d);
 }
 /** 強迫下一幀送一次 Sync（坐下／站起／重連後） */
-export function plazaForceSync() { lastSync.at = 0; }
+export function plazaForceSync() { lastSync.at = 0; resetSyncWalkSpeed(); }
 
 /** 收工／結算時藏廣場 UI（離開鈕、聊天、地圖），避免擋結果面板 */
 export function plazaHideChrome(hide = true) {
