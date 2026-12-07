@@ -99,7 +99,8 @@ import {
 import { makeMeshHelpers } from './dm/mesh';
 import { RACK } from './plaza/boats/rackLogic';
 import { FISH, oysterLeft, taipeiDay } from './plaza/boats/fishLogic';
-import { refreshSurgeNote } from './plaza/boats/surgeNote';
+import { surgeClockNow } from './plaza/boats/fishSurge';
+import { refreshSurgeNote, surgeNoteRefreshTimes } from './plaza/boats/surgeNote';
 import { openPlazaFireworks, closePlazaFireworks, tickPlazaFireworks } from './plaza/fireworks/plazaFireworks';
 import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, fishInviteBusy, plazaBoatsLook, plazaBoatsLookYaw, plazaBoatsChaseCam, plazaBoatsFpCam, plazaFishFp, plazaFishFpVm } from './plaza/boats/plazaBoats';
 import { FP_PITCH, FP_VM_LAYER, fpPitchFromTp, fpPitchFromBoat } from './plaza/boats/fishFp';
@@ -4579,8 +4580,25 @@ function paintPlazaOnlineUi() {
   if (isPlazaPicked() && head) head.textContent = plazaHeadCountTxt();
   syncPlazaCardUi();
 }
+let menuSurgeWake: ReturnType<typeof setTimeout>[] = [];
+/** 在表定預告（nextAt−60s）與開始（nextAt）各排一次強制重抓；20 秒輪詢仍保留當備援。 */
+function armMenuSurgeWake() {
+  for (const tm of menuSurgeWake) clearTimeout(tm);
+  menuSurgeWake = [];
+  for (const when of surgeNoteRefreshTimes()) {
+    const wait = when - surgeClockNow();
+    if (wait <= 0) continue;
+    const tm = setTimeout(() => {
+      menuSurgeWake = menuSurgeWake.filter(x => x !== tm);
+      if (state !== 'menu' || !$('overlay')?.classList.contains('show')) return;
+      void syncPlazaOnlineUi(true);
+    }, Math.min(wait + 50, 2_000_000_000));
+    menuSurgeWake.push(tm);
+  }
+}
 async function syncPlazaOnlineUi(force = false) {
-  void refreshSurgeNote(force);
+  await refreshSurgeNote(force);
+  armMenuSurgeWake();
   const n = await refreshPlazaOnline(force);
   if (n != null) paintPlazaOnlineUi();
   return n;
@@ -4692,6 +4710,7 @@ function renderLocs(opts?: { forcePlazaOnline?: boolean }) { autoUnlock(); if (s
 }
 renderLocs({ forcePlazaOnline: true });
 void fetchEconomy().then(ok => { if (ok) refreshEconomyUi(); });
+// 備援：每 20 秒重抓一次人數與魚群副標；表定預告／開始會另外由 armMenuSurgeWake 準時抓
 setInterval(() => {
   if (state !== 'menu' || !$('overlay')?.classList.contains('show')) return;
   void syncPlazaOnlineUi(true);

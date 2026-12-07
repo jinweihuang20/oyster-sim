@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
-import { SURGE_KIND_EFFECT, SURGE_KIND_NAME, applySurgeEvt, nextStripText, setNextWave, surgeEndMsg, surgeHudManyText, surgeListFromState, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeNext, type SurgeState } from './fishSurge';
+import { SURGE_KIND_EFFECT, SURGE_KIND_NAME, applySurgeEvt, nextStripText, setNextWave, surgeClockNow, surgeEndMsg, surgeHudManyText, surgeListFromState, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeNext, type SurgeState } from './fishSurge';
 import type { SurgeEvt } from './boatNet';
 import { TOP_STACK_ID, syncTopStackVars } from './topStack';
 
@@ -112,7 +112,7 @@ function sync(now = Date.now()) {
   const live = liveList(now);
   const sg = surgeHudManyText(live, now);
   // 沒有湧現：15 分鐘內才顯示下一波（同一條細條）
-  const s = sg || nextStripText(next, now);
+  const s = sg || nextStripText(next, surgeClockNow(now));
   const isNext = !sg && !!s;
   if (s !== V.text) {
     const wasOn = !!V.text;

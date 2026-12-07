@@ -6,7 +6,7 @@
  * 資料來自公開唯讀的 GET /s/plaza/fish-surge/next；時段文字從伺服器的 goldenSlots 組，不寫死；時間顯示裝置本地 HH:mm。
  * 舊伺服器（沒有 active 欄位、404）、連不上、格式不對、沒有下一波：副標回到下一波或「直達廣場碼頭」。
  */
-import { normNextInfo, startCardLiveParts, startCardNextText, startCardRefreshAt, startCardSlotsText } from './fishSurge';
+import { applySurgeClock, normNextInfo, startCardLiveParts, startCardNextText, startCardRefreshAt, startCardRefreshTimes, startCardSlotsText, surgeClockNow, surgeClockOffset } from './fishSurge';
 
 const SUB_ID = 'oFishSub';
 const FALLBACK = '直達廣場碼頭';
@@ -19,7 +19,7 @@ function apiBase() {
   return import.meta.env.DEV ? 'http://127.0.0.1:8787/s' : 'https://game-status.gwtech.org/s';
 }
 
-export type SurgeNoteParts = { next: string; slots: string; head?: string; remain?: string; refreshAt?: number };
+export type SurgeNoteParts = { next: string; slots: string; head?: string; remain?: string; refreshAt?: number; refreshTimes?: number[] };
 
 /** 把「明天 01:05」「12/9 20:00」「22:00」包成不換行，避免時間從中間被拆開 */
 const TIME_RE = /(明天\s+\d{1,2}:\d{2}|\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}|\d{1,2}:\d{2})/g;
@@ -109,25 +109,40 @@ export async function fetchSurgeNoteText(base = apiBase(), fetchImpl: typeof fet
     const r = await fetchImpl(`${base}/plaza/fish-surge/next`, { mode: 'cors', cache: 'no-store' });
     if (!r.ok) return empty;
     const info = normNextInfo(await r.json());
-    const live = startCardLiveParts(info, now);
-    const parts: SurgeNoteParts = { next: startCardNextText(info, now), slots: startCardSlotsText(info) };
+    if (info?.serverTime) applySurgeClock(info.serverTime, now);
+    const clock = now + surgeClockOffset(info?.serverTime, now);
+    const live = startCardLiveParts(info, clock);
+    const parts: SurgeNoteParts = { next: startCardNextText(info, clock), slots: startCardSlotsText(info) };
     if (live) { parts.head = live.head; parts.remain = live.remain; }
-    const refreshAt = startCardRefreshAt(info, now);
+    const refreshAt = startCardRefreshAt(info, clock);
     if (refreshAt) parts.refreshAt = refreshAt;
+    const times = startCardRefreshTimes(info, clock);
+    if (times.length) parts.refreshTimes = times;
     return parts;
   } catch { return empty; }
 }
 
-let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-function scheduleRefresh(when: number | undefined, base: string) {
-  if (refreshTimer !== undefined) { clearTimeout(refreshTimer); refreshTimer = undefined; }
-  if (!when) return;
-  const wait = when - Date.now();
-  if (wait <= 0) return;
-  refreshTimer = setTimeout(() => { refreshTimer = undefined; void refreshSurgeNote(true, base); }, Math.min(wait + 50, 2_000_000_000));
+let refreshTimers: ReturnType<typeof setTimeout>[] = [];
+let lastRefreshTimes: number[] = [];
+/** 上次算到的重抓時間點（預告、開始；進行中另有快結束／結束）。給開始畫面選單輪詢對齊用。 */
+export const surgeNoteRefreshTimes = () => lastRefreshTimes.slice();
+function clearRefreshTimers() {
+  for (const t of refreshTimers) clearTimeout(t);
+  refreshTimers = [];
+}
+function scheduleRefresh(whens: number[] | undefined, base: string) {
+  clearRefreshTimers();
+  lastRefreshTimes = (whens ?? []).filter(w => w > 0);
+  const clock = () => surgeClockNow();
+  for (const when of lastRefreshTimes) {
+    const wait = when - clock();
+    if (wait <= 0) continue;
+    const tm = setTimeout(() => { refreshTimers = refreshTimers.filter(x => x !== tm); void refreshSurgeNote(true, base); }, Math.min(wait + 50, 2_000_000_000));
+    refreshTimers.push(tm);
+  }
 }
 
-/** 抓一次並畫到釣魚卡副標（20 秒內不重抓，除非 force）。失敗＝「直達廣場碼頭」。進行中會在開始／剩不到 1 分鐘／結束時再抓一次。 */
+/** 抓一次並畫到釣魚卡副標（20 秒內不重抓，除非 force）。失敗＝「直達廣場碼頭」。會在下一波預告（nextAt−60s）、開始（nextAt），以及進行中的開始／剩不到 1 分鐘／結束再抓一次。 */
 export async function refreshSurgeNote(force = false, base = apiBase()) {
   if (busy || typeof document === 'undefined') return;
   if (!force && at && Date.now() - at < REFRESH_MS) return;
@@ -135,7 +150,7 @@ export async function refreshSurgeNote(force = false, base = apiBase()) {
   try {
     const parts = await fetchSurgeNoteText(base);
     paint(parts);
-    scheduleRefresh(parts.refreshAt, base);
+    scheduleRefresh(parts.refreshTimes ?? (parts.refreshAt ? [parts.refreshAt] : []), base);
     at = Date.now();
   } finally { busy = false; }
 }

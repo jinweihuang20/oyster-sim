@@ -7,7 +7,7 @@ import { FISH_SPECIES, FISH_DESC, FISH_TIER, FISH_PHOTO } from './fishModel';
 import { fishThumb, mountFishViewer, releaseFish3d, tackleThumbCached, fillTackleThumbs } from './fish3d';
 import { fishClue, fishSeenClue, fishRecItems, fishReqLine, FISH_REQ } from './fishHints';
 import { ITEM_NAME, type ItemKey } from './fishLogic';
-import { getNextWave, nextInfoText } from './fishSurge';
+import { getNextWave, nextInfoText, surgeClockNow } from './fishSurge';
 import { directionOf, labelChips } from './baitCatalog';
 import { goldRows, goldProgressText, goldStatText, GOLD_LABEL } from './fishGold';
 import {
@@ -150,7 +150,7 @@ export function mountFishDex(host: HTMLElement, opts: { onOpenDetail?: (id: stri
       return;
     }
     const got = FISH_SPECIES.filter(s => m.has(s.id)).length;
-    const nw = nextInfoText(getNextWave(), Date.now());
+    const nw = nextInfoText(getNextWave(), surgeClockNow());
     const filt = loadFishDexFilter();
     const list = filterFishDex(fishDexOrder(), m, gm, filt);
     const tierAll = filt.tiers.length === 0;

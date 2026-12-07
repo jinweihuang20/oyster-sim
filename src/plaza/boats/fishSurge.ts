@@ -85,6 +85,10 @@ export function surgeHudManyText(list: readonly SurgeState[], now: number): stri
 export type SurgeNext = { at: number; kind: SurgeKind | 0 };
 /** 頂端細條：離下一波不到這麼久才顯示（其餘時間不佔畫面，改放圖鑑頂端） */
 export const NEXT_STRIP_MS = 15 * 60_000;
+/** 伺服器預告時長（與 PlazaWorld.SurgeWarnMs 相同）：開始前 1 分鐘 */
+export const SURGE_WARN_MS = 60_000;
+/** 表定開始已過、但開始事件還沒到：最多再顯示「魚群快到了」這麼久（含客戶端時鐘偏快） */
+export const NEXT_PENDING_MS = 2 * 60_000;
 
 /** 伺服器的 nextAt（unix ms）／nextKind → 本機狀態。undefined＝這個封包沒帶（舊伺服器，不要動）；null＝伺服器還不知道。 */
 export function normNext(nextAt: unknown, nextKind: unknown): SurgeNext | null | undefined {
@@ -105,18 +109,47 @@ export function fmtWhen(ms: number, now: number) {
   const hm = fmtHm(ms);
   return diff <= 0 ? hm : diff === 1 ? `明天 ${hm}` : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
 }
-/** 頂端細條（沒有湧現進行時）：15 分鐘內才有字。種類知道就寫「下一波 22:00 巨物出沒」，不知道寫「下一波魚群 20:40」。 */
+/** 表定開始已到、伺服器還沒確認開始：顯示「魚群快到了」。太久沒確認才清掉。 */
+export function nextPendingText(at: number, now: number): string {
+  const late = now - at;
+  return late >= 0 && late <= NEXT_PENDING_MS ? '魚群快到了' : '';
+}
+/** 頂端細條（沒有湧現進行時）：15 分鐘內才有字。種類知道就寫「下一波 22:00 巨物出沒」，不知道寫「下一波魚群 20:40」。
+ *  本機時鐘若比伺服器快、表定時間已到但開始事件還沒到：不要空白，改寫「魚群快到了」。now 請傳已對過伺服器時間的時鐘（有偏移才調）。 */
 export function nextStripText(n: SurgeNext | null, now: number): string {
   if (!n) return '';
   const left = n.at - now;
-  if (left <= 0 || left > NEXT_STRIP_MS) return '';
+  if (left > NEXT_STRIP_MS) return '';
+  if (left <= 0) return nextPendingText(n.at, now);
   return n.kind ? `下一波 ${fmtHm(n.at)} ${SURGE_KIND_NAME[n.kind]}` : `下一波魚群 ${fmtHm(n.at)}`;
 }
-/** 圖鑑頂端的一行（不佔固定畫面）：「下一波魚群約 20:40（巨物出沒）」；已經過了／不知道＝空字串 */
+/** 圖鑑頂端的一行（不佔固定畫面）：「下一波魚群約 20:40（巨物出沒）」；不知道＝空字串；剛過表定、尚未確認開始＝「魚群快到了」 */
 export function nextInfoText(n: SurgeNext | null, now: number): string {
-  if (!n || n.at <= now) return '';
+  if (!n) return '';
+  if (n.at <= now) return nextPendingText(n.at, now);
   return `下一波魚群約 ${fmtWhen(n.at, now)}${n.kind ? `（${SURGE_KIND_NAME[n.kind]}）` : ''}`;
 }
+
+/** 公開 API 的 now／serverTime（unix ms）相對本機時鐘的偏移；不是合理的伺服器時間＝0。 */
+export function surgeClockOffset(serverTime: unknown, clientNow: number): number {
+  const st = Number(serverTime);
+  if (!Number.isFinite(st) || st < 1_000_000_000_000) return 0;
+  const off = st - clientNow;
+  if (!Number.isFinite(off) || Math.abs(off) > 86_400_000) return 0;
+  return off;
+}
+let clockOff = 0;
+/** 記住最近一次有效的伺服器時鐘偏移（給廣場細條用）。無效值不動。 */
+export function applySurgeClock(serverTime: unknown, clientNow = Date.now()): number {
+  const st = Number(serverTime);
+  if (!Number.isFinite(st) || st < 1_000_000_000_000 || Math.abs(st - clientNow) > 86_400_000) return clockOff;
+  clockOff = st - clientNow;
+  return clockOff;
+}
+export const getSurgeClockOffset = () => clockOff;
+export const setSurgeClockOffset = (ms: number) => { clockOff = Number.isFinite(ms) ? ms : 0; };
+/** 本機現在＋已記住的伺服器偏移；沒有偏移就等於 Date.now() */
+export const surgeClockNow = (now = Date.now()) => now + clockOff;
 
 /** 目前在伺服器那頭的下一波（給圖鑑讀；舊伺服器＝null） */
 let nextWave: SurgeNext | null = null;
@@ -134,6 +167,8 @@ export type SurgeNextInfo = {
   endAt?: number;
   left?: number;
   max?: number;
+  /** 伺服器 unix ms（公開 API 的 now）；沒有或格式不對＝undefined */
+  serverTime?: number;
 };
 export function normNextInfo(o: unknown): SurgeNextInfo | null {
   if (!o || typeof o !== 'object') return null;
@@ -151,6 +186,8 @@ export function normNextInfo(o: unknown): SurgeNextInfo | null {
     slots.sort((a, b) => a.hm.localeCompare(b.hm));
   }
   const ck = num(g(o, 'kind'), 0);
+  const rawNow = g(o, 'now') ?? g(o, 'serverTime');
+  const st = num(rawNow);
   return {
     next: nx, slots,
     active: !!g(o, 'active'),
@@ -159,6 +196,7 @@ export function normNextInfo(o: unknown): SurgeNextInfo | null {
     endAt: num(g(o, 'endAt')),
     left: g(o, 'left') == null ? undefined : num(g(o, 'left')),
     max: g(o, 'max') == null ? undefined : num(g(o, 'max')),
+    serverTime: st >= 1_000_000_000_000 ? st : undefined,
   };
 }
 /** 正在發生／快到了的副標：head 一定顯示，remain 是「・剩12分」或「・快結束」（窄螢幕可拿掉）。沒有進行中＝null（舊伺服器也是）。 */
@@ -174,24 +212,36 @@ export function startCardLiveParts(info: SurgeNextInfo | null, now: number): { h
   const mins = Math.floor((endAt - now) / 60_000);
   return { head: `魚群來了！${name}`, remain: mins >= 1 ? `・剩${mins}分` : '・快結束' };
 }
-/** 下一次該重抓的時間（預告變進行中、剩不到 1 分鐘、結束）；沒有＝0 */
-export function startCardRefreshAt(info: SurgeNextInfo | null, now: number): number {
-  if (!info?.active) return 0;
-  const startAt = info.startAt ?? 0, endAt = info.endAt ?? 0;
+/** 該重抓的時間點（由早到晚）：下一波的預告（nextAt − 60s）、開始（nextAt）；進行中再加開始／剩不到 1 分鐘／結束。沒有＝空陣列 */
+export function startCardRefreshTimes(info: SurgeNextInfo | null, now: number): number[] {
   const pts: number[] = [];
-  if (startAt > now) pts.push(startAt);
-  else {
-    const almost = endAt - 60_000;
-    if (almost > now) pts.push(almost);
-    if (endAt > now) pts.push(endAt);
+  const add = (t: number) => { if (t > now) pts.push(t); };
+  if (info?.active) {
+    const startAt = info.startAt ?? 0, endAt = info.endAt ?? 0;
+    add(startAt);
+    if (startAt <= now) {
+      add(endAt - 60_000);
+      add(endAt);
+    }
   }
-  return pts.length ? Math.min(...pts) : 0;
+  const nextAt = info?.next?.at ?? 0;
+  if (nextAt > 0) {
+    add(nextAt - SURGE_WARN_MS);
+    add(nextAt);
+  }
+  pts.sort((a, b) => a - b);
+  return pts.filter((t, i) => i === 0 || t !== pts[i - 1]);
 }
-/** 釣魚卡副標第一行：魚群進行中／預告中優先；否則種類知道就「下一波 22:00 巨物出沒」，不知道寫「下一波魚群 20:40」；沒有下一波＝空字串（畫面改回「直達廣場碼頭」） */
+/** 下一次該重抓的時間（startCardRefreshTimes 裡最早的）；沒有＝0 */
+export function startCardRefreshAt(info: SurgeNextInfo | null, now: number): number {
+  return startCardRefreshTimes(info, now)[0] ?? 0;
+}
+/** 釣魚卡副標第一行：魚群進行中／預告中優先；否則種類知道就「下一波 22:00 巨物出沒」，不知道寫「下一波魚群 20:40」；表定已到但還沒確認開始＝「魚群快到了」；沒有下一波／過太久＝空字串（畫面改回「直達廣場碼頭」） */
 export function startCardNextText(info: SurgeNextInfo | null, now: number): string {
   const live = startCardLiveParts(info, now);
   if (live) return live.head + live.remain;
-  if (!info?.next || info.next.at <= now) return '';
+  if (!info?.next) return '';
+  if (info.next.at <= now) return nextPendingText(info.next.at, now);
   return info.next.kind ? `下一波 ${fmtWhen(info.next.at, now)} ${SURGE_KIND_NAME[info.next.kind]}` : `下一波魚群 ${fmtWhen(info.next.at, now)}`;
 }
 /** 釣魚卡副標第二行（夠寬才顯示）：「每天 20:00 大魚覓食・22:00 巨物出沒」；時段從伺服器來，不寫死 */
