@@ -67,7 +67,7 @@ export const ECO_DEFAULTS: EconomyCfg = {
   raceWinPay: 300,
   raceLosePay: 80,
   oySizeMul: [0.8, 1, 1.5, 2.5],
-  oyBonus: [0, 10, 80, 800],
+  oyBonus: [0, 2, 12, 140],
   oySpecialMul: 2,
 };
 

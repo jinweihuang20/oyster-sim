@@ -155,7 +155,7 @@ function fillEco(src: any) {
     plazaCapOystersMax: Number(src.plazaCapOystersMax ?? 400),
     plazaCapPerOyster: Number(src.plazaCapPerOyster ?? 20),
     oySizeMul: [...(src.oySizeMul ?? [0.8, 1, 1.5, 2.5])].map(Number),
-    oyBonus: [...(src.oyBonus ?? [0, 10, 80, 800])].map(Number),
+    oyBonus: [...(src.oyBonus ?? [0, 2, 12, 140])].map(Number),
     oySpecialMul: Number(src.oySpecialMul ?? 2),
   };
 }

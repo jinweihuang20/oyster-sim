@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { OY_KINDS, OY_BY_ID, OY_TIER, oyDexOrder } from './oyKinds';
-import { rollOyKind, oyWeight, oyCondOk, rollOySize, oyGrams, oyPay, oySpecial, OY_PITY_RARE, OY_PITY_LEGEND, OY_SIZE_P, type OyRollCtx } from './oyRoll';
+import { rollOyKind, oyWeight, oyCondOk, rollOySize, oyGrams, oyPay, oySpecial, OY_PITY_RARE, OY_PITY_LEGEND, OY_COND_MUL, OY_SIZE_P, type OyRollCtx } from './oyRoll';
 import { parseOyDex, mergeOyDex, mergeOyDexRaw, setOyStore, oyRecord, oyDex, oyOwnedCount, oySpecialCount, oyRareTotal, oyTierDone, oyPity, setOyPity, OY_DEX_KEY, OY_TITLES } from './oyDex';
 import { normalizeOyDexFilter, toggleOyDexTier, setOyDexStatus, filterOyDex, loadOyDexFilter, saveOyDexFilter, OY_DEX_FILTER_LS_KEY } from './oyDexFilter';
 import { ODD } from '../shop/oddities';
@@ -65,18 +65,19 @@ describe('抽品種與保底', () => {
     expect(oyWeight(OY_BY_ID.plain, { ...DAY, diff: 3, luck: 5 })).toBe(OY_BY_ID.plain.w);
     expect(oyWeight(OY_BY_ID.king, { ...DAY, luck: 10 })).toBeCloseTo(OY_BY_ID.king.w * 1.3);
   });
-  it('保底門檻：稀有 800 顆、傳說 5000 顆', () => {
-    expect(OY_PITY_RARE).toBe(800); expect(OY_PITY_LEGEND).toBe(5000);
+  it('保底門檻：稀有 300 顆、傳說 400 顆', () => {
+    expect(OY_PITY_RARE).toBe(300); expect(OY_PITY_LEGEND).toBe(400);
+    expect(OY_COND_MUL).toBe(2);
   });
-  it('權重：一般蚵仔 9000，其餘普通合計 700、少見 250、稀有 45、傳說 5，總和 10000；同一級越後面越稀有', () => {
-    expect(OY_BY_ID.plain.w).toBe(9000);
+  it('權重：一般蚵仔 7370，其餘普通合計 1600、少見 738、稀有 252、傳說 40，總和 10000；同一級越後面越稀有', () => {
+    expect(OY_BY_ID.plain.w).toBe(7370);
     const sum = (t: number, pred: (k: typeof OY_KINDS[number]) => boolean = () => true) =>
       OY_KINDS.filter(k => k.tier === t && pred(k)).reduce((a, k) => a + k.w, 0);
-    expect(sum(0, k => k.id !== 'plain')).toBe(700);
-    expect(sum(1)).toBe(250);
-    expect(sum(2)).toBeCloseTo(45, 5);
-    expect(sum(3)).toBeCloseTo(5, 5);
-    expect(OY_KINDS.reduce((a, k) => a + k.w, 0)).toBeCloseTo(10000, 5);
+    expect(sum(0, k => k.id !== 'plain')).toBe(1600);
+    expect(sum(1)).toBe(738);
+    expect(sum(2)).toBe(252);
+    expect(sum(3)).toBe(40);
+    expect(OY_KINDS.reduce((a, k) => a + k.w, 0)).toBe(10000);
     for (const t of [0, 1, 2, 3] as const) {
       const ks = OY_KINDS.filter(k => k.tier === t);
       for (let i = 1; i < ks.length; i++) expect(ks[i].w, `${ks[i].id} 應比 ${ks[i - 1].id} 稀有`).toBeLessThan(ks[i - 1].w);
@@ -89,13 +90,14 @@ describe('抽品種與保底', () => {
     const W = OY_KINDS.reduce((a, k) => a + oyWeight(k, DAY), 0);
     const exp = [0, 1, 2, 3].map(t => OY_KINDS.filter(k => k.tier === t).reduce((a, k) => a + oyWeight(k, DAY), 0) / W);
     for (let t = 0; t < 4; t++) expect(Math.abs(cnt[t] / N - exp[t])).toBeLessThan(Math.max(0.004, exp[t] * 0.2));
-    expect(exp[0]).toBeGreaterThan(0.96); expect(exp[0]).toBeLessThan(0.98);
-    expect(exp[1]).toBeGreaterThan(0.02); expect(exp[1]).toBeLessThan(0.03);
-    expect(exp[2]).toBeGreaterThan(0.003); expect(exp[2]).toBeLessThan(0.006);
-    expect(exp[3]).toBeGreaterThan(0.0003); expect(exp[3]).toBeLessThan(0.0006);
+    // 白天、沒漲潮：曬傷 ×2、暈船與霓虹權重 0
+    expect(exp[0]).toBeGreaterThan(0.88); expect(exp[0]).toBeLessThan(0.91);
+    expect(exp[1]).toBeGreaterThan(0.07); expect(exp[1]).toBeLessThan(0.09);
+    expect(exp[2]).toBeGreaterThan(0.018); expect(exp[2]).toBeLessThan(0.030);
+    expect(exp[3]).toBeGreaterThan(0.002); expect(exp[3]).toBeLessThan(0.006);
     expect(cnt[3]).toBeGreaterThan(0);
   });
-  it('保底：連續 799 顆沒稀有，第 800 顆必定稀有以上，而且先給沒收集過的', () => {
+  it('保底：連續 299 顆沒稀有，第 300 顆必定稀有以上，而且先給沒收集過的', () => {
     const r = rng(7);
     const x = rollOyKind(DAY, { r: OY_PITY_RARE - 1, l: 0 }, id => id !== 'taiwan' && OY_BY_ID[id].tier >= 2 ? true : false, r);
     expect(x.forced).toBe('rare');
@@ -104,12 +106,48 @@ describe('抽品種與保底', () => {
     expect(y.kind.id).toBe('taiwan');
     expect(y.pity.r).toBe(0);
   });
-  it('保底：連續 4999 顆沒傳說，第 5000 顆必定傳說；條件不符的傳說不會被保底送出', () => {
+  it('保底：連續 399 顆沒傳說，第 400 顆必定傳說；還有其他傳說沒收集時，白天保底不會給霓虹蚵', () => {
     const r = rng(9);
     for (let i = 0; i < 50; i++) {
       const x = rollOyKind(DAY, { r: 0, l: OY_PITY_LEGEND - 1 }, () => false, r);
       expect(x.kind.tier).toBe(3); expect(x.kind.id).not.toBe('neon'); expect(x.pity).toEqual({ r: 0, l: 0 });
     }
+  });
+  it('條件符合時，限定品種權重再乘 2', () => {
+    expect(oyWeight(OY_BY_ID.sunburnt, DAY)).toBe(OY_BY_ID.sunburnt.w * OY_COND_MUL);
+    expect(oyWeight(OY_BY_ID.neon, { ...DAY, night: true })).toBeCloseTo(OY_BY_ID.neon.w * OY_COND_MUL);
+    expect(oyWeight(OY_BY_ID.seasick, { ...DAY, tide: true })).toBeCloseTo(OY_BY_ID.seasick.w * OY_COND_MUL);
+    expect(oyWeight(OY_BY_ID.neon, DAY)).toBe(0);
+    expect(oyWeight(OY_BY_ID.seasick, DAY)).toBe(0);
+  });
+  it('抽到某一級時，先給還沒收集的', () => {
+    const r = rng(11);
+    const have = (id: string) => id !== 'hat';
+    let hat = 0, otherUnc = 0;
+    for (let i = 0; i < 4000; i++) {
+      const x = rollOyKind(DAY, { r: 0, l: 0 }, have, r);
+      if (x.kind.tier !== 1) continue;
+      if (x.kind.id === 'hat') hat++; else otherUnc++;
+    }
+    expect(hat).toBeGreaterThan(0);
+    expect(otherUnc).toBe(0);
+  });
+  it('這一級只剩條件不符的未收集時，下一顆該級會補給它', () => {
+    const r = rng(13);
+    const haveRare = (id: string) => id !== 'seasick';
+    const pityRare = rollOyKind(DAY, { r: OY_PITY_RARE - 1, l: 0 }, haveRare, r);
+    expect(pityRare.forced).toBe('rare');
+    expect(pityRare.kind.id).toBe('seasick');
+    let gotSeasick = false;
+    for (let i = 0; i < 3000; i++) {
+      const y = rollOyKind(DAY, { r: 0, l: 0 }, haveRare, r);
+      if (y.kind.tier === 2) { expect(y.kind.id).toBe('seasick'); gotSeasick = true; break; }
+    }
+    expect(gotSeasick).toBe(true);
+    const haveLeg = (id: string) => id !== 'neon';
+    const pityLeg = rollOyKind(DAY, { r: 0, l: OY_PITY_LEGEND - 1 }, haveLeg, r);
+    expect(pityLeg.forced).toBe('legend');
+    expect(pityLeg.kind.id).toBe('neon');
   });
   it('保底計數：普通／少見 +1，稀有歸零稀有計數，傳說兩個都歸零', () => {
     const r = rng(1);
@@ -137,23 +175,23 @@ describe('抽品種與保底', () => {
 });
 
 describe('經濟數字', () => {
-  it('預設值：大小 ×0.8／1／1.5／2.5、名蚵加給 0／10／80／800、特級加給 ×2', () => {
+  it('預設值：大小 ×0.8／1／1.5／2.5、名蚵加給 0／2／12／140、特級加給 ×2', () => {
     expect(ECO_DEFAULTS.oySizeMul).toEqual([0.8, 1, 1.5, 2.5]);
-    expect(ECO_DEFAULTS.oyBonus).toEqual([0, 10, 80, 800]);
+    expect(ECO_DEFAULTS.oyBonus).toEqual([0, 2, 12, 140]);
     expect(ECO_DEFAULTS.oySpecialMul).toBe(2);
   });
   it('賣價＝蚵肉 × 大小 ＋ 加給（特級加給 ×2；外傘頂洲大蚵不另加給）', () => {
     expect(oyPay(8, 0, 0, false, ECO_DEFAULTS)).toEqual({ pay: 6, bonus: 0 });
-    expect(oyPay(8, 1, 1, false, ECO_DEFAULTS)).toEqual({ pay: 18, bonus: 10 });
-    expect(oyPay(8, 2, 2, false, ECO_DEFAULTS)).toEqual({ pay: 92, bonus: 80 });
-    expect(oyPay(8, 3, 3, true, ECO_DEFAULTS)).toEqual({ pay: 1620, bonus: 1600 });
+    expect(oyPay(8, 1, 1, false, ECO_DEFAULTS)).toEqual({ pay: 10, bonus: 2 });
+    expect(oyPay(8, 2, 2, false, ECO_DEFAULTS)).toEqual({ pay: 24, bonus: 12 });
+    expect(oyPay(8, 3, 3, true, ECO_DEFAULTS)).toEqual({ pay: 300, bonus: 280 });
     expect(oyPay(16, 1, 3, true, ECO_DEFAULTS, true)).toEqual({ pay: 40, bonus: 0 });
   });
   it('後台可以改；不合理的值退回預設', () => {
     applyEconomy({ oySizeMul: [1, 1, 2, 3], oyBonus: [0, 5, 50, 500], oySpecialMul: 3 });
     expect(eco.oySizeMul).toEqual([1, 1, 2, 3]); expect(eco.oyBonus).toEqual([0, 5, 50, 500]); expect(eco.oySpecialMul).toBe(3);
     applyEconomy({ oySizeMul: [1, -1, 2] as number[], oyBonus: [0, 'x', 50, 500] as unknown as number[], oySpecialMul: 0 });
-    expect(eco.oySizeMul).toEqual(ECO_DEFAULTS.oySizeMul); expect(eco.oyBonus).toEqual([0, 10, 50, 500]); expect(eco.oySpecialMul).toBe(2);
+    expect(eco.oySizeMul).toEqual(ECO_DEFAULTS.oySizeMul); expect(eco.oyBonus).toEqual([0, 2, 50, 500]); expect(eco.oySpecialMul).toBe(2);
     applyEconomy({ ...ECO_DEFAULTS });
   });
   it('平均每顆：大小倍率期望 1.16；名蚵加給期望約 $1（普通難度、白天、不計保底）', () => {
