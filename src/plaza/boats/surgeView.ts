@@ -9,13 +9,13 @@
 import * as THREE from 'three';
 import { toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
-import { SURGE_KIND_EFFECT, SURGE_KIND_NAME, nextStripText, setNextWave, surgeEndMsg, surgeHudText, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeNext, type SurgeState } from './fishSurge';
+import { SURGE_KIND_EFFECT, SURGE_KIND_NAME, applySurgeEvt, nextStripText, setNextWave, surgeEndMsg, surgeHudManyText, surgeListFromState, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeNext, type SurgeState } from './fishSurge';
 import type { SurgeEvt } from './boatNet';
 import { TOP_STACK_ID, syncTopStackVars } from './topStack';
 
-type View = { scene: THREE.Scene; root: HTMLElement; hud: HTMLDivElement; g: THREE.Group | null; hudT: number; text: string };
+type View = { scene: THREE.Scene; root: HTMLElement; hud: HTMLDivElement; marks: Map<number, THREE.Group>; hudT: number; text: string };
 let V: View | null = null;
-let cur: SurgeState | null = null;
+let curs: SurgeState[] = [];
 let allowed = false;
 /** 伺服器預先決定的下一波（null＝不知道或舊伺服器） */
 let next: SurgeNext | null = null;
@@ -65,35 +65,64 @@ function buildMarker(s: SurgeState): THREE.Group {
   return g;
 }
 
-function dropMarker() {
-  if (!V?.g) return;
-  V.g.removeFromParent();
-  V.g.traverse(o => {
+function dropGroup(g: THREE.Group) {
+  g.removeFromParent();
+  g.traverse(o => {
     const m = o as THREE.Mesh;
     if (m.geometry) m.geometry.dispose();
     const mat = m.material as THREE.Material | undefined;
     if (mat) mat.dispose();
   });
-  V.g = null;
+}
+function dropMarker(id?: number) {
+  if (!V) return;
+  if (id != null) {
+    const g = V.marks.get(id);
+    if (g) { dropGroup(g); V.marks.delete(id); }
+    return;
+  }
+  for (const g of V.marks.values()) dropGroup(g);
+  V.marks.clear();
+}
+
+function liveList(now: number) {
+  return curs.filter(s => surgePhaseAt(s, now) !== 'over');
+}
+
+function syncMarkers(now: number) {
+  if (!V) return;
+  const live = liveList(now);
+  curs = live;
+  const ids = new Set(live.map(s => s.id));
+  for (const id of [...V.marks.keys()]) {
+    if (!ids.has(id)) dropMarker(id);
+  }
+  for (const s of live) {
+    if (!V.marks.has(s.id)) {
+      const g = buildMarker(s);
+      V.scene.add(g);
+      V.marks.set(s.id, g);
+    }
+  }
 }
 
 function sync(now = Date.now()) {
   if (!V) return;
-  const ph = cur ? surgePhaseAt(cur, now) : 'over';
-  if (ph === 'over') { cur = null; dropMarker(); }
-  else if (!V.g) { V.g = buildMarker(cur!); V.scene.add(V.g); }
-  const sg = cur ? surgeHudText(cur, now) : '';
+  syncMarkers(now);
+  const live = liveList(now);
+  const sg = surgeHudManyText(live, now);
   // 沒有湧現：15 分鐘內才顯示下一波（同一條細條）
   const s = sg || nextStripText(next, now);
   const isNext = !sg && !!s;
   if (s !== V.text) {
     const wasOn = !!V.text;
     V.text = s;
-    if (isNext) V.hud.textContent = s; else fillSurgeHud(V.hud, cur, s);
+    if (isNext || live.length !== 1) V.hud.textContent = s; else fillSurgeHud(V.hud, live[0], s);
     V.hud.classList.toggle('on', !!s);
     if (wasOn !== !!s) syncTopStackVars();
   }
-  V.hud.classList.toggle('warn', ph === 'warn' && !isNext);
+  const warnOnly = live.length === 1 && surgePhaseAt(live[0], now) === 'warn';
+  V.hud.classList.toggle('warn', warnOnly && !isNext);
   V.hud.classList.toggle('nx', isNext);
 }
 
@@ -115,14 +144,14 @@ export function openSurgeView(scene: THREE.Scene, root: HTMLElement) {
   // 掛進頂端堆疊（頂列正下方那一欄，排在自動駕駛列上面）；找不到就掛在 root
   const stack = document.getElementById(TOP_STACK_ID) ?? root;
   stack.insertBefore(hud, stack.firstChild);
-  V = { scene, root, hud, g: null, hudT: 0, text: '' };
-  cur = null; allowed = false; next = null; setNextWave(null);
+  V = { scene, root, hud, marks: new Map(), hudT: 0, text: '' };
+  curs = []; allowed = false; next = null; setNextWave(null);
 }
 export function closeSurgeView() {
   if (!V) return;
   dropMarker();
   V.hud.remove();
-  V = null; cur = null; allowed = false; next = null; setNextWave(null);
+  V = null; curs = []; allowed = false; next = null; setNextWave(null);
 }
 function setNext(n: SurgeNext | null | undefined) {
   if (n === undefined) return; // 舊伺服器沒帶：不動
@@ -134,22 +163,21 @@ export function onSurgeNext(n: SurgeNext | null) {
   sync();
 }
 
-/** 進場／重連拿到的狀態：只更新畫面，不放公告（中途進場就直接看到倒數） */
-export function onSurgeState(s: SurgeState | null, ok: boolean, n?: SurgeNext | null) {
+/** 進場／重連拿到的狀態：只更新畫面，不放公告（中途進場就直接看到倒數）。all＝伺服器的 surges 陣列（可並存）。 */
+export function onSurgeState(s: SurgeState | null, ok: boolean, n?: SurgeNext | null, all?: SurgeState[]) {
   allowed = ok;
   setNext(n);
-  if (cur && (!s || s.id !== cur.id)) dropMarker();
-  cur = s;
+  curs = surgeListFromState(s, all);
+  dropMarker();
   sync();
 }
 export function onSurgeEvt(e: SurgeEvt) {
   if (!V) return;
-  if (cur && cur.id !== e.surge.id) dropMarker();
   setNext(e.next);
-  if (e.type === 'end') { cur = null; sync(); toastTop(surgeEndMsg(e.surge, e.reason), 3); return; }
-  cur = e.surge;
+  curs = applySurgeEvt(curs, e);
   sync();
-  if (e.type === 'warn') toastTop(surgeWarnMsg(e.surge), 5);
+  if (e.type === 'end') toastTop(surgeEndMsg(e.surge, e.reason), 3);
+  else if (e.type === 'warn') toastTop(surgeWarnMsg(e.surge), 5);
   else if (e.type === 'start') toastTop(surgeStartMsg(e.surge), 4);
   else if (e.type === 'stock') { const m = surgeStockMsg(e); if (m) toastTop(m, 4); }
 }
@@ -161,11 +189,14 @@ export function tickSurgeView(dt: number) {
   V.hudT = 0;
   sync();
 }
-/** 雷達標記（給 plazaRacks）：沒有＝null */
+/** 雷達標記（給 plazaRacks）：全部進行中／預告中的場；沒有＝空陣列 */
+export function surgeRadars(now = Date.now()): { x: number; z: number; r: number; warn: boolean }[] {
+  return liveList(now).map(s => ({ x: s.x, z: s.z, r: s.r, warn: surgePhaseAt(s, now) === 'warn' }));
+}
+/** 舊介面：只有一場時用；兩場並存時回第一場（排程場優先，由伺服器排序） */
 export function surgeRadar(now = Date.now()): { x: number; z: number; r: number; warn: boolean } | null {
-  if (!cur) return null;
-  const ph = surgePhaseAt(cur, now);
-  return ph === 'over' ? null : { x: cur.x, z: cur.z, r: cur.r, warn: ph === 'warn' };
+  return surgeRadars(now)[0] ?? null;
 }
 export const surgeAllowed = () => allowed;
-export const surgeNow = () => cur;
+export const surgeNow = () => curs[0] ?? null;
+export const surgeNowAll = () => curs.slice();

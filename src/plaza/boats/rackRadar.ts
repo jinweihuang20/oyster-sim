@@ -88,8 +88,9 @@ export function buildRadarMarks(o: {
   clampR?: number;
   /** 其他玩家；NPC 不畫；超出 range 就不畫（不貼邊） */
   players?: readonly RadarPlayer[];
-  /** 魚群湧現（範圍外也貼邊顯示方向） */
+  /** 魚群湧現（範圍外也貼邊顯示方向）；surges＝可並存的多場，沒有就看單一 surge */
   surge?: { x: number; z: number; r: number; warn: boolean } | null;
+  surges?: { x: number; z: number; r: number; warn: boolean }[] | null;
 }): RadarMark[] {
   const range = o.range ?? RACK_RADAR.range, clampR = o.clampR ?? RACK_RADAR.clampR;
   const { boat } = o;
@@ -107,9 +108,10 @@ export function buildRadarMarks(o: {
       marks.push({ kind: isPrivate(r) ? 'other' : 'public', x: loc.x, y: loc.y, dist: Math.hypot(loc.x, loc.y), clamped: false });
     }
   }
-  if (o.surge) {
-    const loc = rackWorldToRadar(o.surge.x - boat.x, o.surge.z - boat.z, boat.h);
-    marks.push({ kind: 'surge', ...radarClamp(loc.x, loc.y, clampR), r: o.surge.r, warn: o.surge.warn });
+  const surgeList = o.surges?.length ? o.surges : o.surge ? [o.surge] : [];
+  for (const sg of surgeList) {
+    const loc = rackWorldToRadar(sg.x - boat.x, sg.z - boat.z, boat.h);
+    marks.push({ kind: 'surge', ...radarClamp(loc.x, loc.y, clampR), r: sg.r, warn: sg.warn });
   }
   if (o.players) {
     for (const p of o.players) {

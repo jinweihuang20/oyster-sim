@@ -44,7 +44,7 @@ import { hangLineEnd, hangTackleScale, lineTackleScale, tackleTieLocal } from '.
 import { decodeTackleTn } from './fishTackleSync';
 import { openFishTrophy, closeFishTrophy } from './fishTrophy';
 import { openWeighHoist, closeWeighHoist } from './weighHoist';
-import { openSurgeView, closeSurgeView, onSurgeState, onSurgeEvt, onSurgeNext, tickSurgeView, surgeRadar } from './surgeView';
+import { openSurgeView, closeSurgeView, onSurgeState, onSurgeEvt, onSurgeNext, tickSurgeView, surgeRadars } from './surgeView';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
 import { clampBoatLook, tiltLook, newBoatYaw, stepBoatYaw, wrapYaw } from './boatLook';
@@ -373,7 +373,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     grantMoney: (n, via) => D?.grantMoney?.(n, via), getMoney: () => D?.getMoney?.() ?? 0, spendMoney: (n, via) => D?.spendMoney?.(n, via) ?? false,
     fineMoney: (n, via) => D?.fineMoney?.(n, via) ?? 0, kits: () => D?.rackKits?.() ?? 0, addKits: d => D?.addRackKits?.(d),
     players: () => D?.view()?.remoteList() ?? EMPTY_RADAR_PLAYERS,
-    surge: () => surgeRadar(),
+    surge: () => surgeRadars(),
   }, ui!.root);
   openFish({
     net: () => net, scene: deps.scene, mode: () => mode,

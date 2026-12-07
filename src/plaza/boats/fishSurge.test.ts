@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HubConnectionState } from '@microsoft/signalr';
-import { normSurge, surgeHudText, surgePhaseAt, fmtSurgeClock, inSurge, surgeWarnMsg, surgeStartMsg, surgeStockMsg, surgeEndMsg, SURGE_FISH, SURGE_KIND_NAME, SURGE_KIND_EFFECT, type SurgeState } from './fishSurge';
+import { normSurge, normSurges, surgeListFromState, applySurgeEvt, surgeHudText, surgeHudManyText, surgePhaseAt, fmtSurgeClock, inSurge, surgeWarnMsg, surgeStartMsg, surgeStockMsg, surgeEndMsg, SURGE_FISH, SURGE_KIND_NAME, SURGE_KIND_EFFECT, type SurgeState } from './fishSurge';
 import { makeBoatNet, type SurgeEvt } from './boatNet';
 import { buildRadarMarks } from './rackRadar';
 import { FISH_SPECIES, FISH_DESC, fishModelIds } from './fishModel';
@@ -118,6 +118,43 @@ describe('魚群湧現：雷達', () => {
     expect(near.clamped).toBe(false); expect(near.r).toBe(12); expect(near.warn).toBe(true);
     const far = buildRadarMarks({ ...base, surge: { x: -500, z: 0, r: 14, warn: false } }).find(m => m.kind === 'surge')!;
     expect(far.clamped).toBe(true);
+    const two = buildRadarMarks({ ...base, surges: [{ x: -10, z: 0, r: 12, warn: true }, { x: -20, z: 8, r: 14, warn: false }] }).filter(m => m.kind === 'surge');
+    expect(two).toHaveLength(2);
+    expect(two[0].warn).toBe(true);
+    expect(two[1].warn).toBe(false);
+  });
+});
+
+describe('魚群湧現並存：狀態與橫幅', () => {
+  const w = (id: number, kind: 1 | 2 | 3 = 1, extra: Record<string, unknown> = {}) => normSurge({
+    id, kind, phase: 'on', x: id, z: 0, r: 10, left: 10, max: 40, mul: kind === 1 ? 3 : 1,
+    startIn: -1000, endIn: 60_000, place: '外海', near: false, ...extra,
+  }, 0)!;
+  it('normSurges 略過無效的；清單可從單一或陣列組出來', () => {
+    expect(normSurges(null)).toEqual([]);
+    expect(normSurges([w(1), { kind: 9 }, w(2)]).map(s => s.id)).toEqual([1, 2]);
+    expect(surgeListFromState(w(1)).map(s => s.id)).toEqual([1]);
+    expect(surgeListFromState(w(1), [w(2), w(3)]).map(s => s.id)).toEqual([2, 3]);
+    expect(normSurge(w(8, 1, { manual: true }))!.manual).toBe(true);
+    expect(w(1).manual).toBe(false);
+  });
+  it('結束一場只拿掉同一個 id；另一場留下來', () => {
+    const a = w(1), b = w(2, 3);
+    const after = applySurgeEvt([a, b], { type: 'end', surge: a });
+    expect(after.map(s => s.id)).toEqual([2]);
+    const upd = applySurgeEvt([a, b], { type: 'stock', surge: { ...a, left: 3 } });
+    expect(upd[0].left).toBe(3);
+    expect(upd[1].id).toBe(2);
+    expect(applySurgeEvt([a], { type: 'warn', surge: b }).map(s => s.id)).toEqual([1, 2]);
+  });
+  it('兩場橫幅用分隔接起來，單場維持原文', () => {
+    const a = w(1), b = w(2, 3);
+    expect(surgeHudManyText([a], 0)).toBe(surgeHudText(a, 0));
+    const two = surgeHudManyText([a, b], 0);
+    expect(two).toContain('｜');
+    expect(two).toContain('小魚群');
+    expect(two).toContain('巨物出沒');
+    expect(two).not.toContain('咬餌超快'); // 兩場用窄版，不加效果短語
   });
 });
 

@@ -237,7 +237,7 @@ describe('魚群湧現分頁只給 #5636，下一波資訊不佔固定畫面', (
     expect(fw).toMatch(/b\.hidden = !surgeOk/);
     expect(fw).toContain("pick.tab === 'surge') pick.tab = 'single'");
     const bn = read('./boatNet.ts');
-    expect(bn).toContain('ev.surgeState?.(normSurge(r.surge), !!r.allowed');
+    expect(bn).toContain('ev.surgeState?.(normSurge(r.surge) ?? all?.[0] ?? null, !!r.allowed');
   });
   it('頂端細條用同一個 #surgeHud；開始畫面改放釣魚卡副標，沒有獨立灰框、動畫、毛玻璃', () => {
     const css = read('../../style.css');

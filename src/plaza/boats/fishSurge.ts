@@ -24,6 +24,8 @@ export type SurgeState = {
   /** 本機時鐘（Date.now() 毫秒）：開始、結束的時間 */
   startAt: number; endAt: number;
   place: string; near: boolean;
+  /** 手動叫出的額外場；舊伺服器沒這個欄位＝false */
+  manual: boolean;
 };
 
 const num = (v: unknown, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
@@ -44,7 +46,39 @@ export function normSurge(o: unknown, now = Date.now()): SurgeState | null {
     mul: num(g(o, 'mul'), 1),
     startAt: now + num(g(o, 'startIn')), endAt: now + num(g(o, 'endIn')),
     place: String(g(o, 'place') ?? ''), near: !!g(o, 'near'),
+    manual: !!g(o, 'manual'),
   };
+}
+
+/** 伺服器的 surges 陣列（沒有或不是陣列＝空）。單筆無效的略過。 */
+export function normSurges(o: unknown, now = Date.now()): SurgeState[] {
+  if (!Array.isArray(o)) return [];
+  const out: SurgeState[] = [];
+  for (const x of o) { const s = normSurge(x, now); if (s) out.push(s); }
+  return out;
+}
+
+/** 進場狀態：有 surges 就用陣列（可並存）；舊伺服器只有單一 surge。 */
+export function surgeListFromState(single: SurgeState | null, all?: SurgeState[] | null): SurgeState[] {
+  if (all && all.length) return all.slice();
+  return single ? [single] : [];
+}
+
+/** 套用一則事件：結束只拿掉同一個 id，其他場留下；同一場則更新。 */
+export function applySurgeEvt(list: readonly SurgeState[], ev: { type: string; surge: SurgeState }): SurgeState[] {
+  if (ev.type === 'end') return list.filter(s => s.id !== ev.surge.id);
+  const i = list.findIndex(s => s.id === ev.surge.id);
+  if (i < 0) return [...list, ev.surge];
+  const next = list.slice();
+  next[i] = ev.surge;
+  return next;
+}
+
+/** 兩場並存時用「｜」接起來，並改用窄版文字避免擠掉倒數。只有一場時跟原本一樣。 */
+export function surgeHudManyText(list: readonly SurgeState[], now: number): string {
+  const live = list.filter(s => surgePhaseAt(s, now) !== 'over');
+  const compact = live.length > 1;
+  return live.map(s => surgeHudText(s, now, compact)).filter(Boolean).join(' ｜ ');
 }
 
 // ---- 下一波（伺服器預先決定：黃金時段與隨機排程取較早者；黃金時段知道種類，隨機的不知道） ----

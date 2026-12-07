@@ -4,7 +4,7 @@ import { HubConnectionState } from '@microsoft/signalr';
 import type { PlazaClient } from '../hubClient';
 import { normRack, normRackSnap, type RackDto, type RackSnap } from './rackLogic';
 import { normFishSync, fishSyncInvoke, type FishSyncMsg } from './fishSync';
-import { normNext, normSurge, type SurgeNext, type SurgeState } from './fishSurge';
+import { normNext, normSurge, normSurges, type SurgeNext, type SurgeState } from './fishSurge';
 
 export type BoatDto = { id: number; x: number; z: number; h: number; v: number; seats: string[] };
 export type SwimDto = { connId: string; x: number; z: number; h: number };
@@ -90,7 +90,7 @@ export type BoatNetEvents = {
   /** 別人的釣魚動作（新版：船上／岸上、拋竿方向、線長、張力、秀漁獲） */
   fishSync?: (e: FishSyncMsg & { connId: string }) => void;
   /** 魚群湧現（fishSurge.ts）：進場／重連拿到的狀態（surge null＝目前沒有；allowed＝能不能手動叫出來）；舊伺服器不會呼叫 */
-  surgeState?: (s: SurgeState | null, allowed: boolean, next?: SurgeNext | null) => void;
+  surgeState?: (s: SurgeState | null, allowed: boolean, next?: SurgeNext | null, all?: SurgeState[]) => void;
   /** 下一波時間變了（伺服器廣播 SurgeNext；null＝還不知道）。舊伺服器不會呼叫 */
   surgeNext?: (n: SurgeNext | null) => void;
   /** 魚群湧現事件：預告／開始／有人釣到（剩餘數量）／結束 */
@@ -189,7 +189,10 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
   /** 魚群湧現：舊伺服器沒有這個方法就當沒有（不提示） */
   const fetchSurge = async () => {
     const r = await call('FishSurgeState');
-    if (r?.ok) ev.surgeState?.(normSurge(r.surge), !!r.allowed, normNext(r.nextAt, r.nextKind));
+    if (r?.ok) {
+      const all = Array.isArray(r.surges) ? normSurges(r.surges) : undefined;
+      ev.surgeState?.(normSurge(r.surge) ?? all?.[0] ?? null, !!r.allowed, normNext(r.nextAt, r.nextKind), all);
+    }
   };
   /** 蚵棚：舊伺服器沒有就沒有蚵棚 */
   const fetchRacks = async () => {
