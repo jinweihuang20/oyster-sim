@@ -111,22 +111,18 @@ export function purgeFood() {
 // ----- 取得管道 -----
 /**
  * 自己剝進碗的每一顆蚵仔肉都算一份食材（完整／一般看有沒有剝破）。
- * 一般蚵仔會再擲一次：偶爾改給大蚵或石蚵（見 FOOD_RATE.bigShare／rockShare，互斥）。
- * 外傘頂洲、圖鑑大蚵／大如臉盆的蚵固定給大蚵；圖鑑石蚵固定給石蚵。
- * 一般偷來、寵物產肉、新手教學不算。阿珀貓拳從阿婆碗偷來的是例外，會另外呼叫本函式（與一般蚵仔同一套擲法）。
+ * 一般蚵仔給一般蚵仔；外傘頂洲、圖鑑大蚵／大如臉盆的蚵固定給大蚵；圖鑑石蚵固定給石蚵。
+ * 一般偷來、寵物產肉、新手教學不算。阿珀貓拳從阿婆碗偷來的是例外，會另外呼叫本函式。
+ * 大蚵／石蚵的額外掉落比照蝦仁／花枝，見 rollScoop（阿珀偷碗沒有呼叫 rollScoop，因此不另外給）。
  */
 export function shuckFoodOf(
   food: 'oyster' | 'bigoy' | 'rockoy' = 'oyster',
   big = false,
   tut = false,
-  rng: () => number = Math.random,
 ): 'oyster' | 'bigoy' | 'rockoy' | null {
   if (tut) return null;
   if (big || food === 'bigoy') return 'bigoy';
   if (food === 'rockoy') return 'rockoy';
-  const r = rng();
-  if (r < FOOD_RATE.bigShare) return 'bigoy';
-  if (r < FOOD_RATE.bigShare + FOOD_RATE.rockShare) return 'rockoy';
   return 'oyster';
 }
 export function rollShuck(intact: boolean, big = false, food: 'oyster' | 'bigoy' | 'rockoy' = 'oyster') {
@@ -134,17 +130,35 @@ export function rollShuck(intact: boolean, big = false, food: 'oyster' | 'bigoy'
   if (!id) return;
   addFood(id, 1, 'shuck', intact ? 1 : 0, id === 'oyster');
 }
-/** used：入碗幾顆（與 rollShuck 同一批：教學、一般偷來、寵物產肉不算；烤台搶到再入碗的算）。每顆各自擲一次 */
+/**
+ * 每顆入碗另外擲兩次（互不取代）：一次蝦仁或花枝，一次大蚵或石蚵。
+ * 地點機率與分成比例見 FOOD_RATE.scoop／shrimpShare／oyBigShare。
+ * used：入碗幾顆（與 rollShuck 同一批：教學、一般偷來、寵物產肉不算；烤台搶到再入碗的算）。
+ */
+export function countPairedScoop(
+  locId: string,
+  used: number,
+  share: number,
+  tut = false,
+  rng: () => number = Math.random,
+): { first: number; second: number } {
+  if (tut) return { first: 0, second: 0 };
+  const p = FOOD_RATE.scoop[locId] ?? FOOD_RATE.scoop.home;
+  let first = 0, second = 0;
+  for (let i = 0; i < Math.max(0, Math.floor(used)); i++) {
+    if (rng() >= p) continue;
+    if (rng() < share) first++; else second++;
+  }
+  return { first, second };
+}
 export function rollScoop(locId: string, used: number) {
   if (D.isTut()) return;
-  const r = FOOD_RATE.scoop[locId] ?? FOOD_RATE.scoop.home;
-  let shrimp = 0, squid = 0;
-  for (let i = 0; i < Math.max(0, Math.floor(used)); i++) {
-    if (Math.random() >= r) continue;
-    if (Math.random() < FOOD_RATE.shrimpShare) shrimp++; else squid++;
-  }
-  if (shrimp) addFood('shrimp', shrimp, 'scoop');
-  if (squid) addFood('squid', squid, 'scoop');
+  const sea = countPairedScoop(locId, used, FOOD_RATE.shrimpShare);
+  if (sea.first) addFood('shrimp', sea.first, 'scoop');
+  if (sea.second) addFood('squid', sea.second, 'scoop');
+  const oy = countPairedScoop(locId, used, FOOD_RATE.oyBigShare);
+  if (oy.first) addFood('bigoy', oy.first, 'scoop');
+  if (oy.second) addFood('rockoy', oy.second, 'scoop');
 }
 export function rollAma() {
   if (D.isTut() || Math.random() >= FOOD_RATE.amaSauce) return;
