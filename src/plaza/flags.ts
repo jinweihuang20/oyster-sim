@@ -89,7 +89,7 @@ export const FLAG_RENDER_CAP = 48;
 
 export const FLAG_ERR_ZH: Record<string, string> = {
   bounds: '這裡超出廣場範圍',
-  pile: '不能插在蚵堆上',
+  pile: '蚵堆旁邊不能插旗，換個地方吧',
   seat: '不能插在座位上',
   stall: '不能插在攤位上',
   walkway: '不能插在主要走道上',

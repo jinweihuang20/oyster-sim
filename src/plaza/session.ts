@@ -36,6 +36,7 @@ import { achCheck, achS } from '../meta/achievements';
 import { parseCosmetics } from './cosmetics';
 import { apoLine } from '../shop/apoTalk';
 import { clipFlagText, flagErrText, flagPlantPos, flagSlowText, type PlazaFlagState } from './flags';
+import { flagSpotErr } from './flagSpot';
 import { pileDiffOf, pileDiffName, parsePileDiffs, weightsFor, PILE_DIFF_MIXED } from './pileDiff';
 
 export type PlazaDeps = {
@@ -1967,9 +1968,36 @@ export async function plazaTryRemoveFlag() {
 function syncFlagBtn() {
   const show = active && flagOk && !seated && !netDown && !!deps?.ownsFlag?.();
   if (show) ensureFlagBtn();
-  const b = document.getElementById('flagBtn');
+  const b = document.getElementById('flagBtn') as HTMLButtonElement | null;
   if (b) b.classList.toggle('on', show);
   document.getElementById('flagPullBtn')?.classList.toggle('on', show);
+  syncFlagBtnSpot();
+}
+
+/** 面前半步若在禁插區（含蚵堆周圍），插旗鈕維持原位但停用，並寫上原因 */
+function syncFlagBtnSpot() {
+  const b = document.getElementById('flagBtn') as HTMLButtonElement | null;
+  if (!b) return;
+  const show = b.classList.contains('on');
+  if (!show || !deps || seated) {
+    b.disabled = false;
+    b.removeAttribute('title');
+    b.setAttribute('aria-label', '插旗');
+    return;
+  }
+  const feet = deps.getWalkXZ();
+  const p = flagPlantPos(feet.x, feet.z, deps.getYaw());
+  const err = flagSpotErr(p.x, p.z);
+  if (err) {
+    const tip = flagErrText(err);
+    b.disabled = true;
+    b.title = tip;
+    b.setAttribute('aria-label', `插旗，${tip}`);
+  } else {
+    b.disabled = false;
+    b.removeAttribute('title');
+    b.setAttribute('aria-label', '插旗');
+  }
 }
 
 /* ───────── 漁獲展示板（步道東側沙地） ───────── */
@@ -2066,11 +2094,13 @@ async function plantMyFlag() {
   if (!client.connected) { deps.toast(flagErrText('no_conn'), '#ffb08a'); return; }
   if (seated) { deps.toast(flagErrText('seated'), '#ffb08a'); return; }
   if (plantBusy) return;
+  const feet = deps.getWalkXZ();
+  const yaw = deps.getYaw();
+  const p = flagPlantPos(feet.x, feet.z, yaw);
+  const localErr = flagSpotErr(p.x, p.z);
+  if (localErr) { deps.toast(flagErrText(localErr), '#ffb08a'); return; }
   plantBusy = true;
   try {
-    const feet = deps.getWalkXZ();
-    const yaw = deps.getYaw();
-    const p = flagPlantPos(feet.x, feet.z, yaw);
     // 不帶文字：伺服器會保留已儲存的旗面文字（避免被名字蓋回去）
     const text = myFlagText ?? '';
     let r = await client.plantFlag(p.x, p.z, yaw, text);
@@ -2083,6 +2113,8 @@ async function plantMyFlag() {
       await client.sync(now.x, now.z, yaw2, 'walk', deps.getBowlStock(), false, deps.getUmb(),
         lockLook ? 0 : (deps.getLookYaw?.() ?? 0), lockLook ? 0 : (deps.getPitch?.() ?? 0));
       const p2 = flagPlantPos(now.x, now.z, yaw2);
+      const err2 = flagSpotErr(p2.x, p2.z);
+      if (err2) { deps.toast(flagErrText(err2), '#ffb08a'); return; }
       r = await client.plantFlag(p2.x, p2.z, yaw2, text);
     }
     if (!r.ok) { deps.toast(flagSlowText(r.err, r.waitMs, 'plant'), '#ffb08a'); return; }
@@ -3306,6 +3338,7 @@ export function tickPlaza(dt: number) {
   if (!seated) plazaUpdateNear(p.x, p.z);
   else { nearShed = null; nearFood = false; nearFoodQ = false; }
   updateTrophyNear(p.x, p.z);
+  if (document.getElementById('flagBtn')?.classList.contains('on')) syncFlagBtnSpot();
   view?.setFoodStallActive(nearFood);
   foodQTick(p);
   cookTick();

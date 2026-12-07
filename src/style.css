@@ -2744,7 +2744,10 @@ body .clTabs button{
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 8px rgba(0,0,0,.2);
   z-index:var(--z-hud);pointer-events:auto
 }
-#flagBtn.on:active,#flagPullBtn.on:active{background:rgba(28,32,38,.75)!important}
+#flagBtn.on:active:not(:disabled),#flagPullBtn.on:active:not(:disabled){background:rgba(28,32,38,.75)!important}
+#flagBtn.on:disabled{
+  opacity:.55;filter:grayscale(.55);cursor:not-allowed;
+}
 #flagBtn .ic,#flagPullBtn .ic{flex:0 0 auto;width:18px;height:18px}
 .flagShop{margin:12px 0 8px;padding:12px 14px;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(22,28,36,.32)}
 .flagShop .flagLead{margin:6px 0 10px;font-size:13px;line-height:1.45;opacity:.88}
