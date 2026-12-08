@@ -380,6 +380,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     grantMoney: (n, via) => D?.grantMoney?.(n, via), getMoney: () => D?.getMoney?.() ?? 0, spendMoney: (n, via) => D?.spendMoney?.(n, via) ?? false,
     fineMoney: (n, via) => D?.fineMoney?.(n, via) ?? 0, kits: () => D?.rackKits?.() ?? 0, addKits: d => D?.addRackKits?.(d),
     players: () => D?.view()?.remoteList() ?? EMPTY_RADAR_PLAYERS,
+    boats: () => boats,
     surge: () => surgeRadars(),
   }, ui!.root);
   openFish({

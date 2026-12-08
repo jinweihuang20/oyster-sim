@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { toast, toastTop } from '../../ui/dom';
 import { rewardToast } from '../../ui/rewardToast';
-import { PB, distToLand, pierNearest, hullPts } from './boatLogic';
+import { PB, pierNearest, hullPts } from './boatLogic';
 import type { PlazaSea } from './boatScene';
 import type { BoatNet } from './boatNet';
 import {
@@ -14,6 +14,7 @@ import {
 } from './rackLogic';
 import { RACK_BEACON, RACK_RADAR, rackBeaconState, rackRadarCovered, buildRadarMarks, paintRackRadar, type RadarPlayer } from './rackRadar';
 import { beyondFogFar, fogDrawRange } from '../fogCull';
+import { planRackPlace, placeWhyText, RACK_PLACE, type PlacePlan } from './rackPlace';
 
 export type RackBoat = { id: number; x: number; z: number; h: number; v: number };
 export type RackCtx = {
@@ -25,6 +26,8 @@ export type RackCtx = {
   myBoat: () => RackBoat | null;
   mySeat: () => number;
   localOnly: () => boolean;
+  /** 海面上所有的船（含自己坐的）：預判放蚵棚會不會壓到船；沒有＝只看自己坐的船＋大船停泊位 */
+  boats?: () => readonly { id: number; x: number; z: number; h: number }[];
   /** 魚群湧現（surgeView.ts）：雷達上畫範圍；沒有＝null */
   surge?: () => { x: number; z: number; r: number; warn: boolean } | { x: number; z: number; r: number; warn: boolean }[] | null;
   splash: (x: number, z: number, k: number) => void;
@@ -60,7 +63,7 @@ const loads = new Map<number, number>();
 let ok = false;
 let holding = false, haulT = 0, busy = false, armSteal: { id: number; until: number } | null = null;
 const stealOk = new Set<number>();
-let ui: { bar: HTMLDivElement; haul: HTMLButtonElement; sell: HTMLButtonElement; place: HTMLButtonElement; up: HTMLButtonElement; cargo: HTMLDivElement; tag: HTMLDivElement; panel: HTMLDivElement; radar: HTMLDivElement; radarCv: HTMLCanvasElement } | null = null;
+let ui: { bar: HTMLDivElement; haul: HTMLButtonElement; sell: HTMLButtonElement; place: HTMLButtonElement; up: HTMLButtonElement; placeWhy: HTMLDivElement; placeWrap: HTMLDivElement; cargo: HTMLDivElement; tag: HTMLDivElement; panel: HTMLDivElement; radar: HTMLDivElement; radarCv: HTMLCanvasElement } | null = null;
 let panelRack = -1;
 /** 連按升級的排隊：每一下都排進去，一個一個送給伺服器（不會掉按、也不會一次扣兩次錢） */
 type UpJob = { id: number; line: number; cost: number };
@@ -77,10 +80,10 @@ const _p = new THREE.Vector3();
 const sNow = () => Date.now() + off;
 const money = (n: number) => `$${Math.round(n).toLocaleString('zh-TW')}`;
 const ERR: Record<string, string> = {
-  far: '離蚵棚太遠，再靠近一點', fast: '船太快了，慢下來才拉得到', empty: '這座還沒長出蚵串', full: '船貨滿了，先回碼頭卸貨', slow: '',
+  far: '離蚵棚太遠，再靠近一點', fast: '船太快了，慢下來才拉得到', empty: '這座還沒長出蚵串', full: '船貨滿了，先回碼頭卸貨', slow: '放太快了，稍等幾秒再放',
   not_on_boat: '要在船上才行', far_dock: '靠近碼頭再卸貨', daily_cap: '今天賣太多了，明天再來', own_max: '你的私人蚵棚已經放滿了',
   sea_full: '海上蚵棚太多了，先收掉一座', near_land: '離碼頭／岸邊太近，往外海開一點', near_rack: '離別的蚵棚太近，換個地方', edge: '太靠海的邊邊了', near_boat: '旁邊有船擋著，換個地方再放',
-  not_owner: '這不是你的蚵棚', max: '已經升到最高級了', stale: '等級剛剛變了，再按一次', gone: '這座蚵棚不見了', old_server: '伺服器還沒更新', offline: '還沒連上線',
+  not_owner: '這不是你的蚵棚', db: '存檔失敗，請稍後再試', fail: '連線不穩，請稍後再試', max: '已經升到最高級了', stale: '等級剛剛變了，再按一次', gone: '這座蚵棚不見了', old_server: '伺服器還沒更新', offline: '還沒連上線',
 };
 const err = (e?: string, d = '做不到') => (e != null && e in ERR ? ERR[e] : d);
 
@@ -97,6 +100,10 @@ export function openRacks(ctx: RackCtx, root: HTMLElement) {
   const haul = mk('boatHaul', ICON.haul, '拉蚵串', 'R');
   const sell = mk('boatSell', ICON.sell, '卸貨賣錢');
   const place = mk('boatPlace', ICON.place, '放蚵棚');
+  // 放不了的原因：貼在「放蚵棚」鈕正上方的小字（絕對定位，不會推動其他按鈕）
+  const placeWhy = document.createElement('div'); placeWhy.id = 'rackPlaceWhy';
+  const placeWrap = document.createElement('div'); placeWrap.className = 'rackPlaceWrap';
+  place.replaceWith(placeWrap); placeWrap.append(placeWhy, place);
   const up = mk('boatRackUp', ICON.up, '升級蚵棚');
   const cargoEl = document.createElement('div'); cargoEl.id = 'boatCargo';
   const tag = document.createElement('div'); tag.id = 'rackTag';
@@ -111,10 +118,10 @@ export function openRacks(ctx: RackCtx, root: HTMLElement) {
   for (const b of [haul, sell, place, up]) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
   panel.addEventListener('pointerdown', e => e.stopPropagation());
   root.append(bar, cargoEl, tag, panel, radar);
-  ui = { bar, haul, sell, place, up, cargo: cargoEl, tag, panel, radar, radarCv };
+  ui = { bar, haul, sell, place, up, placeWhy, placeWrap, cargo: cargoEl, tag, panel, radar, radarCv };
 }
 export function closeRacks() {
-  ui?.bar.remove(); ui?.cargo.remove(); ui?.tag.remove(); ui?.panel.remove(); ui?.radar.remove(); ui = null;
+  ui?.bar.remove(); ui?.placeWhy.remove(); ui?.cargo.remove(); ui?.tag.remove(); ui?.panel.remove(); ui?.radar.remove(); ui = null;
   document.body.classList.remove('rackPanelOpen');
   C = null; racks = []; holding = false; radarT = 0; clearUpQ();
 }
@@ -234,6 +241,9 @@ async function sellCargo() {
 async function placeRack() {
   const n = C?.net(); if (!n || busy || !C) return;
   if ((C.kits?.() ?? 0) < 1) { toast('先到雜貨店買「蚵棚」', '#ffb08a'); return; }
+  // 按鈕是灰的（放不了）：直接說原因，不送伺服器
+  const plan = placePlan(C.myBoat());
+  if (plan && !plan.ok) { toast(placeWhyText(plan.err, plan.short, ownMaxOf()), '#ffb08a', 2); return; }
   busy = true;
   const r = await n.rackPlace().finally(() => { busy = false; });
   if (!r.ok || !r.rack) { toast(err(r.err, '這裡放不下'), '#ffb08a'); return; }
@@ -370,6 +380,16 @@ export function tickRacks(dt: number, cam: THREE.Camera) {
   syncRackUi(cam, b, now);
   syncRadar(dt, b, now);
 }
+const ownMaxOf = () => (cfg.ownMax > 0 ? cfg.ownMax : RACK_PLACE.ownMax);
+/** 預判放蚵棚：用伺服器 RackPlace 同一套規則（見 rackPlace.ts） */
+function placePlan(b: RackBoat | null): PlacePlan | null {
+  if (!b || !C) return null;
+  const boats = C.boats?.() ?? [b];
+  const own = racks.filter(r => isMine(r, me)).length;
+  const priv = racks.filter(r => isPrivate(r)).length;
+  return planRackPlace(b, racks, boats, own, priv, { ownMax: ownMaxOf(), privTotalMax: RACK_PLACE.privTotalMax });
+}
+
 function syncRackUi(cam: THREE.Camera, b: RackBoat | null, now: number) {
   if (!ui || !C) return;
   const on = !!b && ok && !C.localOnly();
@@ -388,10 +408,18 @@ function syncRackUi(cam: THREE.Camera, b: RackBoat | null, now: number) {
   const p = b ? pierNearest(b.x, b.z) : null;
   ui.sell.classList.toggle('on', on && cargo > 0 && !!p && Math.hypot(p.x - b!.x, p.z - b!.z) <= RACK.sellR);
   const kits = C.kits?.() ?? 0;
-  const canPlace = on && kits > 0 && !tr && !!b && Math.abs(b.v) <= RACK.haulMaxV && distToLand(b.x, b.z) >= RACK.placeLand && (!nearRack || nearRack.dist >= RACK.placeApart)
-    && racks.filter(r => isMine(r, me)).length < cfg.ownMax;
-  ui.place.classList.toggle('on', canPlace);
-  if (canPlace) { const l = ui.place.querySelector('.lbl')!; const s = `放蚵棚（剩 ${kits}）`; if (l.textContent !== s) l.textContent = s; }
+  // 跟伺服器同一套規則預判（看蚵棚要放的位置，不是船中心）
+  const showPlace = on && kits > 0 && !!b;
+  const plan = showPlace ? placePlan(b) : null;
+  const canPlace = !!plan?.ok;
+  ui.place.classList.toggle('on', showPlace);
+  ui.placeWrap.classList.toggle('on', showPlace);
+  ui.place.classList.toggle('dis', showPlace && !canPlace);
+  ui.place.setAttribute('aria-disabled', showPlace && !canPlace ? 'true' : 'false');
+  if (showPlace) { const l = ui.place.querySelector('.lbl')!; const t = `放蚵棚（剩 ${kits}）`; if (l.textContent !== t) l.textContent = t; }
+  const why = plan && !plan.ok ? placeWhyText(plan.err, plan.short, ownMaxOf()) : '';
+  if (ui.placeWhy.textContent !== why) ui.placeWhy.textContent = why;
+  ui.placeWhy.classList.toggle('on', !!why);
   const mine = on ? myRackNear() : null;
   ui.up.classList.toggle('on', !!mine);
   if (panelRack >= 0 && !mine) closePanel();
