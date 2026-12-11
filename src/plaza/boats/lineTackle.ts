@@ -13,7 +13,7 @@ import { isLure, type Gear, type ItemKey, type LureKey } from './fishLogic';
  * - 米諾 7–12（入門常 9）／鐵板魚型 6–7／軟蟲 3–4"（約 8–10）／波趴 9–12
  * - 大鉛筆／GT stickbait 16–22／船拖裙尾整體約 15–20／慢搖鐵板 150–200g 約 10–12
  * - 大號木蝦 3.5# 約 10.5–13.5／VIB 約 6.5／深潛胖子約 7–8／飛魚假餌約 14–18
- * - 夜光／日光大物鐵板取偏長約 12–15／鯛魚頭＋裙約 8–12／小透抽軟餌約 10–12
+ * - 夜光／日光大物鐵板取偏長約 12–15／鯛魚頭＋裙約 8–12／小透抽軟餌約 10–12／大型仿生軟餌約 15–22
  * - 餌：蚵肉塊約 3–4、蝦約 5–8、沙蟲整條約 10–15、魷魚條約 8–10、整尾鯖約 20–25
  */
 export const TACKLE_REAL_CM: Record<TackleKey, number> = {
@@ -21,7 +21,7 @@ export const TACKLE_REAL_CM: Record<TackleKey, number> = {
   minnow: 9, jig: 7, soft: 10, popper: 11,
   stickbait: 18, trollskirt: 20, slowjig: 12, egi: 12,
   vib: 7, tairubber: 10, deepcrank: 7.5, squidjig: 11,
-  glowjig: 14, flyfish: 16, sunjig: 14,
+  glowjig: 14, flyfish: 16, sunjig: 14, swimbait: 18,
 };
 
 /** 實長→畫面：約 1.8 倍，比例照真實；2.8 偏大，純 1:1 又太遠看不見 */

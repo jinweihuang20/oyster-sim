@@ -24,7 +24,7 @@ describe('圖鑑排序：普通 → 稀有 → 傳說 → 巨物', () => {
     for (let i = 1; i < cards.length; i++) expect(cards[i].tier).toBeGreaterThanOrEqual(cards[i - 1].tier);
     for (const c of cards) expect(c.tier).toBe(FISH_SPECIES.find(s => s.id === c.id)!.tier);
     const count = [0, 1, 2, 3].map(t => cards.filter(c => c.tier === t).length);
-    expect(count).toEqual([13, 17, 19, 16]);
+    expect(count).toEqual([17, 22, 25, 21]);
     // 同一級照 FISH_SPECIES 順序（例：普通的韓國魚在小石斑之後、嘉鱲之前）
     for (const t of [0, 1, 2, 3]) expect(cards.filter(c => c.tier === t).map(c => c.id)).toEqual(FISH_SPECIES.filter(s => s.tier === t).map(s => s.id));
     expect(cards.slice(0, 10).map(c => c.id)).toEqual(['kurodai', 'kisu', 'aigo', 'aji', 'hata', 'isaki', 'hanguoyu', 'madai', 'bora', 'fugu']);

@@ -103,8 +103,8 @@ describe('4 種新假餌：顫泳餌、鯛魚頭、深潛胖胖餌、小透抽�
     }
     const html = fishShopHtml({ money: 99_999, meds: {} }, { rod: '<svg></svg>', bait: '<svg></svg>', lure: '<svg></svg>' }, { qtyHtml: () => '', px: (_k, b) => b, pxHtml: (_k, b) => `$${b}`, pxCd: () => '' });
     for (const n of ['顫泳餌', '鯛魚頭', '深潛胖胖餌', '小透抽軟餌']) expect(html).toContain(n);
-    expect(TACKLE_KEYS.filter(k => (LURE_KEYS as readonly string[]).includes(k))).toHaveLength(15);
-    expect((html.match(/data-tk="/g) ?? []).length).toBe(19);
+    expect(TACKLE_KEYS.filter(k => (LURE_KEYS as readonly string[]).includes(k))).toHaveLength(16);
+    expect((html.match(/data-tk="/g) ?? []).length).toBe(20);
     const sz = (k: string) => { const g = buildTackleGeometry(k)!; const v = g.boundingBox!.getSize(new THREE.Vector3()); g.dispose(); return v; };
     // 顫泳餌側扁（高比寬多）、胖胖餌圓胖（比米諾高）、布捲細長
     expect(sz('vib').y).toBeGreaterThan(sz('vib').z * 1.5);
@@ -172,7 +172,7 @@ describe('12 種新魚（第 25～36 號）', () => {
     expect(z1 - z0).toBeGreaterThan((y1 - y0) * 1.2); g.dispose();
   });
   it('章魚、大王烏賊是頭足類：中魚和拉上來都噴墨', () => {
-    expect(SQUID_SP).toEqual(['aoriika', 'kouika', 'tako', 'daiouika']);
+    expect(SQUID_SP).toEqual(['aoriika', 'kouika', 'tako', 'daiouika', 'yariika']);
     for (const id of ['tako', 'daiouika', 'aoriika', 'kouika']) expect(isSquidSp(id)).toBe(true);
     for (const id of NEW_SP.filter(x => x !== 'tako' && x !== 'daiouika')) expect(isSquidSp(id)).toBe(false);
     const fx = makeFishFx(new THREE.Group());

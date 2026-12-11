@@ -1,5 +1,5 @@
 /**
- * 雜貨店「釣具」商品的 3D 模型：餌（蝦仔、沙蟲、魷魚條、蚵仔肉、整尾鯖魚）和 15 種路亞假魚。
+ * 雜貨店「釣具」商品的 3D 模型：餌（蝦仔、沙蟲、魷魚條、蚵仔肉、整尾鯖魚）和 16 種路亞假魚。
  * 參考實物照片做低面數造型：一個商品＝一個 BufferGeometry（頂點色、平面著色、一次 draw call），
  * 頭朝 +x、上方 +y，建好後置中、最長邊縮成 1，縮圖鏡頭直接看 +z 側面。
  * 只用 three，不碰 DOM，可以直接在 vitest 裡建。
@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { BaitKey, LureKey } from '../plaza/boats/fishLogic';
 
 export type TackleKey = BaitKey | LureKey;
-export const TACKLE_KEYS: readonly TackleKey[] = ['oyster', 'shrimp', 'worm', 'squid', 'minnow', 'jig', 'soft', 'popper', 'stickbait', 'trollskirt', 'slowjig', 'egi', 'vib', 'tairubber', 'deepcrank', 'squidjig', 'mackerel', 'glowjig', 'flyfish', 'sunjig'];
+export const TACKLE_KEYS: readonly TackleKey[] = ['oyster', 'shrimp', 'worm', 'squid', 'minnow', 'jig', 'soft', 'popper', 'stickbait', 'trollskirt', 'slowjig', 'egi', 'vib', 'tairubber', 'deepcrank', 'squidjig', 'mackerel', 'glowjig', 'flyfish', 'sunjig', 'swimbait'];
 
 type V = [number, number, number];
 
@@ -384,6 +384,33 @@ function buildFlyFish(T: Tris) {
   line(T, [[0.47, 0, 0], [0.54, 0.01, 0]], 0.008, 0xdde4ea);
   hook(T, [-0.3, -0.05, 0], [-1, -0.3, 0], [0, -1, 0], 0.16, 0.01);
 }
+function buildSwimbait(T: Tris) {
+  // 仿生大軟魚：真魚比例的軟身（橄欖綠背、銀側、細點，三道軟關節），身體微微 S 形擺動，尾端一片直立的大槳形尾，肚子下一組三本鉤
+  const prof = [[0, 0.012, 0.01], [0.07, 0.075, 0.055], [0.3, 0.105, 0.07], [0.62, 0.085, 0.056], [0.86, 0.04, 0.028], [1, 0.026, 0.018]];
+  const N = 28, pts: V[] = [];
+  for (let i = 0; i <= N; i++) { const t = i / N; pts.push([0.42 - t * 0.78, -0.01 * Math.sin(t * Math.PI), 0.045 * Math.sin(t * Math.PI * 1.4 - 0.3) * t]); }
+  tube(T, pts, t => lerpProf(prof, t), 14, (t, vm, i, j) => {
+    if (i === 12 || i === 19) return vm > 0.4 ? 0x4a5c32 : vm > -0.45 ? 0xaab4b8 : 0xe2e4e2;
+    if (vm > 0.4) return hash(i, j) > 0.85 ? 0x3a4a26 : 0x56693a;
+    if (vm > -0.45) return hash(i, j) > 0.82 ? 0xf2f6f8 : vm > 0.1 ? 0xa8b4a8 : 0xbcc8cc;
+    return 0xeef0ee;
+  });
+  // 鰓蓋紅線、眼
+  for (const s of [1, -1]) T.tri([0.31, 0.07, s * 0.06], [0.28, -0.06, s * 0.062], [0.27, 0.0, s * 0.068], 0xc4503a);
+  eyes(T, 0.36, 0.02, 0.045, 0.026, 0xe8c040);
+  // 胸鰭、背鰭（軟膠）
+  for (const s of [1, -1]) T.poly([[0.25, -0.03, s * 0.06], [0.17, -0.05, s * 0.11], [0.14, -0.03, s * 0.065]], 0xa8b4a0);
+  T.poly([[0.12, 0.095, 0], [0.04, 0.15, 0], [-0.04, 0.09, 0]], 0x4a5a32);
+  // 尾柄＋大槳形尾：直立的厚片，往側邊偏一點（游動中）
+  const tl = pts[N], tz = tl[2];
+  const pad: V[] = []; for (let k = 0; k <= 10; k++) { const a = -Math.PI / 2 + (k / 10) * Math.PI; pad.push([tl[0] - 0.06 - Math.cos(a) * 0.045, Math.sin(a) * 0.085, tz + 0.015]); }
+  for (const dz of [0.006, -0.006]) {
+    const fan: V[] = [[tl[0] + 0.01, 0, tz + dz], ...pad.map(p => [p[0], p[1], p[2] + dz] as V)];
+    T.poly(fan, dz > 0 ? 0x56693a : 0x4a5c32);
+  }
+  ring(T, [0.4, 0.065, 0], [0, 0, 1], 0.016, 0.005, STEEL_D);
+  treble(T, [0.1, -0.11, 0], 0.13, 0.008);
+}
 function buildMackerel(T: Tris) {
   // 整尾鯖魚餌：一整條鯖魚，綠藍背上黑色波浪虎紋、銀白肚，叉尾，大鉤從頭穿出
   const prof = [[0, 0.01, 0.008], [0.08, 0.06, 0.045], [0.32, 0.085, 0.06], [0.75, 0.05, 0.035], [0.92, 0.018, 0.014], [1, 0.012, 0.01]];
@@ -398,7 +425,7 @@ const BUILD: Record<TackleKey, (T: Tris) => void> = {
   minnow: buildMinnow, jig: buildJig, soft: buildSoft, popper: buildPopper,
   stickbait: buildStickbait, trollskirt: buildTrollSkirt, slowjig: buildSlowJig, egi: buildEgi,
   vib: buildVib, tairubber: buildTaiRubber, deepcrank: buildDeepCrank, squidjig: buildSquidJig,
-  mackerel: buildMackerel, glowjig: buildGlowJig, flyfish: buildFlyFish, sunjig: buildSunJig,
+  mackerel: buildMackerel, glowjig: buildGlowJig, flyfish: buildFlyFish, sunjig: buildSunJig, swimbait: buildSwimbait,
 };
 
 /** 產生一個釣具的幾何（置中、最長邊＝1）；不認得的 key 回 null */

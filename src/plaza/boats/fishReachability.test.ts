@@ -67,7 +67,7 @@ describe('中魚條件可達性：邊界常數', () => {
     expect(FISH.lureCast.sunjig).toBe(42);
     expect(FISH.lureCast.glowjig).toBe(42);
     expect(FISH.lureCast.slowjig).toBe(42);
-    expect(TROLL_LURES).toEqual(['minnow', 'jig', 'trollskirt', 'stickbait', 'vib', 'deepcrank', 'flyfish']);
+    expect(TROLL_LURES).toEqual(['minnow', 'jig', 'trollskirt', 'stickbait', 'vib', 'deepcrank', 'flyfish', 'swimbait']);
     expect(TROLL_LURES).not.toContain('sunjig');
     expect(TROLL_LURES).not.toContain('slowjig');
     expect(TROLL_LURES).not.toContain('glowjig');
@@ -210,8 +210,8 @@ describe('中魚條件可達性：時段、潮汐、商店', () => {
     }
     for (const l of FISH.lures) expect(ids.has(l.id), l.k).toBe(true);
     expect(FISH.lures.some(l => l.k === 'sunjig' && l.price === 6800)).toBe(true);
-    expect(LURE_KEYS).toHaveLength(15);
-    expect(FISH_SPECIES).toHaveLength(65);
+    expect(LURE_KEYS).toHaveLength(16);
+    expect(FISH_SPECIES).toHaveLength(85);
     const needed = new Set<string>();
     for (const r of Object.values(FISH_REQ)) for (const k of r.items) needed.add(k);
     const have = new Set<string>([...FISH.baits.map(b => b.k), ...FISH.lures.map(l => l.k)]);

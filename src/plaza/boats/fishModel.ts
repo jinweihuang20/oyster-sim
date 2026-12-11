@@ -42,6 +42,14 @@ export const FISH_SPECIES: readonly FishSpInfo[] = [
   { id: 'ushizame', name: '公牛鯊', tier: 3 }, { id: 'shirowani', name: '錐齒鯊', tier: 3 },
   // 2026-12-06 魚群湧現限定 3 種（伺服器 FishReq MinV=4）：只在對應那一種湧現範圍內
   { id: 'muroaji', name: '四破', tier: 0 }, { id: 'binnaga', name: '長鰭鮪', tier: 2 }, { id: 'kurotogari', name: '絲鯊', tier: 3 },
+  // 2026-12-11 新魚種 20 種（伺服器 FishReq MinV=6）
+  { id: 'sabahii', name: '虱目魚', tier: 0 }, { id: 'izumidai', name: '吳郭魚', tier: 0 }, { id: 'saba', name: '青花魚', tier: 0 }, { id: 'mejina', name: '黑毛', tier: 0 },
+  { id: 'yariika', name: '透抽', tier: 1 }, { id: 'kawahagi', name: '剝皮魚', tier: 1 }, { id: 'tobiuo', name: '飛魚', tier: 1 },
+  { id: 'managatsuo', name: '白鯧', tier: 1 }, { id: 'budai', name: '鸚哥魚', tier: 1 },
+  { id: 'akamanbou', name: '月魚', tier: 2 }, { id: 'meganemochi', name: '蘇眉', tier: 2 }, { id: 'tarpon', name: '大眼海鰱', tier: 2 },
+  { id: 'sakatazame', name: '犁頭鰩', tier: 2 }, { id: 'onikamasu', name: '大魣', tier: 2 }, { id: 'oumugai', name: '鸚鵡螺', tier: 2 },
+  { id: 'hohojiro', name: '大白鯊', tier: 3 }, { id: 'nokogiriei', name: '鋸鰩', tier: 3 }, { id: 'sirakansu', name: '腔棘魚', tier: 3 },
+  { id: 'kagurazame', name: '六鰓鯊', tier: 3 }, { id: 'mitsukurizame', name: '哥布林鯊', tier: 3 },
 ];
 /** 稀有度名稱（0 普通、1 稀有、2 傳說、3 巨物） */
 export const FISH_TIER = ['普通', '稀有', '傳說', '巨物'] as const;
@@ -113,6 +121,26 @@ export const FISH_DESC: Record<string, string> = {
   muroaji: '細長近圓筒的紡錘形，藍綠色背、銀白肚子；鰓蓋上緣一個小黑點，背鰭和臀鰭後面各拖著一枚小小的離鰭，尾鰭深叉。',
   binnaga: '魚雷形的鮪魚，胸鰭特別長，一直長到第二背鰭後面；深藍背、銀白肚，背鰭後面一排小離鰭，尾鰭後緣有一道白邊。',
   kurotogari: '細長流線的鯊魚，背是帶一點銅色的深灰、肚子白；吻部圓長，胸鰭又長又窄，第二背鰭很小、後端拖著一條長尖角，皮膚摸起來滑得像絲。',
+  sabahii: '修長的紡錘形，全身亮銀色、背偏青灰；嘴小小的沒有牙，眼睛蓋著一層透明的脂眼瞼，尾鰭又大又深叉。',
+  izumidai: '側扁的橢圓身體，灰褐到橄欖色，身上幾條淡淡的暗色橫帶；背鰭前半是一排硬棘，尾鰭和背鰭後段帶紅邊。',
+  saba: '紡錘形，藍綠色的背上布滿黑色波浪斑紋，肚子銀白；兩個背鰭分得很開，後面一排小離鰭，尾鰭深叉。',
+  mejina: '橢圓側扁的身體，全身黑藍到灰黑色，眼睛帶一點藍綠；嘴小，尾鰭寬大、後緣微凹。',
+  yariika: '細長的半透明外套膜，像一支槍頭，尾端兩片菱形的鰭；身上布滿紅褐色小色點，觸腕細長。',
+  kawahagi: '側扁的菱形身體，嘴尖尖小小的；頭頂一根可以豎起來的硬棘，皮膚粗糙像砂紙，灰褐色帶深色斑點。',
+  tobiuo: '細長的魚雷形，背深藍、肚子銀白；胸鰭大到像一對翅膀，尾鰭下葉比上葉長。',
+  managatsuo: '扁圓像一片銀盤，全身閃著淡淡的銀灰色；嘴小、頭圓，背鰭和臀鰭像鐮刀，尾鰭深叉、下葉較長。',
+  budai: '粗壯的長橢圓身體，藍綠色鑲著粉紅色的鱗片邊；牙齒合成一片像鸚鵡嘴的硬喙，尾鰭新月形。',
+  akamanbou: '又圓又扁的大圓盤，鐵灰藍的身上散著白色小點；嘴、眼圈和所有的鰭都是鮮豔的朱紅色。',
+  meganemochi: '巨大的隆頭魚，額頭隨年紀鼓成一大塊；藍綠色的身上布滿細細的波浪紋，眼睛後面兩條深色線，厚唇。',
+  tarpon: '修長的大魚，全身覆蓋一片片像銀幣一樣大的鱗片；嘴往上翹，背鰭最後一根軟條拉得又細又長。',
+  sakatazame: '前半身像一片扁平的鏟子，後半身卻是鯊魚的樣子；沙褐色的背上散著白色小點，兩個背鰭又高又尖。',
+  onikamasu: '巨大版的金梭魚，細長的銀灰身體上散著黑色斑點，尾巴附近有一排斜紋；下巴突出、滿口利牙。',
+  oumugai: '一個捲成圓盤的殼，乳白色底上一條條橘褐色的火焰紋；殼口伸出一圈短短的觸手和一片肉質的頭罩。',
+  hohojiro: '巨大粗壯的魚雷形鯊魚，背灰、肚子雪白，兩色分界清楚；尖錐形的吻，三角形的鋸齒利牙，新月形尾鰭。',
+  nokogiriei: '扁平修長的鰩，頭前面伸出一支長長的扁平鋸子，兩側一排排利齒；背上兩個高聳的背鰭，像鯊魚一樣的尾巴。',
+  sirakansu: '粗壯的古老魚類，深藍到藍黑色的身上散著白色斑塊；胸鰭和腹鰭長在肉質的柄上像四隻腳，尾鰭中間多一小片。',
+  kagurazame: '粗壯的大鯊魚，背褐灰、眼睛螢光綠；兩側各有六道鰓裂，只有一個靠近尾巴的背鰭，尾鰭上葉很長。',
+  mitsukurizame: '粉紅色的鬆軟身體，額頭伸出一片又長又扁的吻；嘴巴能整個往前彈出，露出一排排細長的尖牙，尾鰭上葉很長。',
 };
 
 /** 用照片顯示的魚（不建 3D 模型）；Vite 會把路徑編成對應 base（正式／預覽）的 URL */
@@ -123,7 +151,15 @@ export const isPhotoFish = (id: string) => !!FISH_PHOTO[id];
 
 type Prof = readonly (readonly [number, number, number, number?])[]; // [t, 半高, 半寬, 中心 y]
 type Fin = { t0: number; t1: number; h: number; shape: 'spiny' | 'soft' | 'falcate' | 'sail' | 'low' | 'ribbon'; col: number; spots?: number };
-type Tail = { kind: 'fork' | 'lunate' | 'round' | 'trunc' | 'shark' | 'clavus' | 'thresher' | 'none'; len: number; span: number; col: number; edge?: number; /** 水平的尾鰭（比目魚這種平躺的魚） */ flat?: boolean };
+type Tail = {
+  kind: 'fork' | 'lunate' | 'round' | 'trunc' | 'shark' | 'clavus' | 'thresher' | 'triple' | 'none'; len: number; span: number; col: number; edge?: number;
+  /** 水平的尾鰭（比目魚這種平躺的魚） */ flat?: boolean;
+  /** 叉尾下葉的長度倍數（飛魚、白鯧下葉比較長） */ lowerLobe?: number;
+};
+/** 扇形的成對大鰭（飛魚的翅膀）：從身體 (t, v) 往後、往外張開 */
+type FanFin = { t: number; v: number; len: number; col: number; ray: number; /** 往上翹多少（0＝水平張開） */ tilt: number; /** 張開的角度範圍（0＝貼著往後、1.57＝正側面） */ open: [number, number] };
+/** 肉質柄鰭（腔棘魚）：先長出一段肉柄，末端再接一片槳形鰭；paired＝左右成對，否則長在背／腹中線 */
+type LobeFin = { t: number; v: number; len: number; col: number; flesh: number; paired: boolean };
 type Paint = (t: number, v: number, r: number) => number;
 type Spec = {
   /** 尾鰭佔全長多少 */
@@ -141,7 +177,7 @@ type Spec = {
   /** 稜鱗線（側線後段的硬鱗）顏色 */
   scutes?: number;
   /** 頭足類的側鰭（水平、左右各一片）：ruffle＝邊緣波浪數 */
-  sideFin?: { t0: number; t1: number; w: number; col: number; edge?: number; ruffle?: number; oval?: boolean };
+  sideFin?: { t0: number; t1: number; w: number; col: number; edge?: number; ruffle?: number; oval?: boolean; /** 菱形鰭（透抽）：最寬處在鰭長的哪裡（0～1） */ rhomb?: number };
   /** 頭足類的腕（n 隻）＋2 隻觸腕（從身體尾端往後拖；tent 0＝沒有觸腕）；spread＝腕往四周散開多少（章魚）、seg＝每隻幾段 */
   arms?: { n: number; len: number; tent: number; col: number; tip: number; th: number; spread?: number; seg?: number };
   /** 河豚的刺：在 t0～t1 之間隨機長 n 根小錐 */
@@ -152,8 +188,18 @@ type Spec = {
   hammer?: { span: number; len: number; col: number; under: number };
   /** 大王具足蟲的腳：身體底下左右各 n 隻往外撐的細腳 */
   legs?: { n: number; len: number; col: number };
-  /** 外露的牙：從吻端往前斜出（錐齒鯊、赤筆的犬齒） */
-  teeth?: { n: number; len: number; col: number };
+  /** 外露的牙：從吻端往前斜出（錐齒鯊、赤筆的犬齒）；t／y＝牙根在身體哪裡（預設吻端） */
+  teeth?: { n: number; len: number; col: number; t?: number; y?: number };
+  /** 扇形大鰭（飛魚的胸鰭、腹鰭） */
+  fans?: FanFin[];
+  /** 鸚哥魚的鳥喙：吻端上下兩片癒合的齒板 */
+  beak?: number;
+  /** 肉質柄鰭（腔棘魚） */
+  lobes?: LobeFin[];
+  /** 往前伸的扁平吻：鋸鰩的鋸子（teeth＝每邊幾顆齒）、哥布林鯊的刀形吻；y＝從頭的哪個高度伸出（身體半高的倍數） */
+  rostrum?: { len: number; w0: number; w1: number; th: number; col: number; under: number; y: number; teeth?: number; tooth?: number };
+  /** 鸚鵡螺的螺旋殼：(x, y) 是螺旋中心（未正規化的座標），r＝殼口那一圈的半徑，grow＝每轉一圈放大幾倍 */
+  shell?: { x: number; y: number; r: number; grow: number; turns: number; end: number; width: number; col: number; stripe: number; inner: number };
 };
 
 // ---------- 顏色小工具 ----------
@@ -893,6 +939,285 @@ S.kurotogari = {
   teeth: undefined,
   paint: (t, v) => { if (v < -0.22) return 0xf0f0ee; let c = shade(0x4a4850, 0xb4b0aa, -0.05, 0.24)(v); if (v > 0.1 && t > 0.1 && t < 0.85) c = mix(c, 0x6a5a48, 0.18); return c; },
 };
+// ---- 2026-12-11 新魚種 20 種 ----
+// 虱目魚：修長紡錘形、小嘴、大眼（脂眼瞼）；橄欖藍灰背、亮銀身；單一三角背鰭在身體中段；尾鰭又大又深叉
+S.sabahii = {
+  tailLen: 0.25, prof: [[0, 0.008, 0.006, -0.003], [0.1, 0.06, 0.04, 0], [0.38, 0.098, 0.055, 0.004], [0.72, 0.062, 0.034, 0], [1, 0.02, 0.015, 0]],
+  dorsal: [{ t0: 0.4, t1: 0.53, h: 0.1, shape: 'falcate', col: 0x8a98a2 }], anal: [{ t0: 0.78, t1: 0.88, h: 0.035, shape: 'falcate', col: 0xd0d8dc }],
+  pect: { t: 0.2, len: 0.1, col: 0xa8b4bc, v: -0.55 }, pelv: { t: 0.5, len: 0.07, col: 0xd8dee2 },
+  tail: { kind: 'fork', len: 0.23, span: 0.21, col: 0x9aa6b0, edge: 0x6a7680 }, eye: { t: 0.07, v: 0.22, r: 0.026, iris: 0xe6ecf0 },
+  paint: (t, v) => { let c = shade(0x5e7482, 0xeef2f4, 0.25, 0.3)(v); if (t < 0.12 && v > -0.4) c = mix(c, 0xc8d4dc, 0.35); return c; },
+};
+// 吳郭魚（尼羅口孵魚）：體高側扁、厚唇；灰橄欖色、淡淡的暗色橫帶；長背鰭有黑白小斑紋；喉部和胸鰭帶紅；尾鰭截形、一條條暗色直紋
+S.izumidai = {
+  tailLen: 0.17, prof: [[0, 0.022, 0.014, -0.016], [0.08, 0.1, 0.045, 0], [0.32, 0.165, 0.06, 0.012], [0.65, 0.13, 0.05, 0.004], [0.9, 0.06, 0.025, 0], [1, 0.05, 0.02, 0]],
+  dorsal: [{ t0: 0.2, t1: 0.6, h: 0.08, shape: 'spiny', col: 0x6e7670, spots: 0x464c48 }, { t0: 0.6, t1: 0.88, h: 0.1, shape: 'soft', col: 0x7e867e, spots: 0xd8dcd4 }],
+  anal: [{ t0: 0.64, t1: 0.88, h: 0.085, shape: 'soft', col: 0x6a706c, spots: 0xc8ccc4 }],
+  pect: { t: 0.27, len: 0.14, col: 0xd89088 }, pelv: { t: 0.3, len: 0.12, col: 0x4e5458 },
+  tail: { kind: 'trunc', len: 0.17, span: 0.13, col: 0x737b74 }, eye: { t: 0.1, v: 0.35, r: 0.028, iris: 0xd8c070 },
+  paint: (t, v) => {
+    if (t < 0.03 && v < 0.2) return 0x8a7a78; // 厚唇
+    let c = shade(0x6e7a70, 0xdcdcd0, -0.25, 0.45)(v);
+    if (t > 0.18 && t < 0.95 && v > -0.5 && Math.sin((t - 0.18) * Math.PI * 2 / 0.1) > 0.6) c = mix(c, 0x3e4640, 0.3);
+    if (t < 0.24 && v < -0.2) c = mix(c, 0xd88a80, 0.45);
+    if (((t * 30) % 1) < 0.12 && v > -0.6) c = mix(c, 0x4a524c, 0.18);
+    return c;
+  },
+};
+// 青花魚（白腹鯖）：魚雷形；藍綠背上密密的暗色波浪斜紋、銀白肚；兩個背鰭分得很開，後面一排小離鰭；尾深叉
+S.saba = {
+  tailLen: 0.18, prof: [[0, 0.008, 0.006, -0.004], [0.1, 0.062, 0.046, 0], [0.38, 0.096, 0.07, 0], [0.72, 0.058, 0.044, 0], [0.95, 0.013, 0.015, 0], [1, 0.011, 0.013, 0]],
+  dorsal: [{ t0: 0.28, t1: 0.42, h: 0.055, shape: 'spiny', col: 0x5a6c66 }, { t0: 0.56, t1: 0.63, h: 0.04, shape: 'falcate', col: 0x9aa47a }],
+  anal: [{ t0: 0.6, t1: 0.66, h: 0.035, shape: 'falcate', col: 0xd8dcd4 }],
+  pect: { t: 0.22, len: 0.09, col: 0x3e4e52 }, pelv: { t: 0.27, len: 0.05, col: 0xe0e4e0 },
+  tail: { kind: 'fork', len: 0.18, span: 0.15, col: 0x34444a }, eye: { t: 0.075, v: 0.3, r: 0.026, iris: 0xe2e6e2 },
+  finlets: { n: 5, col: 0x7a8a78 },
+  paint: (t, v) => {
+    let c = shade(0x2c6870, 0xf0f2f0, 0.12, 0.22)(v);
+    if (v > 0.15 && t > 0.12 && t < 0.92 && Math.sin(t * 38 + v * 5 + Math.sin(v * 6 + t * 14) * 1.1) > 0.45) c = mix(c, 0x16282e, 0.75);
+    return c;
+  },
+};
+// 黑毛（瓜子鱲）：橢圓形、小嘴；暗灰橄欖色，每片鱗中間一個黑點排成一列列；大眼帶一點藍；尾鰭淺叉
+S.mejina = {
+  tailLen: 0.17, prof: [[0, 0.014, 0.009, -0.01], [0.08, 0.1, 0.042, 0.004], [0.32, 0.152, 0.06, 0.01], [0.66, 0.118, 0.046, 0], [0.92, 0.05, 0.022, 0], [1, 0.044, 0.018, 0]],
+  dorsal: [{ t0: 0.24, t1: 0.52, h: 0.055, shape: 'spiny', col: 0x3a403e }, { t0: 0.52, t1: 0.85, h: 0.068, shape: 'soft', col: 0x3e4442 }],
+  anal: [{ t0: 0.6, t1: 0.85, h: 0.07, shape: 'soft', col: 0x3a403e }],
+  pect: { t: 0.26, len: 0.13, col: 0x5e6462 }, pelv: { t: 0.3, len: 0.08, col: 0x2e3230 },
+  tail: { kind: 'fork', len: 0.17, span: 0.13, col: 0x3a403e }, eye: { t: 0.09, v: 0.35, r: 0.03, iris: 0x4a6a8a },
+  paint: (t, v) => {
+    let c = shade(0x4a524e, 0xaab0aa, -0.35, 0.5)(v);
+    if (t > 0.12 && t < 0.95 && ((t * 40) % 1) < 0.38 && (((v + 1) * 8) % 1) < 0.38) c = mix(c, 0x1e2220, 0.32);
+    return c;
+  },
+};
+// 透抽（劍尖槍烏賊）：細長的外套膜，尾端一對菱形鰭（約佔外套膜一半）；半透明白底布滿紅紫色小色素點；腕短、2 隻觸腕
+S.yariika = {
+  tailLen: 0, prof: [[0, 0.006, 0.006, 0], [0.05, 0.034, 0.036, 0], [0.3, 0.06, 0.064, 0], [0.62, 0.07, 0.074, 0], [0.7, 0.06, 0.064, 0], [0.75, 0.044, 0.046, 0], [0.82, 0.056, 0.06, 0], [1, 0.036, 0.038, 0]],
+  dorsal: [], anal: [],
+  pect: { t: 0.9, len: 0, col: 0xeadcdc },
+  tail: { kind: 'none', len: 0, span: 0, col: 0xeadcdc }, eye: { t: 0.82, v: 0.2, r: 0.03, iris: 0xc8d0d8 },
+  sideFin: { t0: 0.0, t1: 0.44, w: 0.13, col: 0xe8d4d6, edge: 0xf2e4e6, rhomb: 0.7 },
+  arms: { n: 8, len: 0.18, tent: 0.32, col: 0xeedede, tip: 0xc898a8, th: 0.013, seg: 5 },
+  paint: (t, v, r) => {
+    let c = shade(0xe2ccd0, 0xf6f0f0, -0.2, 0.5)(v);
+    if (v > -0.5 && r < (v > 0 ? 0.42 : 0.22)) c = mix(c, r < 0.14 ? 0x7a2a48 : 0xb04a6a, 0.7);
+    return c;
+  },
+};
+// 剝皮魚（細鱗單棘魨）：側扁的菱形身體、尖吻小嘴；眼睛上方一根長硬棘；背鰭臀鰭又長又軟；粉褐色帶一條條深色短紋；扇形圓尾
+S.kawahagi = {
+  tailLen: 0.17, prof: [[0, 0.008, 0.005, 0.004], [0.1, 0.06, 0.02, 0.01], [0.32, 0.14, 0.04, 0.012], [0.52, 0.158, 0.042, 0], [0.76, 0.088, 0.03, -0.006], [0.95, 0.034, 0.015, 0], [1, 0.034, 0.014, 0]],
+  dorsal: [{ t0: 0.17, t1: 0.2, h: 0.11, shape: 'falcate', col: 0x5a4446 }, { t0: 0.5, t1: 0.82, h: 0.06, shape: 'soft', col: 0xd8c8a6 }],
+  anal: [{ t0: 0.52, t1: 0.82, h: 0.06, shape: 'soft', col: 0xd8c8a6 }],
+  pect: { t: 0.26, len: 0.05, col: 0xd8c8b0, v: 0 }, pelv: { t: 0.46, len: 0.04, col: 0x5a4446 },
+  tail: { kind: 'round', len: 0.17, span: 0.09, col: 0xb8a088 }, eye: { t: 0.2, v: 0.38, r: 0.022, iris: 0x8a7a5a },
+  paint: (t, v, r) => {
+    let c = shade(0xc29a92, 0xeadcd4, -0.3, 0.5)(v);
+    if (t > 0.08 && t < 0.95 && v > -0.75 && r < 0.3) c = mix(c, 0x3e2a30, 0.72);
+    return c;
+  },
+};
+// 飛魚（燕鰩）：細長近圓筒；胸鰭大得像翅膀、腹鰭也很大；深藍背、銀白肚；尾鰭深叉、下葉比上葉長
+S.tobiuo = {
+  tailLen: 0.2, prof: [[0, 0.01, 0.008, -0.004], [0.08, 0.046, 0.04, 0], [0.3, 0.062, 0.052, 0.004], [0.7, 0.046, 0.036, 0], [1, 0.02, 0.016, 0]],
+  dorsal: [{ t0: 0.62, t1: 0.82, h: 0.055, shape: 'soft', col: 0x8a9cae }], anal: [{ t0: 0.68, t1: 0.82, h: 0.03, shape: 'soft', col: 0xd8dee4 }],
+  pect: { t: 0.2, len: 0, col: 0xb8c4d0 },
+  tail: { kind: 'fork', len: 0.2, span: 0.13, col: 0x7a8ea4, lowerLobe: 1.3 }, eye: { t: 0.055, v: 0.3, r: 0.03, iris: 0xe0e6ea },
+  fans: [{ t: 0.2, v: 0.35, len: 0.45, col: 0xe6ecf2, ray: 0xc6d0da, tilt: 0.8, open: [0.12, 0.95] }, { t: 0.56, v: -0.7, len: 0.2, col: 0xd8e0e8, ray: 0xb8c4d0, tilt: -0.25, open: [0.18, 0.95] }],
+  paint: (t, v) => shade(0x1c3868, 0xeef2f6, 0.05, 0.12)(v),
+};
+// 白鯧（銀鯧）：又高又扁的菱形身體、圓鈍小嘴；全身亮銀；背鰭臀鰭前段長成鐮刀；沒有腹鰭；尾鰭深叉、下葉比較長
+S.managatsuo = {
+  tailLen: 0.22, prof: [[0, 0.032, 0.01, 0], [0.06, 0.13, 0.028, 0.01], [0.3, 0.25, 0.05, 0.01], [0.55, 0.2, 0.045, 0], [0.85, 0.06, 0.02, 0], [1, 0.03, 0.012, 0]],
+  dorsal: [{ t0: 0.4, t1: 0.78, h: 0.18, shape: 'falcate', col: 0xb8c2cc }], anal: [{ t0: 0.4, t1: 0.78, h: 0.18, shape: 'falcate', col: 0xc8d0d8 }],
+  pect: { t: 0.26, len: 0.17, col: 0xc8d0d8, v: -0.1 },
+  tail: { kind: 'fork', len: 0.22, span: 0.18, col: 0xb8c2cc, lowerLobe: 1.22 }, eye: { t: 0.08, v: 0.2, r: 0.02, iris: 0xd8dce0 },
+  paint: (t, v) => { let c = shade(0x9aa8b6, 0xf2f4f6, 0.1, 0.5)(v); if (spot(t, v, 0.03, 0.1, 0.2, 263)) c = mix(c, 0x8a96a4, 0.2); return c; },
+};
+// 鸚哥魚（藍點鸚哥魚）：長橢圓；癒合成鳥喙的牙；藍綠色身體、每片鱗鑲粉紅邊；臉頰粉橘帶綠紋；新月形尾、上下葉延長
+S.budai = {
+  tailLen: 0.18, prof: [[0, 0.022, 0.016, -0.01], [0.08, 0.1, 0.055, 0], [0.35, 0.135, 0.066, 0.006], [0.7, 0.104, 0.05, 0], [0.92, 0.05, 0.025, 0], [1, 0.045, 0.02, 0]],
+  dorsal: [{ t0: 0.22, t1: 0.86, h: 0.045, shape: 'low', col: 0xc86a9a }], anal: [{ t0: 0.62, t1: 0.86, h: 0.045, shape: 'low', col: 0x3a6ac0 }],
+  pect: { t: 0.25, len: 0.12, col: 0x4aa8b0 }, pelv: { t: 0.3, len: 0.07, col: 0x3a6ac0 },
+  tail: { kind: 'lunate', len: 0.18, span: 0.15, col: 0x2a8a9a, edge: 0x7a4ab0 }, eye: { t: 0.11, v: 0.38, r: 0.022, iris: 0xe0a040 },
+  beak: 0x5ad0c0,
+  paint: (t, v, r) => {
+    if (t < 0.2) {
+      let c = mix(0xe8a070, 0xd88a90, ss(-0.4, 0.4, v));
+      if (Math.abs(v - (0.15 - t * 2.2)) < 0.07 || Math.abs(v - (-0.25 - t * 1.5)) < 0.06) c = 0x2aa898;
+      return c;
+    }
+    let c = shade(0x1e8a78, 0x5ac0a0, -0.3, 0.5)(v);
+    if (r < 0.28) c = mix(c, 0xe8909a, 0.38);
+    return c;
+  },
+};
+// 月魚（斑點月魚）：圓盤一樣的側扁身體；背鰭前段高高的鐮刀、後面又低又長；胸鰭水平伸出、腹鰭細長，鰭全是朱紅；身體玫瑰紅到粉、背帶鋼藍紫，滿身白點；金色眼圈
+S.akamanbou = {
+  tailLen: 0.17, prof: [[0, 0.03, 0.014, 0], [0.05, 0.15, 0.04, 0.012], [0.3, 0.3, 0.072, 0.012], [0.6, 0.26, 0.062, 0], [0.88, 0.08, 0.026, 0], [1, 0.034, 0.014, 0]],
+  dorsal: [{ t0: 0.2, t1: 0.34, h: 0.2, shape: 'falcate', col: 0xd8281e }, { t0: 0.34, t1: 0.86, h: 0.035, shape: 'low', col: 0xd8281e }],
+  anal: [{ t0: 0.58, t1: 0.86, h: 0.035, shape: 'low', col: 0xd8281e }],
+  pect: { t: 0.38, len: 0.18, col: 0xe02a20, v: 0.05 }, pelv: { t: 0.42, len: 0.22, col: 0xe02a20 },
+  tail: { kind: 'fork', len: 0.17, span: 0.17, col: 0xd8281e }, eye: { t: 0.08, v: 0.32, r: 0.036, iris: 0xe8c040 },
+  paint: (t, v, r) => {
+    if (t < 0.035) return 0xd8281e;
+    let c = mix(0xf0a8a0, 0xd8505a, ss(-0.6, 0.2, v));
+    c = mix(c, 0x6a6898, ss(0.55, 0.95, v));
+    if (t > 0.04 && r < 0.16) c = mix(c, 0xf6f2ea, 0.75);
+    return c;
+  },
+};
+// 曲紋唇魚（蘇眉）：巨大；額頭隆起像一顆瘤、嘴唇很厚；綠色身體上滿是彎曲的暗色細紋，頭部偏藍綠、眼睛後面有兩條斜紋；圓尾
+S.meganemochi = {
+  tailLen: 0.15, prof: [[0, 0.04, 0.03, -0.05], [0.05, 0.11, 0.055, -0.02], [0.14, 0.2, 0.07, 0.03], [0.24, 0.23, 0.08, 0.035], [0.45, 0.22, 0.08, 0.012], [0.72, 0.15, 0.058, 0], [0.9, 0.072, 0.034, 0], [1, 0.06, 0.03, 0]],
+  dorsal: [{ t0: 0.28, t1: 0.62, h: 0.05, shape: 'low', col: 0x3e7a5a }, { t0: 0.62, t1: 0.88, h: 0.1, shape: 'soft', col: 0x3e7a5a }],
+  anal: [{ t0: 0.64, t1: 0.88, h: 0.09, shape: 'soft', col: 0x3e7a5a }],
+  pect: { t: 0.27, len: 0.15, col: 0x5e9a72 }, pelv: { t: 0.31, len: 0.1, col: 0x4a845e },
+  tail: { kind: 'round', len: 0.15, span: 0.12, col: 0x4a7a5a }, eye: { t: 0.1, v: 0.2, r: 0.017, iris: 0xd8a040 },
+  paint: (t, v, r) => {
+    if (t < 0.04 && v < 0.2) return 0x6a9a96; // 厚唇
+    if (t < 0.22) {
+      let c = mix(0x3e8496, 0x5a9a82, ss(0.14, 0.22, t));
+      if (v > -0.2 && v < 0.5 && Math.abs(v - 0.12 + (t - 0.1) * 2.2) < 0.06) c = mix(c, 0x1e3a44, 0.75); // 眼後斜紋
+      if (v > -0.2 && v < 0.3 && Math.abs(v + 0.12 + (t - 0.1) * 2.2) < 0.05) c = mix(c, 0x1e3a44, 0.75);
+      return c;
+    }
+    let c = shade(0x4e8e62, 0x86b486, -0.4, 0.5)(v);
+    if (r < 0.2) c = mix(c, 0x24462e, 0.45);
+    else if (r > 0.85) c = mix(c, 0xa8d0a0, 0.3);
+    return c;
+  },
+};
+// 大眼海鰱：長橢圓側扁、下巴往上翹的大嘴、眼睛特別大；全身亮銀、大鱗片；背鰭最後一根鰭條拉成長絲；尾鰭又大又深叉
+S.tarpon = {
+  tailLen: 0.22, prof: [[0, 0.03, 0.016, 0.022], [0.06, 0.085, 0.036, 0.01], [0.3, 0.13, 0.05, 0.006], [0.7, 0.085, 0.035, 0], [0.95, 0.035, 0.016, 0], [1, 0.03, 0.014, 0]],
+  dorsal: [{ t0: 0.44, t1: 0.56, h: 0.1, shape: 'falcate', col: 0x7a8a8e }, { t0: 0.55, t1: 0.56, h: 0.13, shape: 'ribbon', col: 0x8a9a9e }],
+  anal: [{ t0: 0.66, t1: 0.8, h: 0.06, shape: 'falcate', col: 0xc8d0d4 }],
+  pect: { t: 0.2, len: 0.1, col: 0xc8d0d4, v: -0.6 }, pelv: { t: 0.42, len: 0.07, col: 0xd8dee2 },
+  tail: { kind: 'fork', len: 0.22, span: 0.2, col: 0x8a9aa2, edge: 0x5a6a72 }, eye: { t: 0.07, v: 0.3, r: 0.04, iris: 0xd0d8e0 },
+  paint: (t, v) => {
+    if (t < 0.08 && Math.abs(v - (-0.15 + t * 4)) < 0.07) return 0x2a3236; // 往上翹的嘴縫
+    let c = shade(0x4e6a6e, 0xeef2f4, 0.25, 0.35)(v);
+    if (((t * 20) % 1) < 0.1 || (((v + 1) * 5) % 1) < 0.08) c = mix(c, 0x6a7a80, 0.28);
+    return c;
+  },
+};
+// 犁頭鰩（大吻犁頭鰩）：前半身像扁平的楔子、尖吻；後半身像鯊魚，兩個高高的背鰭、鯊魚尾；背面橄欖灰帶白點，腹面白
+S.sakatazame = {
+  tailLen: 0.2, prof: [[0, 0.006, 0.008, -0.004], [0.08, 0.02, 0.06, -0.004], [0.2, 0.04, 0.14, 0], [0.3, 0.055, 0.13, 0.004], [0.38, 0.062, 0.07, 0.01], [0.65, 0.05, 0.04, 0.008], [0.9, 0.024, 0.02, 0.006], [1, 0.018, 0.014, 0.008]],
+  dorsal: [{ t0: 0.38, t1: 0.48, h: 0.13, shape: 'falcate', col: 0x7a7660 }, { t0: 0.7, t1: 0.78, h: 0.09, shape: 'falcate', col: 0x7a7660 }],
+  anal: [],
+  pect: { t: 0.3, len: 0, col: 0x7a7660 }, pelv: { t: 0.44, len: 0.08, col: 0x8a8670 },
+  tail: { kind: 'shark', len: 0.2, span: 0.13, col: 0x7a7660 }, eye: { t: 0.13, v: 0.88, r: 0.012, iris: 0x5a5440 },
+  paint: (t, v) => {
+    if (v < -0.1) return 0xf0ece2;
+    let c = shade(0x7e7a62, 0xa8a48a, 0.2, 0.5)(v);
+    if (t > 0.1 && spot(t, v, 0.04, 0.22, 0.2, 281)) c = 0xeae6da;
+    return c;
+  },
+};
+// 大魣（巨魣）：比金梭魚粗壯；下巴突出、滿嘴利牙；鐵灰背、銀身，上半身一排排暗色斜橫帶，後半身下方散著黑斑；尾鰭深叉、黑色帶白尖
+S.onikamasu = {
+  tailLen: 0.16, prof: [[0, 0.008, 0.006, -0.008], [0.06, 0.042, 0.032, 0], [0.3, 0.072, 0.05, 0], [0.7, 0.058, 0.04, 0], [0.95, 0.018, 0.016, 0], [1, 0.015, 0.013, 0]],
+  dorsal: [{ t0: 0.36, t1: 0.44, h: 0.05, shape: 'spiny', col: 0x3a4850 }, { t0: 0.66, t1: 0.74, h: 0.045, shape: 'falcate', col: 0x3a4850 }],
+  anal: [{ t0: 0.66, t1: 0.74, h: 0.04, shape: 'falcate', col: 0x3a4850 }],
+  pect: { t: 0.2, len: 0.08, col: 0x6a7880 }, pelv: { t: 0.4, len: 0.05, col: 0x6a7880 },
+  tail: { kind: 'fork', len: 0.16, span: 0.13, col: 0x262e34, edge: 0xe8ecee }, eye: { t: 0.07, v: 0.35, r: 0.02, iris: 0xd8dce0 },
+  teeth: { n: 8, len: 0.016, col: 0xf4f2ec, t: 0.04, y: -0.006 },
+  paint: (t, v) => {
+    let c = shade(0x34464e, 0xeef2f4, 0.15, 0.25)(v);
+    if (v > 0.1 && t > 0.15 && t < 0.88 && ((t * 20 + (v - 0.1) * 0.6) % 1) < 0.32) c = mix(c, 0x1e282e, 0.72);
+    if (v < 0.05 && t > 0.45 && t < 0.95 && spot(t, v, 0.06, 0.24, 0.2, 283)) c = 0x14181a;
+    return c;
+  },
+};
+// 鸚鵡螺：頭足類的活化石；捲起來的殼（米白底、上半有紅褐色放射條紋），殼口伸出帶白點的褐色頭罩、一圈細細的觸手；眼睛像針孔
+S.oumugai = {
+  tailLen: 0, prof: [[0, 0.2, 0.2, 0.3], [0.3, 0.24, 0.24, 0.27], [0.65, 0.21, 0.22, 0.17], [0.88, 0.15, 0.17, 0.1], [1, 0.11, 0.13, 0.06]],
+  dorsal: [], anal: [],
+  pect: { t: 0.9, len: 0, col: 0xe8dcc8 },
+  tail: { kind: 'none', len: 0, span: 0, col: 0xe8dcc8 }, eye: { t: 0.62, v: -0.1, r: 0.05, iris: 0xd8d4c8 },
+  arms: { n: 10, len: 0.62, tent: 0, col: 0xf2ebe0, tip: 0xe4d8c4, th: 0.016, spread: 0.08, seg: 4 },
+  shell: { x: 0.78, y: 0.12, r: 0.72, grow: 3, turns: 2.6, end: Math.PI * 0.88, width: 0.6, col: 0xf0e6d2, stripe: 0x9a4a28, inner: 0x2a1e18 },
+  paint: (t, v) => {
+    if (v > 0.25) { let c = 0xb0683a; if (spot(t, v, 0.06, 0.16, 0.25, 291)) c = 0xf4e8d8; return c; }
+    return shade(0xd8ccb8, 0xf2ece2, -0.3, 0.5)(v);
+  },
+};
+// 大白鯊：粗壯的魚雷形、圓錐形的吻；灰背白肚、交界線分明（不規則）；三角形大背鰭；胸鰭尖端黑；幾乎上下對稱的新月尾；露出三角形的牙
+S.hohojiro = {
+  tailLen: 0.22, prof: [[0, 0.02, 0.02, -0.006], [0.07, 0.076, 0.07, 0], [0.32, 0.128, 0.106, 0.006], [0.62, 0.086, 0.07, 0], [0.9, 0.026, 0.024, 0.004], [1, 0.018, 0.016, 0.006]],
+  dorsal: [{ t0: 0.32, t1: 0.45, h: 0.15, shape: 'falcate', col: 0x5a646c }, { t0: 0.75, t1: 0.78, h: 0.025, shape: 'falcate', col: 0x5a646c }],
+  anal: [{ t0: 0.76, t1: 0.79, h: 0.02, shape: 'falcate', col: 0xb8bcc0 }],
+  pect: { t: 0.22, len: 0.22, col: 0x4c565e, v: -0.5 }, pelv: { t: 0.56, len: 0.05, col: 0x8a949a },
+  tail: { kind: 'lunate', len: 0.22, span: 0.24, col: 0x5a646c }, eye: { t: 0.06, v: 0.28, r: 0.014, iris: 0x0c0d10 },
+  teeth: { n: 12, len: 0.024, col: 0xf6f4ee, t: 0.05, y: -0.03 },
+  paint: (t, v) => {
+    if (v < -0.12 + 0.1 * Math.sin(t * 28 + 1)) return 0xf4f4f0;
+    if (t > 0.13 && t < 0.2 && v > -0.4 && v < 0.3 && ((t * 70) % 1) < 0.25) return 0x3a4248; // 鰓裂
+    if (t > 0.2 && t < 0.25 && v < -0.05 && v > -0.4) return 0x1c2024; // 胸鰭基部黑斑
+    return shade(0x5e6870, 0x9aa2a8, -0.05, 0.3)(v);
+  },
+};
+// 鋸鰩（尖齒鋸鰩）：扁平的前半身、往前伸出一支長長的扁鋸，兩側一排齒；兩個高背鰭、鯊魚尾；背面黃褐灰、腹面白
+S.nokogiriei = {
+  tailLen: 0.18, prof: [[0, 0.01, 0.024, 0], [0.08, 0.026, 0.06, 0], [0.22, 0.046, 0.12, 0.004], [0.34, 0.056, 0.11, 0.006], [0.42, 0.056, 0.06, 0.008], [0.68, 0.045, 0.036, 0.008], [0.9, 0.022, 0.018, 0.006], [1, 0.016, 0.013, 0.008]],
+  dorsal: [{ t0: 0.4, t1: 0.5, h: 0.12, shape: 'falcate', col: 0x9a8e6a }, { t0: 0.68, t1: 0.76, h: 0.1, shape: 'falcate', col: 0x9a8e6a }],
+  anal: [],
+  pect: { t: 0.3, len: 0, col: 0x9a8e6a }, pelv: { t: 0.45, len: 0.08, col: 0xa89c78 },
+  tail: { kind: 'shark', len: 0.18, span: 0.12, col: 0x9a8e6a }, eye: { t: 0.12, v: 0.88, r: 0.012, iris: 0x4a4030 },
+  rostrum: { len: 0.36, w0: 0.024, w1: 0.016, th: 0.006, col: 0xa89c78, under: 0xe8e2d4, y: 0, teeth: 22, tooth: 0xf2eee2 },
+  paint: (t, v) => { if (v < -0.1) return 0xf2eee4; return shade(0xa0946e, 0xc0b490, 0.2, 0.5)(v); },
+};
+// 腔棘魚（西印度洋矮腔棘魚）：活化石；粗壯身體、鋼藍色帶不規則白斑；胸鰭、腹鰭、第二背鰭、臀鰭都長在肉柄上；扇形第一背鰭；三葉尾（中間多一小葉）；眼睛會反綠光
+S.sirakansu = {
+  tailLen: 0.18, prof: [[0, 0.03, 0.026, -0.01], [0.08, 0.1, 0.07, 0], [0.32, 0.145, 0.086, 0.01], [0.62, 0.12, 0.066, 0], [0.86, 0.07, 0.036, 0], [1, 0.04, 0.02, 0]],
+  dorsal: [{ t0: 0.3, t1: 0.4, h: 0.12, shape: 'spiny', col: 0x34446a }], anal: [],
+  pect: { t: 0.25, len: 0, col: 0x34446a },
+  tail: { kind: 'triple', len: 0.18, span: 0.15, col: 0x34446a }, eye: { t: 0.07, v: 0.35, r: 0.022, iris: 0x9ad040 },
+  lobes: [
+    { t: 0.26, v: -0.45, len: 0.2, col: 0x34446a, flesh: 0x3c4c74, paired: true },
+    { t: 0.52, v: -0.85, len: 0.16, col: 0x34446a, flesh: 0x3c4c74, paired: true },
+    { t: 0.64, v: 1, len: 0.16, col: 0x34446a, flesh: 0x3c4c74, paired: false },
+    { t: 0.67, v: -1, len: 0.16, col: 0x34446a, flesh: 0x3c4c74, paired: false },
+  ],
+  paint: (t, v, r) => {
+    let c = shade(0x2c3a62, 0x46557a, -0.3, 0.5)(v);
+    if (t > 0.06 && r < 0.2) c = mix(c, 0xdce0ea, 0.85);
+    else if (t > 0.06 && r < 0.3) c = mix(c, 0xdce0ea, 0.4);
+    return c;
+  },
+};
+// 六鰓鯊（灰六鰓鯊）：粗大、鈍圓的吻；只有一個背鰭，長在很後面；尾鰭上葉很長；灰褐色、肚子淡；六條鰓裂；綠色的眼睛
+S.kagurazame = {
+  tailLen: 0.3, prof: [[0, 0.035, 0.045, -0.006], [0.06, 0.07, 0.08, 0], [0.3, 0.1, 0.09, 0.008], [0.6, 0.08, 0.065, 0], [0.88, 0.03, 0.025, 0], [1, 0.018, 0.016, 0.006]],
+  dorsal: [{ t0: 0.62, t1: 0.7, h: 0.06, shape: 'falcate', col: 0x5e5850 }], anal: [{ t0: 0.66, t1: 0.73, h: 0.03, shape: 'falcate', col: 0x8a847a }],
+  pect: { t: 0.22, len: 0.15, col: 0x5e5850, v: -0.6 }, pelv: { t: 0.55, len: 0.06, col: 0x8a847a },
+  tail: { kind: 'shark', len: 0.3, span: 0.15, col: 0x5e5850 }, eye: { t: 0.06, v: 0.3, r: 0.02, iris: 0x3ac88a },
+  paint: (t, v) => {
+    if (t > 0.11 && t < 0.2 && v > -0.5 && v < 0.35 && ((t * 66) % 1) < 0.22) return 0x2e2a26; // 六條鰓裂
+    if (v < -0.3) return 0xc0b8aa;
+    let c = shade(0x645e54, 0x968e80, -0.1, 0.3)(v);
+    if (Math.abs(v - 0.05) < 0.04 && t > 0.2) c = mix(c, 0xb8b0a0, 0.4);
+    return c;
+  },
+};
+// 哥布林鯊（歐氏尖吻鮫）：頭上一支扁長的刀形吻；吻下面能往前彈出的顎、一排釘子般的細牙；鬆軟的粉灰色身體；兩個小小的圓背鰭；尾鰭上葉長、幾乎沒有下葉
+S.mitsukurizame = {
+  tailLen: 0.3, prof: [[0, 0.032, 0.03, -0.012], [0.08, 0.072, 0.064, -0.006], [0.3, 0.094, 0.074, 0.004], [0.6, 0.075, 0.056, 0], [0.86, 0.034, 0.028, 0.004], [1, 0.02, 0.016, 0.008]],
+  dorsal: [{ t0: 0.42, t1: 0.5, h: 0.05, shape: 'soft', col: 0x9a8a8e }, { t0: 0.6, t1: 0.67, h: 0.045, shape: 'soft', col: 0x9a8a8e }],
+  anal: [{ t0: 0.6, t1: 0.7, h: 0.045, shape: 'soft', col: 0xb09ea0 }],
+  pect: { t: 0.22, len: 0.1, col: 0x9a8a8e, v: -0.6 }, pelv: { t: 0.5, len: 0.06, col: 0xb09ea0 },
+  tail: { kind: 'thresher', len: 0.3, span: 0.1, col: 0x9a8a8e }, eye: { t: 0.09, v: 0.35, r: 0.012, iris: 0x2a2428 },
+  rostrum: { len: 0.15, w0: 0.05, w1: 0.018, th: 0.012, col: 0xb8a4a6, under: 0xd8c8c8, y: 0.3 },
+  teeth: { n: 14, len: 0.03, col: 0xf4f0ea, t: 0.02, y: -0.024 },
+  paint: (t, v) => {
+    if (t < 0.06 && v < -0.2) return 0xc87a80; // 彈出的顎
+    if (t > 0.13 && t < 0.2 && v > -0.4 && v < 0.2 && ((t * 70) % 1) < 0.2) return 0x6a5a5e;
+    return shade(0x9a8a8e, 0xd2c2c2, -0.2, 0.5)(v);
+  },
+};
 
 export const fishModelIds = () => Object.keys(S);
 
@@ -996,7 +1321,8 @@ export function buildFishGeometry(id: string): THREE.BufferGeometry | null {
       const ua = k / K, ub = (k + 1) / K;
       const ta = sf.t0 + (sf.t1 - sf.t0) * ua, tb = sf.t0 + (sf.t1 - sf.t0) * ub;
       const pa = prof(s.prof, ta), pb = prof(s.prof, tb);
-      const wf = (u: number) => sf.oval ? sf.w * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.04)), 0.7) : sf.w * Math.min(1, u * 8, (1 - u) * 8);
+      const wf = (u: number) => sf.rhomb != null ? sf.w * (u < sf.rhomb ? u / sf.rhomb : (1 - u) / (1 - sf.rhomb))
+        : sf.oval ? sf.w * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.04)), 0.7) : sf.w * Math.min(1, u * 8, (1 - u) * 8);
       const ruf = (u: number) => Math.sin(u * Math.PI * (sf.ruffle ?? 0)) * 0.008;
       const za = sd * pa.w * 0.9, zb = sd * pb.w * 0.9;
       const col = sf.edge && k % 2 === 1 ? sf.edge : sf.col;
@@ -1027,7 +1353,7 @@ export function buildFishGeometry(id: string): THREE.BufferGeometry | null {
 
   // 外露的牙：從吻端往 +x 斜出的小三角錐（上下兩排）
   if (s.teeth) {
-    const K = s.teeth, p = prof(s.prof, 0.02), x = X(0.012);
+    const K = s.teeth, p0 = prof(s.prof, K.t ?? 0.02), p = { ...p0, y: p0.y + (K.y ?? 0) }, x = X(K.t ?? 0.012);
     const half = Math.ceil(K.n / 2);
     for (let k = 0; k < K.n; k++) {
       const upper = k < half, i = k % half;
@@ -1125,7 +1451,9 @@ export function buildFishGeometry(id: string): THREE.BufferGeometry | null {
     const x0 = X(1), y0 = pe.y, L = s.tail.len, H = s.tail.span;
     let pts: number[][];
     switch (s.tail.kind) {
-      case 'fork': pts = [[x0, y0 + pe.h], [x0 - L * 0.55, y0 + H * 0.6], [x0 - L, y0 + H], [x0 - L * 0.62, y0 + H * 0.15], [x0 - L * 0.45, y0], [x0 - L * 0.62, y0 - H * 0.15], [x0 - L, y0 - H], [x0 - L * 0.55, y0 - H * 0.6], [x0, y0 - pe.h]]; break;
+      case 'fork': { const lo = s.tail.lowerLobe ?? 1; pts = [[x0, y0 + pe.h], [x0 - L * 0.55, y0 + H * 0.6], [x0 - L, y0 + H], [x0 - L * 0.62, y0 + H * 0.15], [x0 - L * 0.45, y0], [x0 - L * 0.62, y0 - H * 0.15], [x0 - L * lo, y0 - H * lo], [x0 - L * 0.55 * lo, y0 - H * 0.6 * lo], [x0, y0 - pe.h]]; break; }
+      // 腔棘魚：上下兩葉對稱，中間再多伸出一小葉
+      case 'triple': pts = [[x0, y0 + pe.h], [x0 - L * 0.45, y0 + H], [x0 - L * 0.6, y0 + H * 0.75], [x0 - L * 0.62, y0 + H * 0.12], [x0 - L, y0 + H * 0.1], [x0 - L, y0 - H * 0.1], [x0 - L * 0.62, y0 - H * 0.12], [x0 - L * 0.6, y0 - H * 0.75], [x0 - L * 0.45, y0 - H], [x0, y0 - pe.h]]; break;
       case 'lunate': pts = [[x0, y0 + pe.h], [x0 - L * 0.5, y0 + H * 0.45], [x0 - L * 0.95, y0 + H], [x0 - L * 0.55, y0 + H * 0.25], [x0 - L * 0.42, y0], [x0 - L * 0.55, y0 - H * 0.25], [x0 - L * 0.95, y0 - H], [x0 - L * 0.5, y0 - H * 0.45], [x0, y0 - pe.h]]; break;
       case 'round': pts = [[x0, y0 + pe.h], [x0 - L * 0.5, y0 + H * 0.85], [x0 - L * 0.85, y0 + H * 0.6], [x0 - L, y0 + H * 0.2], [x0 - L, y0 - H * 0.2], [x0 - L * 0.85, y0 - H * 0.6], [x0 - L * 0.5, y0 - H * 0.85], [x0, y0 - pe.h]]; break;
       // 鯊魚歪尾：上葉又長又高，下葉短
@@ -1151,6 +1479,96 @@ export function buildFishGeometry(id: string): THREE.BufferGeometry | null {
     const tip = [x + L, y - 0.004, 0];
     const q = [[x, y + b, 0], [x, y, b], [x, y - b, 0], [x, y, -b]];
     for (let k = 0; k < 4; k++) { const a = q[k], c = q[(k + 1) % 4]; T.tri(tip[0], tip[1], tip[2], a[0], a[1], a[2], c[0], c[1], c[2], 0x1a2440); }
+  }
+  // 扇形大鰭（飛魚）：一把扇子，鰭條深淺交錯
+  if (s.fans) for (const F of s.fans) {
+    const p = prof(s.prof, F.t), x = X(F.t), y = p.y + p.h * F.v, K = 8;
+    const zc = p.w * Math.cos(Math.asin(Math.max(-1, Math.min(1, F.v))));
+    for (const sd of [-1, 1]) {
+      const o = [x, y, sd * zc];
+      const ol = Math.hypot(1, F.tilt);
+      const ray = (u: number) => {
+        const a = F.open[0] + (F.open[1] - F.open[0]) * u, L = F.len * (0.62 + 0.38 * Math.sin(Math.PI * (0.25 + 0.75 * u)));
+        return [x - Math.cos(a) * L, y + Math.sin(a) * L * F.tilt / ol, sd * (zc + Math.sin(a) * L / ol)];
+      };
+      for (let k = 0; k < K; k++) { const a = ray(k / K), b = ray((k + 1) / K); T.tri(o[0], o[1], o[2], a[0], a[1], a[2], b[0], b[1], b[2], k % 2 ? F.ray : F.col); }
+    }
+  }
+  // 鸚哥魚的鳥喙：上下兩片齒板，中間留一條縫
+  if (s.beak) {
+    const p = prof(s.prof, 0.04), xf = X(0) + 0.034, xb = X(0.06), y = prof(s.prof, 0).y, w = p.w * 1.05;
+    const plate = (up: number) => {
+      const F = [xf, y + up * 0.004, 0], U = [xb, y + up * p.h * 0.85, 0], L = [xb, y + up * 0.004, -w], R = [xb, y + up * 0.004, w];
+      T.tri(F[0], F[1], F[2], U[0], U[1], U[2], L[0], L[1], L[2], s.beak!); T.tri(F[0], F[1], F[2], R[0], R[1], R[2], U[0], U[1], U[2], s.beak!);
+      T.tri(F[0], F[1], F[2], L[0], L[1], L[2], R[0], R[1], R[2], mix(s.beak!, 0xffffff, 0.35));
+    };
+    plate(1); plate(-1);
+  }
+  // 肉質柄鰭（腔棘魚）：一段三角斷面的肉柄，末端接一片菱形槳鰭
+  if (s.lobes) for (const L of s.lobes) {
+    const p = prof(s.prof, L.t);
+    for (const sd of L.paired ? [-1, 1] : [0]) {
+      const zc = sd ? sd * p.w * Math.cos(Math.asin(Math.max(-1, Math.min(1, L.v)))) * 0.9 : 0;
+      const o = [X(L.t), p.y + p.h * L.v * (sd ? 1 : 0.92), zc];
+      let d = [-1, L.v > 0 ? 0.55 : -0.55, sd * 0.45]; const dl = Math.hypot(d[0], d[1], d[2]); d = d.map(c => c / dl);
+      const e = [o[0] + d[0] * L.len * 0.42, o[1] + d[1] * L.len * 0.42, o[2] + d[2] * L.len * 0.42];
+      // 肉柄：三角斷面，根粗尾細
+      const nrm = [-d[1], d[0], 0], bz = [0, 0, 1];
+      const ringAt = (c: number[], r: number) => [0, 1, 2].map(j => { const a = (j / 3) * Math.PI * 2; return [c[0] + (nrm[0] * Math.cos(a)) * r, c[1] + (nrm[1] * Math.cos(a)) * r, c[2] + bz[2] * Math.sin(a) * r]; });
+      const r0 = ringAt(o, 0.022), r1 = ringAt(e, 0.012);
+      for (let j = 0; j < 3; j++) { const j2 = (j + 1) % 3; T.quad(r0[j], r1[j], r1[j2], r0[j2], L.flesh); }
+      // 槳鰭：在肉柄跟 y 軸構成的平面上
+      const tip = [e[0] + d[0] * L.len * 0.58, e[1] + d[1] * L.len * 0.58, e[2] + d[2] * L.len * 0.58];
+      const mid = [e[0] + d[0] * L.len * 0.22, e[1] + d[1] * L.len * 0.22, e[2] + d[2] * L.len * 0.22], wd = L.len * 0.2;
+      const a = [mid[0] + nrm[0] * wd, mid[1] + nrm[1] * wd, mid[2]], b = [mid[0] - nrm[0] * wd, mid[1] - nrm[1] * wd, mid[2]];
+      T.tri(e[0], e[1], e[2], a[0], a[1], a[2], tip[0], tip[1], tip[2], L.col); T.tri(e[0], e[1], e[2], tip[0], tip[1], tip[2], b[0], b[1], b[2], L.col);
+    }
+  }
+  // 往前伸的扁平吻（鋸鰩的鋸子、哥布林鯊的刀形吻）：上下兩面＋兩側邊，鋸鰩兩邊再長一排齒
+  if (s.rostrum) {
+    const R = s.rostrum, p = prof(s.prof, 0.03), K = 6;
+    const x0 = X(0.03), y0 = p.y + p.h * R.y;
+    const at = (u: number) => ({ x: x0 + R.len * u, y: y0 - R.th * 1.5 * u * u, w: R.w0 + (R.w1 - R.w0) * u, h: R.th * (1 - 0.5 * u) });
+    for (let k = 0; k < K; k++) {
+      const a = at(k / K), b = at((k + 1) / K);
+      T.quad([a.x, a.y + a.h, -a.w], [b.x, b.y + b.h, -b.w], [b.x, b.y + b.h, b.w], [a.x, a.y + a.h, a.w], R.col);
+      T.quad([a.x, a.y - a.h, a.w], [b.x, b.y - b.h, b.w], [b.x, b.y - b.h, -b.w], [a.x, a.y - a.h, -a.w], R.under);
+      for (const sd of [-1, 1]) T.quad([a.x, a.y + a.h, sd * a.w], [b.x, b.y + b.h, sd * b.w], [b.x, b.y - b.h, sd * b.w], [a.x, a.y - a.h, sd * a.w], R.col);
+    }
+    { const e = at(1); T.quad([e.x, e.y + e.h, -e.w], [e.x, e.y + e.h, e.w], [e.x, e.y - e.h, e.w], [e.x, e.y - e.h, -e.w], R.col); }
+    if (R.teeth) for (let k = 0; k < R.teeth; k++) {
+      const u = 0.08 + 0.9 * (k + 0.5) / R.teeth, c = at(u), L = R.len * 0.012;
+      for (const sd of [-1, 1]) {
+        const tip = [c.x - L * 0.4, c.y, sd * (c.w + L * 2.4)];
+        T.tri(c.x + L, c.y, sd * c.w, c.x - L, c.y + c.h, sd * c.w, tip[0], tip[1], tip[2], R.tooth ?? 0xf0ece0);
+        T.tri(c.x - L, c.y - c.h, sd * c.w, c.x + L, c.y, sd * c.w, tip[0], tip[1], tip[2], R.tooth ?? 0xf0ece0);
+      }
+    }
+  }
+  // 鸚鵡螺的殼：對數螺旋的管子，每轉一圈放大 grow 倍；外側上半有紅褐色放射條紋，殼口內側深色
+  if (s.shell) {
+    const H = s.shell, N = 32, M = 8, b = Math.log(H.grow) / (Math.PI * 2);
+    const p0 = H.end - H.turns * Math.PI * 2;
+    const ringS = (phi: number) => {
+      const R = H.r * Math.exp(b * (phi - H.end)), tr = R * 0.52, tz = R * H.width;
+      const cx = H.x + R * Math.cos(phi), cy = H.y + R * Math.sin(phi);
+      return Array.from({ length: M }, (_, j) => { const a = (j / M) * Math.PI * 2; return [cx + tr * Math.cos(a) * Math.cos(phi), cy + tr * Math.cos(a) * Math.sin(phi), tz * Math.sin(a)]; });
+    };
+    let prevS = ringS(p0);
+    for (let i = 1; i <= N; i++) {
+      const ph0 = p0 + (H.end - p0) * (i - 1) / N, ph1 = p0 + (H.end - p0) * i / N, cur = ringS(ph1);
+      for (let j = 0; j < M; j++) {
+        const j2 = (j + 1) % M, ca = Math.cos(((j + 0.5) / M) * Math.PI * 2), pm = (ph0 + ph1) / 2;
+        const band = i % 2 === 0;
+        const outerTop = ca > -0.45 && Math.sin(pm) > -0.6 && pm < H.end - 0.9;
+        const col = ca < -0.6 ? mix(H.col, H.inner, 0.25) : outerTop && band ? H.stripe : H.col;
+        T.quad(prevS[j], cur[j], cur[j2], prevS[j2], col);
+      }
+      prevS = cur;
+    }
+    // 殼口：深色內壁
+    const R1 = H.r, c1 = [H.x + R1 * Math.cos(H.end), H.y + R1 * Math.sin(H.end), 0];
+    for (let j = 0; j < M; j++) { const a = prevS[j], c = prevS[(j + 1) % M]; T.tri(c1[0], c1[1], c1[2], c[0], c[1], c[2], a[0], a[1], a[2], H.inner); }
   }
   // 眼睛：虹膜（淺色八角盤）＋黑瞳（小八面體），左右各一（雙髻鯊的眼睛畫在槌頭兩端）
   if (s.eye.r > 0) {

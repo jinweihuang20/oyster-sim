@@ -38,7 +38,7 @@ describe('魚類圖鑑：魚種、巨物', () => {
     expect((html.match(/fdxCard t3 no/g) || []).length).toBe(n3);
     expect((html.match(/fdxTier">巨物</g) || []).length).toBe(n3);
     expect((html.match(/fdxTier">傳說</g) || []).length).toBe(n2);
-    expect((html.match(/fdxTier">稀有</g) || []).length).toBe(17);
+    expect((html.match(/fdxTier">稀有</g) || []).length).toBe(22);
     v.stop(false);
   });
   it('釣到巨物之後：名字、重量出現，卡片是 t3', () => {
@@ -54,7 +54,7 @@ describe('魚類圖鑑：魚種、巨物', () => {
     v.stop(false);
   });
   it('韓國魚用上傳照片：沒釣過是灰色剪影，釣過顯示原圖與指定說明', () => {
-    expect(FISH_SPECIES.length).toBe(65);
+    expect(FISH_SPECIES.length).toBe(85);
     expect(FISH_SPECIES[24]).toEqual({ id: 'hanguoyu', name: '韓國魚', tier: 0 });
     expect(isPhotoFish('hanguoyu')).toBe(true);
     expect(FISH_PHOTO.hanguoyu).toMatch(/hanguoyu/);
@@ -66,7 +66,7 @@ describe('魚類圖鑑：魚種、巨物', () => {
     expect(h.innerHTML).toMatch(/data-sp="hanguoyu"[^>]*src="/);
     expect(h.innerHTML).not.toContain('韓國魚');
     expect(h.innerHTML).not.toContain('漱口杯');
-    expect((h.innerHTML.match(/class="fdxCard t0/g) || []).length).toBe(13);
+    expect((h.innerHTML.match(/class="fdxCard t0/g) || []).length).toBe(17);
 
     v.open('hanguoyu');
     expect(h.innerHTML).toContain('fdxViewImg sil');

@@ -9,7 +9,7 @@ afterEach(() => { vi.useRealTimers(); });
 /** 伺服器 PlazaWorld.Fish.cs FishLureCastMax／FishCastMax（兩邊要同值，說明文字也照這份） */
 const SERVER_LURE_MAX: Record<LureKey, number> = {
   minnow: 26, soft: 22, popper: 30, jig: 40, stickbait: 34, trollskirt: 28, slowjig: 42, egi: 24,
-  vib: 32, tairubber: 30, deepcrank: 28, squidjig: 26, glowjig: 42, flyfish: 30, sunjig: 42,
+  vib: 32, tairubber: 30, deepcrank: 28, squidjig: 26, glowjig: 42, flyfish: 30, sunjig: 42, swimbait: 30,
 };
 
 describe('岸上拋竿方向：照人物面向，不跟鏡頭', () => {

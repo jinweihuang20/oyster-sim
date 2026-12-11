@@ -161,7 +161,7 @@ describe('魚群湧現並存：狀態與橫幅', () => {
 describe('魚群湧現限定魚', () => {
   const ids = ['muroaji', 'binnaga', 'kurotogari'];
   it('接在最後（第 62～64 號）：四破普通、長鰭鮪傳說、絲鯊巨物；每種湧現一種', () => {
-    expect(FISH_SPECIES.slice(62)).toEqual([{ id: 'muroaji', name: '四破', tier: 0 }, { id: 'binnaga', name: '長鰭鮪', tier: 2 }, { id: 'kurotogari', name: '絲鯊', tier: 3 }]);
+    expect(FISH_SPECIES.slice(62, 65)).toEqual([{ id: 'muroaji', name: '四破', tier: 0 }, { id: 'binnaga', name: '長鰭鮪', tier: 2 }, { id: 'kurotogari', name: '絲鯊', tier: 3 }]);
     expect(Object.values(SURGE_FISH)).toEqual(ids);
     expect(SURGE_KIND_NAME[1]).toBe('小魚群');
     expect(SURGE_KIND_NAME[2]).toBe('大魚覓食');

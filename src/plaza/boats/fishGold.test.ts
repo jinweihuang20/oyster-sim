@@ -79,7 +79,7 @@ describe('金色紀錄：首次日期、最重重量', () => {
 describe('圖鑑：金色進度「金色 n／總數」', () => {
   it('總數從魚種表算（不寫死 65）；0 → n 隨紀錄增加', () => {
     expect(goldTotal()).toBe(FISH_SPECIES.length);
-    expect(FISH_SPECIES.length).toBe(65);
+    expect(FISH_SPECIES.length).toBe(85);
     expect(goldProgressText()).toBe(`金色 0／${FISH_SPECIES.length}`);
     goldRecord(FISH_SPECIES[0].id, 1, T); goldRecord(FISH_SPECIES[7].id, 1, T); goldRecord(FISH_SPECIES[7].id, 5, T);
     expect(goldCount()).toBe(2);
@@ -132,8 +132,8 @@ describe('價錢：由伺服器算好（金色 ×3），客戶端照收、不自
     expect(hold.reduce((s, f) => s + f.val, 0)).toBe(400);
     expect(GOLD_VAL_MUL).toBe(3);
   });
-  it('跟伺服器同步：版本 5、倍率 3、機率（若本機有伺服器原始碼）', () => {
-    expect(FISH_CLIENT_V).toBe(GOLD_MIN_V);
+  it('跟伺服器同步：版本 ≥5、倍率 3、機率（若本機有伺服器原始碼）', () => {
+    expect(FISH_CLIENT_V).toBeGreaterThanOrEqual(GOLD_MIN_V);
     const p = ['/workspace/gold-fish-server/StatsServer/Plaza/PlazaWorld.Fish.cs', '/workspace/game-stats-server-box/StatsServer/Plaza/PlazaWorld.Fish.cs'].find(f => existsSync(f));
     if (!p) return;
     const src = readFileSync(p, 'utf8');

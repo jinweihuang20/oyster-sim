@@ -127,7 +127,7 @@ describe('線索關鍵詞對得到雜貨店說明（t2190u）', () => {
     const pairs: [string, string, string][] = [
       ['kurohoshi', '蚵', 'oyster'], ['itachizame', '血', 'mackerel'], ['gomafuedai', '大塊魚肉', 'mackerel'],
       ['megamouth', '發光', 'glowjig'], ['mekajiki', '發光', 'glowjig'], ['gusoku', '光', 'glowjig'],
-      ['kihada', '飛魚', 'flyfish'], ['shirokajiki', '飛魚', 'flyfish'], ['wahoo', '逃命', 'flyfish'],
+      ['kihada', '會飛', 'flyfish'], ['shirokajiki', '會飛', 'flyfish'], ['wahoo', '逃命', 'flyfish'],
       ['nitari', 'S 形', 'stickbait'], ['barramundi', '追小魚', 'minnow'],
     ];
     for (const [id, kw, item] of pairs) { expect(FISH_REQ[id].hint, id).toContain(kw); expect(shop(item), item).toContain(kw === '追小魚' ? '會游' : kw === '大塊魚肉' ? '整條魚' : kw); }

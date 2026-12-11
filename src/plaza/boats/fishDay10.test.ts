@@ -26,15 +26,15 @@ const NAMES: Record<(typeof DAY10)[number], string> = {
 
 describe('2026-12-01 白天傳說／巨物 10 種', () => {
   it('接在後面（第 52～61 號）、稀有度 0／0／5／5、名字不重複', () => {
-    expect(FISH_SPECIES).toHaveLength(65);
+    expect(FISH_SPECIES).toHaveLength(85);
     expect(FISH_SPECIES.slice(52, 62).map(s => s.id)).toEqual([...DAY10]);
     const cnt = [0, 0, 0, 0];
     for (const s of FISH_SPECIES.slice(52, 62)) cnt[s.tier]++;
     expect(cnt).toEqual([0, 0, 5, 5]);
     for (const id of DAY10) expect(FISH_SPECIES.find(s => s.id === id)!.name).toBe(NAMES[id]);
-    expect(new Set(FISH_SPECIES.map(s => s.id)).size).toBe(65);
-    expect(FISH_SPECIES.filter(s => s.tier === 2)).toHaveLength(19);
-    expect(FISH_SPECIES.filter(s => s.tier === 3)).toHaveLength(16);
+    expect(new Set(FISH_SPECIES.map(s => s.id)).size).toBe(85);
+    expect(FISH_SPECIES.filter(s => s.tier === 2)).toHaveLength(25);
+    expect(FISH_SPECIES.filter(s => s.tier === 3)).toHaveLength(21);
   });
 
   it('每種都有外觀說明、模型、標籤、出沒條件；說明不寫季節／餌／地點', () => {
@@ -137,14 +137,14 @@ describe('日光鐵板', () => {
   });
 });
 
-describe('拋竿版本 v=5（金色異色）', () => {
-  it('新伺服器：FishCast2 帶 v=5（魚群湧現限定魚＋金色異色）', async () => {
+describe('拋竿版本 v=6（2026-12-11 新魚種）', () => {
+  it('新伺服器：FishCast2 帶 v=6（新魚種 20 種＋金色異色）', async () => {
     const calls: unknown[][] = [];
     const n = { fish: async (...a: unknown[]) => { calls.push(a); return { ok: true }; } };
     const st = { old: false };
-    expect(FISH_CLIENT_V).toBe(5);
+    expect(FISH_CLIENT_V).toBe(6);
     expect(await fishCastV(n as never, st, 'lure', 'sunjig', 0.5, 1)).toEqual({ ok: true });
-    expect(calls).toEqual([['FishCast2', 'lure', 'sunjig', 0.5, 1, 5]]);
+    expect(calls).toEqual([['FishCast2', 'lure', 'sunjig', 0.5, 1, 6]]);
     expect(st.old).toBe(false);
   });
 });
@@ -154,7 +154,7 @@ describe('線索關鍵詞對得到雜貨店說明', () => {
   it('第 1 段線索的關鍵詞，在指定道具的說明裡找得到', () => {
     const pairs: [string, string, string][] = [
       ['nanyouhata', '反光', 'sunjig'], ['akafude', '反光', 'sunjig'], ['kue', '反光', 'sunjig'],
-      ['shirowani', '反光', 'sunjig'], ['aozame', '飛魚', 'flyfish'],
+      ['shirowani', '反光', 'sunjig'], ['aozame', '逃命', 'flyfish'],
       ['ushizame', '血', 'mackerel'], ['amadai', '貼底', 'tairubber'],
     ];
     for (const [id, kw, item] of pairs) {

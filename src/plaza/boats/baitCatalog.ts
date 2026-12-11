@@ -38,6 +38,7 @@ export const BAIT_DEF: Readonly<Record<ItemKey, BaitDef>> = {
   flyfish: { sec: 'mid', labels: ['可拖釣', '大物'] },
   soft: { sec: 'deep', labels: ['貼底'] },
   tairubber: { sec: 'deep', labels: ['深水', '貼底'] },
+  swimbait: { sec: 'deep', labels: ['可拖釣', '貼底', '大物'] },
   jig: { sec: 'jig', labels: ['可拖釣', '深水'] },
   slowjig: { sec: 'jig', labels: ['深水', '大物'] },
   glowjig: { sec: 'jig', labels: ['夜晚發光', '大物'] },

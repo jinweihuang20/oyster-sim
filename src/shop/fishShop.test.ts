@@ -24,7 +24,7 @@ describe('雜貨店釣具', () => {
       'fishLureMinnow', 'fishLureJig', 'fishLureSoft', 'fishLurePopper',
       'fishLureStickbait', 'fishLureTrollSkirt', 'fishLureSlowJig', 'fishLureEgi',
       'fishLureVib', 'fishLureTaiRubber', 'fishLureDeepCrank', 'fishLureSquidJig',
-      'fishLureGlowJig', 'fishLureFlyFish', 'fishLureSunJig',
+      'fishLureGlowJig', 'fishLureFlyFish', 'fishLureSunJig', 'fishLureSwimbait',
     ]);
     expect(ids.some(id => !id)).toBe(false);
   });
@@ -102,7 +102,7 @@ describe('雜貨店釣具', () => {
     for (const id of Object.keys(want)) expect(html).toContain(`${FISH_BUY_ATTR}="${id}"`);
     for (const n of ['大鉛筆餌', '船拖裙尾假餌', '慢搖鐵板', '大號木蝦']) expect(html).toContain(n);
     expect(html).not.toMatch(/data-fbuy[\s=>]/);
-    expect((html.match(/data-fishbuy="fishLure/g) || []).length).toBe(15);
+    expect((html.match(/data-fishbuy="fishLure/g) || []).length).toBe(16);
   });
 
   it('釣具購買不再把數量夾在 20；整尾鯖魚餌買 30 組要加 90 個', () => {

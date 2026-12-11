@@ -12,7 +12,7 @@ import { toiletFishable, onToiletLand } from '../toiletMark';
 
 export type Gear = 'float' | 'lure';
 export type BaitKey = 'oyster' | 'shrimp' | 'worm' | 'squid' | 'mackerel';
-export type LureKey = 'minnow' | 'jig' | 'soft' | 'popper' | 'stickbait' | 'trollskirt' | 'slowjig' | 'egi' | 'vib' | 'tairubber' | 'deepcrank' | 'squidjig' | 'glowjig' | 'flyfish' | 'sunjig';
+export type LureKey = 'minnow' | 'jig' | 'soft' | 'popper' | 'stickbait' | 'trollskirt' | 'slowjig' | 'egi' | 'vib' | 'tairubber' | 'deepcrank' | 'squidjig' | 'glowjig' | 'flyfish' | 'sunjig' | 'swimbait';
 export type ItemKey = BaitKey | LureKey;
 
 export const FISH = {
@@ -51,6 +51,8 @@ export const FISH = {
     { k: 'flyfish', n: '飛魚假餌', id: 'fishLureFlyFish', price: 7_500 },
     // 2026-12-01 白天傳說／巨物（t2211u）
     { k: 'sunjig', n: '日光鐵板', id: 'fishLureSunJig', price: 6_800 },
+    // 2026-12-11 新魚種 20 種
+    { k: 'swimbait', n: '仿生大軟魚', id: 'fishLureSwimbait', price: 6_600 },
   ] as readonly { k: LureKey; n: string; id: string; price: number }[],
   oysterPerDay: 20,
   /** 拋竿：最近／最遠（公尺，伺服器同值）、力道條來回一次幾秒、拋出去飛幾秒 */
@@ -60,13 +62,15 @@ export const FISH = {
    * 真實 8～9 呎岸拋竿：鐵板 50～80 m、波趴 30～60 m、米諾 30～50 m、軟蟲 25～45 m。
    * 2026-11 全部拉長約 1.5 倍（垂釣竿 16→24、浮標拖太遠 22→32）。
    */
-  lureCastMin: 5, lureCast: { minnow: 26, soft: 22, popper: 30, jig: 40, stickbait: 34, trollskirt: 28, slowjig: 42, egi: 24, vib: 32, tairubber: 30, deepcrank: 28, squidjig: 26, glowjig: 42, flyfish: 30, sunjig: 42 } as Record<LureKey, number>,
+  lureCastMin: 5, lureCast: { minnow: 26, soft: 22, popper: 30, jig: 40, stickbait: 34, trollskirt: 28, slowjig: 42, egi: 24, vib: 32, tairubber: 30, deepcrank: 28, squidjig: 26, glowjig: 42, flyfish: 30, sunjig: 42, swimbait: 30 } as Record<LureKey, number>,
   /** 伺服器：每 2 秒擲一次咬餌、收竿時間窗 0.8 秒 */
   rollS: 2, windowS: 0.8,
   /** 駕駛非拖釣時超過就自動收線；拖釣船速範圍（駕駛／乘客＋可拖假魚） */
   driverMaxV: 0.55, trollMinV: 0.8, trollMaxV: 5.5,
   /** 與伺服器 FishFastTrollV／FishTooFastV 同一組：快拖下限、超過就沒有魚咬 */
   trollFastV: 3.5, tooFastV: 6.5,
+  /** 仿生大軟魚只能慢拖：船速超過就不算拖釣（伺服器 FishSwimbaitTrollMaxV） */
+  swimbaitTrollMaxV: 2.5,
   /**
    * 鍵盤拖釣巡航速度（m/s）：桌機沒有虛擬搖桿（pointer:fine 會把 #joy 藏起來），W 原本是滿油門 7.5，會超過拖釣上限。
    * 船上有人正在路亞等魚時，按住 W 鎖在快拖（4.8，落在 3.5～5.5）；再按住 Shift 改慢拖 1.5。
@@ -121,6 +125,7 @@ export const ITEM_NAME: Record<ItemKey, string> = {
   stickbait: '大鉛筆餌', trollskirt: '船拖裙尾假餌', slowjig: '慢搖鐵板', egi: '大號木蝦',
   vib: '顫泳餌', tairubber: '鯛魚頭', deepcrank: '深潛胖胖餌', squidjig: '小透抽軟餌',
   mackerel: '整尾鯖魚餌', glowjig: '夜光鐵板', flyfish: '飛魚假餌', sunjig: '日光鐵板',
+  swimbait: '仿生大軟魚',
 };
 export const LURE_TIP: Record<LureKey, string> = {
   minnow: '一直收線、偶爾抽竿：假魚左右閃，掠食魚會追',
@@ -138,13 +143,14 @@ export const LURE_TIP: Record<LureKey, string> = {
   glowjig: '讓它沉到深處，輕抽慢落：晚上 19–05 才會發光，白天幾乎沒用',
   flyfish: '坐船拖釣最好，拋出去就一直快收：外海追飛魚的大魚最愛',
   sunjig: '讓它沉到深處，輕抽慢落：白天 05–19 會反光，晚上幾乎沒用；不能拖釣',
+  swimbait: '沉到中層以下，收收停停保持慢速：尾巴會擺，收太快就不像了，別抽竿；只能慢速拖釣，大魚最愛',
 };
-export const LURE_KEYS: readonly LureKey[] = ['minnow', 'jig', 'soft', 'popper', 'stickbait', 'trollskirt', 'slowjig', 'egi', 'vib', 'tairubber', 'deepcrank', 'squidjig', 'glowjig', 'flyfish', 'sunjig'];
+export const LURE_KEYS: readonly LureKey[] = ['minnow', 'jig', 'soft', 'popper', 'stickbait', 'trollskirt', 'slowjig', 'egi', 'vib', 'tairubber', 'deepcrank', 'squidjig', 'glowjig', 'flyfish', 'sunjig', 'swimbait'];
 export const isLure = (k: string): k is LureKey => (LURE_KEYS as readonly string[]).includes(k);
 /** 可以拖釣的假魚（伺服器 FishTrollLures 同一份） */
-export const TROLL_LURES: readonly LureKey[] = ['minnow', 'jig', 'trollskirt', 'stickbait', 'vib', 'deepcrank', 'flyfish'];
-/** 頭足類（中魚時噴墨）：大軟絲、花枝、章魚、大王烏賊 */
-export const SQUID_SP: readonly string[] = ['aoriika', 'kouika', 'tako', 'daiouika'];
+export const TROLL_LURES: readonly LureKey[] = ['minnow', 'jig', 'trollskirt', 'stickbait', 'vib', 'deepcrank', 'flyfish', 'swimbait'];
+/** 頭足類（中魚時噴墨）：大軟絲、花枝、章魚、大王烏賊、透抽 */
+export const SQUID_SP: readonly string[] = ['aoriika', 'kouika', 'tako', 'daiouika', 'yariika'];
 export const isSquidSp = (sp: string) => SQUID_SP.includes(sp);
 /** 這個餌／假魚的拋竿距離範圍（垂釣 4～24 m；路亞看假魚重量） */
 export const castRange = (item?: ItemKey) => (item && isLure(item) ? { min: FISH.lureCastMin, max: FISH.lureCast[item] } : { min: FISH.castMin, max: FISH.castMax });
@@ -174,7 +180,8 @@ export function castAimYaw(mode: string, walkYaw: number | null | undefined, cam
  * 駕駛也可拖（搭配自動舵機自助拖釣）；岸上 seat＜0 不算。
  */
 export const trollOk = (seat: number, item: string, v: number) =>
-  seat >= 0 && (TROLL_LURES as readonly string[]).includes(item) && Math.abs(v) >= FISH.trollMinV && Math.abs(v) <= FISH.trollMaxV;
+  seat >= 0 && (TROLL_LURES as readonly string[]).includes(item) && Math.abs(v) >= FISH.trollMinV && Math.abs(v) <= FISH.trollMaxV
+  && !(item === 'swimbait' && Math.abs(v) > FISH.swimbaitTrollMaxV);
 
 /** 駕駛還能不能拋竿：停船，或拖釣假魚且船速不超過拖釣上限（自勘拖釣中可拋） */
 export function driverMayCast(seat: number, item: string, v: number) {
@@ -253,6 +260,7 @@ export const LURE_DEPTH: Record<LureKey, { min: number; max: number }> = {
   glowjig: { min: 0.45, max: 1 },
   flyfish: { min: 0, max: 0.45 },
   sunjig: { min: 0.45, max: 1 },
+  swimbait: { min: 0.4, max: 1 },
 };
 /**
  * 各假餌在水裡的物理（沒列的用預設）：sink＝不收線時下沉速度倍率、rise＝收線往上浮的倍率、
@@ -267,6 +275,8 @@ export const LURE_PHYS: Partial<Record<LureKey, { sink?: number; rise?: number; 
   deepcrank: { float: 0.1, dive: [0.5, 0.75], vMax: 1.6 },
   // 小透抽軟餌：比木蝦沉一點快
   squidjig: { sink: 1.2 },
+  // 仿生大軟魚：鉛頭內藏，沉得比米諾快；慢收浮得少，能停在中底層
+  swimbait: { sink: 1.4, rise: 0.4 },
 };
 export const lureDepthZone = (item: LureKey) => LURE_DEPTH[item];
 export const inDepthZone = (item: LureKey, depth: number) => {
@@ -304,6 +314,8 @@ export function rhythmOk(item: LureKey, s: LureSt) {
     case 'flyfish': return s.spd >= 1.6;
     // 日光鐵板：跟慢搖／夜光鐵板一樣沉深、輕抽加停頓
     case 'sunjig': return s.jerk >= 0.4 && s.jerk <= 2.5 && s.hold < 0.45;
+    // 仿生大軟魚：中底層慢慢等速收（太快尾巴擺不起來）、不要抽竿
+    case 'swimbait': return s.spd >= 0.5 && s.spd <= 1.4 && s.jerk < 0.6;
   }
 }
 
@@ -311,7 +323,7 @@ export function rhythmOk(item: LureKey, s: LureSt) {
 /** drag＝被船拖著在水裡走的速度（m/s，CR-31）：跟收線一樣算假魚在游（節奏判斷的速度取兩者大的） */
 export function stepLure(s: LureSt, item: LureKey, reel: boolean, jerk: boolean, dt: number, troll = false, drag = 0): boolean {
   if (troll) {
-    s.depth = ema(s.depth, item === 'jig' ? 0.5 : item === 'trollskirt' || item === 'flyfish' ? 0.08 : item === 'vib' ? 0.45 : item === 'deepcrank' ? 0.55 : 0.2, dt, 1);
+    s.depth = ema(s.depth, item === 'jig' ? 0.5 : item === 'trollskirt' || item === 'flyfish' ? 0.08 : item === 'vib' ? 0.45 : item === 'deepcrank' || item === 'swimbait' ? 0.55 : 0.2, dt, 1);
     s.okT += dt; s.follow = s.okT >= FISH.followS;
     s.spd = ema(s.spd, 2, dt, 1); s.hold = ema(s.hold, 0, dt, 2); s.jerk = ema(s.jerk, 1, dt, 3);
     return false;

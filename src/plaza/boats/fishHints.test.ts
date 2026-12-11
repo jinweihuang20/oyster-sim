@@ -12,7 +12,7 @@ const ALL_ITEMS: ItemKey[] = [...LURE_KEYS, 'oyster', 'shrimp', 'worm', 'squid',
 
 describe('CR-23 假餌／餌料提示', () => {
   it('假魚＋5 種餌都有水層釣法和目標魚，寫的魚都真的對味（伺服器標籤或 FishLureFav）', () => {
-    expect(LURE_KEYS.length).toBe(15);
+    expect(LURE_KEYS.length).toBe(16);
     for (const k of ALL_ITEMS) {
       const h = ITEM_HINT[k];
       expect(h.how.length, k).toBeGreaterThan(2);
@@ -57,7 +57,7 @@ describe('CR-23 假餌／餌料提示', () => {
 
 describe('CR-23 圖鑑線索／推薦', () => {
   it('每種魚都有線索（不洩露魚名）和推薦', () => {
-    expect(FISH_SPECIES.length).toBe(65);
+    expect(FISH_SPECIES.length).toBe(85);
     for (const s of FISH_SPECIES) {
       expect(FISH_TAGS[s.id], s.id).toBeTruthy();
       const c = fishClue(s.id), r = fishRecLine(s.id);
