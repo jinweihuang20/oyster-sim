@@ -44,7 +44,7 @@ export type FishBoat = { id: number; x: number; z: number; h: number; v: number;
 export type FishCtx = {
   net: () => BoatNet | null;
   scene: THREE.Object3D;
-  mode: () => 'walk' | 'boat' | 'swim' | 'chute';
+  mode: () => 'walk' | 'boat' | 'swim';
   myBoat: () => FishBoat | null;
   mySeat: () => number;
   walkPos: () => { x: number; z: number };
@@ -1683,7 +1683,7 @@ function poseDbg() {
   return { rod: myRod?.kind ?? null, phase: poseIn.phase, pitch: +myPose.pitch.toFixed(2), bend: +myPose.bend.toFixed(2), crank: +myPose.crank.toFixed(2), lean: +myPose.lean.toFixed(2), tip: tip && { x: +tip.x.toFixed(2), y: +tip.y.toFixed(2), z: +tip.z.toFixed(2) }, hand: hand && { x: +hand.x.toFixed(2), y: +hand.y.toFixed(2), z: +hand.z.toFixed(2) }, line: gfx ? [...Array.from(gfx.pos.slice(0, 3)), ...Array.from(gfx.pos.slice(-3))].map(v => +v.toFixed(2)) : null, gap: tip && gfx && gfx.g.visible ? +tip.distanceTo(new THREE.Vector3(gfx.pos[0], gfx.pos[1], gfx.pos[2])).toFixed(3) : null, rods: myRod?.g.parent ? myRod.g.parent.children.filter(o => o.name === 'fishRod').length : 0, rodVis: myRod ? myRod.g.children.every(c => c.visible) : null, bodyVerts: rig ? fishBodyVerts(rig.torso) : 0, catch: catchT > 0 };
 }
 
-function syncUi(mode: 'walk' | 'boat' | 'swim' | 'chute', b: FishBoat | null) {
+function syncUi(mode: 'walk' | 'boat' | 'swim', b: FishBoat | null) {
   if (!ui || !C) return;
   const on = sm.phase !== 'off';
   const net = !C.localOnly() && !oldServer;

@@ -48,9 +48,7 @@ import { openSurgeView, closeSurgeView, onSurgeState, onSurgeEvt, onSurgeNext, t
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
 import { clampBoatLook, tiltLook, newBoatYaw, stepBoatYaw, wrapYaw } from './boatLook';
-import { makeBoatNet, type BoatNet, type BoatDto, type SwimDto, type ChuteDto, type RamDto, type BoatPosesDto, type BoatsSnap, type DriftBox, type DriftSnap, type DriftClaimed, type DriftShare, type DriftTide, type DriftPull } from './boatNet';
-import { CHUTE, chuteLanded, chuteOffshore, newChute, planeAt, stepChute, wrapHeading, type ChuteSt } from './chuteLogic';
-import { makeChuteView, type ChuteView } from './chuteView';
+import { makeBoatNet, type BoatNet, type BoatDto, type SwimDto, type RamDto, type BoatPosesDto, type BoatsSnap, type DriftBox, type DriftSnap, type DriftClaimed, type DriftShare, type DriftTide, type DriftPull } from './boatNet';
 
 /** 沒有遠端名單時重用空陣列，避免雷達每次重畫都配一個新物件 */
 const EMPTY_RADAR_PLAYERS: readonly RadarPlayer[] = [];
@@ -98,7 +96,7 @@ export type PlazaBoatDeps = {
   hasAutoHelm?: () => boolean;
 };
 
-type Mode = 'walk' | 'boat' | 'swim' | 'chute';
+type Mode = 'walk' | 'boat' | 'swim';
 type BoatSt = Hull & { id: number; seats: string[]; tx: number; tz: number; th: number; tv: number; netT: number; sway: number; steer: number; wakeT: number; bumpT: number; y: number; rx: number; rz: number; fake?: { t: number; r: number; cx: number; cz: number } };
 type SwimSt = { connId: string; x: number; z: number; h: number; tx: number; tz: number; th: number; fake?: boolean; /** 0～1：在游（自由式）／踩水，平滑 */ k?: number };
 type Prompt = { kind: 'board' | 'ride' | 'leave' | 'rescue' | 'climb' | 'out' | 'full' | 'dive'; label: string; boat?: number; conn?: string };
@@ -109,7 +107,6 @@ const ICON = {
   dock: '<svg viewBox="0 0 24 24"><path d="M3 12h18M6 12v8M12 12v8M18 12v8"/><path d="M8 8l4-4 4 4"/></svg>',
   rescue: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M6.3 6.3l3.2 3.2M14.5 14.5l3.2 3.2M17.7 6.3l-3.2 3.2M9.5 14.5l-3.2 3.2"/></svg>',
   dive: '<svg viewBox="0 0 24 24"><path d="M12 3v9M8 8l4 4 4-4"/><path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 17 21 17M3 21c2 0 2-1.5 4.5-1.5S10 21 12 21s2-1.5 4.5-1.5S19 21 21 21"/></svg>',
-  chute: '<svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 16 0"/><path d="M4 11c2 0 2 2 4 2s2-2 4-2 2 2 4 2 2-2 4-2"/><path d="M8 13l4 7 4-7"/></svg>',
   shell: '<svg viewBox="0 0 24 24"><path d="M4 14c0-5 4-9 8-9s8 4 8 9c-3 2-13 2-16 0z"/><path d="M12 5v10M8 7l2 8M16 7l-2 8"/></svg>',
   climb: '<svg viewBox="0 0 24 24"><path d="M6 21V9M18 21V9M6 12h12M6 17h12"/><path d="M9 6l3-3 3 3"/></svg>',
 };
@@ -119,17 +116,9 @@ let sea: PlazaSea | null = null;
 let net: BoatNet | null = null;
 let boats: BoatSt[] = [];
 const swimmers = new Map<string, SwimSt>();
-type ChutePeer = ChuteSt & { connId: string; tx: number; ty: number; tz: number; th: number };
-const chutes = new Map<string, ChutePeer>();
 let mode: Mode = 'walk';
 let myBoat = -1, mySeat = -1;
 const mySwim = { x: 0, z: 0, h: 0 };
-let myChute: ChuteSt | null = null;
-let chuteView: ChuteView | null = null;
-let chuteAcc = 0, chuteLandBusy = false;
-/** 伺服器時間 − 本機 performance.now()，飛機與風對齊 */
-let serverSkew = 0;
-const serverNow = () => performance.now() + serverSkew;
 let mySwimK = 0;
 let own: Raft | null = null;
 /** 自己坐的船模：膠筏／大船各建一次，上哪艘就用哪個（own 指向目前那個） */
@@ -142,7 +131,7 @@ let localOnly = false, localNoticed = false;
 let driveAcc = 0, swimAcc = 0, ramCd = 0, throwCd = 0, throwAnim = 0, mySway = 0, busy = false, splashT = 0, t = 0;
 let prompt: Prompt | null = null;
 let ui: {
-  root: HTMLDivElement; act: HTMLButtonElement; shell: HTMLButtonElement; dive: HTMLButtonElement; chute: HTMLButtonElement; note: HTMLDivElement;
+  root: HTMLDivElement; act: HTMLButtonElement; shell: HTMLButtonElement; dive: HTMLButtonElement; note: HTMLDivElement;
   dock: HTMLDivElement; dockArrow: HTMLElement; dockLbl: HTMLSpanElement;
   spd: HTMLDivElement; spdV: HTMLElement; spdZ: HTMLElement; spdTip: HTMLElement;
   ap: HTMLDivElement;
@@ -192,7 +181,6 @@ function buildUi() {
   const act = mk('boatAct', ICON.boat, '上船', 'E');
   const shell = mk('boatShell', ICON.shell, '丟殼', 'F');
   const dive = mk('boatDive', ICON.dive, '跳水', 'X');
-  const chute = mk('boatChute', ICON.chute, '跳傘', 'C');
   const note = document.createElement('div'); note.id = 'boatNote'; root.appendChild(note);
   const spd = document.createElement('div'); spd.id = 'boatSpd'; spd.setAttribute('role', 'status'); spd.setAttribute('aria-live', 'polite'); spd.setAttribute('aria-label', '船速');
   const spdRow = document.createElement('div'); spdRow.className = 'bspRow';
@@ -254,10 +242,9 @@ function buildUi() {
   root.appendChild(dock);
   const tap = (b: HTMLButtonElement, f: () => void) => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); f(); });
   tap(act, () => doPrompt()); tap(shell, () => throwFromBoat()); tap(dive, () => { if (mode === 'walk') void diveFromIslet(); else void jumpIn(); });
-  tap(chute, () => { void startChute(); });
-  for (const b of [act, shell, dive, chute]) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+  for (const b of [act, shell, dive]) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
   document.body.appendChild(root);
-  ui = { root, act, shell, dive, chute, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip, ap: apEl };
+  ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip, ap: apEl };
   syncApUi();
 }
 function stopAutopilot(msg?: string) {
@@ -310,16 +297,12 @@ function syncUi() {
   }
   ui.shell.classList.toggle('on', mode === 'boat');
   const landDive = mode === 'walk' && !!D && (onIsletWalk(D.walkPos.x, D.walkPos.z) || onToiletWalk(D.walkPos.x, D.walkPos.z));
-  ui.dive.classList.toggle('on', (mode === 'boat' || landDive) && mode !== 'chute');
-  const boatNow = mode === 'boat' && myBoat >= 0 ? boats[myBoat] : null;
-  ui.chute.classList.toggle('on', !!boatNow && !fishActive() && chuteOffshore(boatNow.x, boatNow.z));
-  ui.chute.classList.toggle('dis', busy || (!localOnly && net?.supported() === false));
+  ui.dive.classList.toggle('on', mode === 'boat' || landDive);
   // 站在沙洲／水泥塊上：跳水排進右下那一疊（藥品上面），蚵棚／釣魚那一欄再往上
   document.body.classList.toggle('plazaLandDive', landDive);
   { const n = performance.now(); if (n - actStackT > 120) { actStackT = n; layoutActStack(); } }
   document.body.classList.toggle('plazaBoating', mode !== 'walk');
   document.body.classList.toggle('plazaSwimming', mode === 'swim');
-  document.body.classList.toggle('plazaChuting', mode === 'chute');
   refreshTopStackPos();
 }
 /** 魚群細條與自駕列共用：依畫面上看得見的釣魚列／船貨決定位置，不只看「在船上」。 */
@@ -375,16 +358,15 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
   closePlazaBoats();
   D = deps;
   sea = makePlazaSea(deps.scene, { coarse: deps.coarse, fog: deps.fog(), plazaLamps: deps.plazaLamps });
-  chuteView = makeChuteView(deps.scene);
   boats = Array.from({ length: PB.count }, (_, i) => newBoat(i));
   drifts = []; driftBusy = false; driftCd = 0; isletFogHid = false; toiletFogHid = false; toiletHinted = false;
-  swimmers.clear(); chutes.clear(); myChute = null; chuteLandBusy = false; mode = 'walk'; myBoat = mySeat = -1; localOnly = false; localNoticed = false; prompt = null; busy = false; camSnap = true;
+  swimmers.clear(); mode = 'walk'; myBoat = mySeat = -1; localOnly = false; localNoticed = false; prompt = null; busy = false; camSnap = true;
   ap = loadBoatAp(); apRt = newBoatApRuntime();
   buildUi();
   const c = deps.client();
   if (c) {
     net = makeBoatNet(c, {
-      seats: onSeats, poses: onPoses, ram: onRam, swimStart: s => upsertSwim(s, true), swimEnd: endSwim, chuteStart: onChuteStart, chuteEnd: endChute, chutePoses: onChutePoses, rescued: onRescued, state: onState,
+      seats: onSeats, poses: onPoses, ram: onRam, swimStart: s => upsertSwim(s, true), swimEnd: endSwim, rescued: onRescued, state: onState,
       drift: onDrift, driftClaimed: onDriftClaimed, driftShare: onDriftShare, driftTide: onDriftTide, driftPull: onDriftPull,
       racks: onRackSnap, rackUpd: onRackUpd, rackGone: onRackGone, rackStolen: onRackStolen, cargo: onCargo, load: onLoad,
       fishBig: onFishBig, fishPose: onFishPose, fishSync: onFishSync, surgeState: onSurgeState, surge: onSurgeEvt, surgeNext: onSurgeNext, rejoined: () => { fishRejoined(); fishSyncRejoined(); },
@@ -454,11 +436,10 @@ export function closePlazaBoats() {
   for (const c of [...fishers.keys()]) dropFisher(c);
   stand.on = false;
   net?.close(); net = null;
-  chuteView?.dispose(); chuteView = null;
   sea?.dispose(); sea = null; own = null; ownAnchors = []; ownRaft = ownBig = null; ownRaftAnchors = []; ownBigAnchors = []; rpRaft = null;
   ui?.root.remove(); ui = null;
-  document.body.classList.remove('plazaBoating', 'plazaSwimming', 'plazaLandDive', 'plazaChuting'); clearActStack();
-  mode = 'walk'; myBoat = mySeat = -1; boats = []; swimmers.clear(); chutes.clear(); myChute = null; drifts = [];
+  document.body.classList.remove('plazaBoating', 'plazaSwimming', 'plazaLandDive'); clearActStack();
+  mode = 'walk'; myBoat = mySeat = -1; boats = []; swimmers.clear(); drifts = [];
   D = null;
 }
 export const plazaBoatsActive = () => !!D && mode !== 'walk';
@@ -496,13 +477,10 @@ function onState(s: BoatsSnap | null, soft = false) {
   for (const b of s.boats) onSeats(b, !soft);
   for (const k of [...swimmers.keys()]) if (!swimmers.get(k)!.fake) swimmers.delete(k);
   for (const w of s.swimmers) upsertSwim(w, !soft);
-  if (s.t) serverSkew = s.t - performance.now();
-  for (const k of [...chutes.keys()]) chutes.delete(k);
-  for (const c of s.chutes) upsertChute(c, true);
   if (soft) return;
   // 重連後：伺服器沒有我的座位／泳者紀錄（重開或斷線太久）＝回岸上
   const me = myId();
-  const stillOn = s.boats.some(b => b.seats.includes(me)), stillSwim = s.swimmers.some(w => w.connId === me), stillChute = s.chutes.some(c => c.connId === me);
+  const stillOn = s.boats.some(b => b.seats.includes(me)), stillSwim = s.swimmers.some(w => w.connId === me);
   if (wasMode === 'boat' && !stillOn) {
     const b = boats[wasBoat];
     if (b && mySeat === 0 && boatEmpty(b.seats)) {
@@ -510,13 +488,6 @@ function onState(s: BoatsSnap | null, soft = false) {
       void net?.board(b.id, 0).then(r => { if (!r.ok) forceAshore('連線重新整理了，先回到碼頭'); else if (r.boat) onSeats(r.boat); });
     } else forceAshore('連線重新整理了，先回到碼頭');
   } else if (wasMode === 'swim' && !stillSwim) forceAshore('連線重新整理了，先回到碼頭');
-  else if (wasMode === 'chute' && !stillChute) {
-    if (stillSwim) { const w = s.swimmers.find(q => q.connId === me); if (w) { myChute = null; becomeSwimmer(w.x, w.z, w.h); } }
-    else forceAshore('連線重新整理了，先回到碼頭');
-  } else if (wasMode === 'chute' && stillChute && myChute) {
-    const c = s.chutes.find(q => q.connId === me)!;
-    myChute.x = c.x; myChute.y = c.y; myChute.z = c.z; myChute.h = wrapHeading(c.h); myChute.open = c.open;
-  }
 }
 function onDrift(s: DriftSnap) {
   drifts = s.boxes.slice(0, 14);
@@ -671,67 +642,6 @@ function endSwim(connId: string) {
   if (isMe(connId)) return;
   swimmers.delete(connId);
 }
-function upsertChute(c: ChuteDto, snap: boolean) {
-  if (isMe(c.connId)) return;
-  for (const b of boats) for (let k = 0; k < b.seats.length; k++) if (b.seats[k] === c.connId) b.seats[k] = '';
-  swimmers.delete(c.connId);
-  const w = chutes.get(c.connId);
-  if (w) {
-    w.tx = c.x; w.ty = c.y; w.tz = c.z; w.th = c.h; w.open = c.open;
-    if (snap) { w.x = c.x; w.y = c.y; w.z = c.z; w.h = c.h; }
-    return;
-  }
-  const s = newChute(c.x, c.y, c.z, c.h); s.open = c.open;
-  chutes.set(c.connId, { ...s, connId: c.connId, tx: c.x, ty: c.y, tz: c.z, th: c.h });
-}
-function onChuteStart(c: ChuteDto) { upsertChute(c, true); }
-function endChute(connId: string) { if (!isMe(connId)) chutes.delete(connId); }
-function onChutePoses(rows: [string, number, number, number, number, number][]) {
-  for (const r of rows) {
-    const id = String(r[0]); if (isMe(id)) continue;
-    const w = chutes.get(id);
-    if (w) { w.tx = Number(r[1]); w.ty = Number(r[2]); w.tz = Number(r[3]); w.th = Number(r[4]); w.open = Number(r[5]) !== 0; }
-    else upsertChute({ connId: id, x: Number(r[1]), y: Number(r[2]), z: Number(r[3]), h: Number(r[4]), open: Number(r[5]) !== 0 }, true);
-  }
-}
-function beginChute(x: number, y: number, z: number, h: number) {
-  if (!D) return;
-  const b = boats[myBoat];
-  if (b) b.seats = b.seats.map(c => (isMe(c) ? '' : c));
-  restoreMe();
-  stopAutopilot();
-  mode = 'chute'; myBoat = mySeat = -1; myChute = newChute(x, y, z, wrapHeading(h)); camSnap = true; chuteAcc = 0; chuteLandBusy = false;
-  syncUi();
-  toast('開傘後左右轉、前後調速度', '#9fe0ff', 2.2);
-}
-async function startChute() {
-  if (mode !== 'boat' || !D || busy || fishActive()) return;
-  const b = boats[myBoat]; if (!b) return;
-  if (!chuteOffshore(b.x, b.z)) { toast('開到外海再跳傘', '#ffb08a'); return; }
-  if (localOnly || b.fake || !net?.chuteStart) {
-    const p = planeAt(serverNow());
-    beginChute(p.x, p.y, p.z, p.h);
-    return;
-  }
-  if (net.supported() === false) { toast('伺服器還沒更新，暫時不能跳傘', '#ffb08a'); return; }
-  busy = true;
-  const r = await net.chuteStart().finally(() => { busy = false; });
-  if (!r.ok) { toast(r.err === 'old_server' ? '伺服器還沒更新，暫時不能跳傘' : (ERR[r.err ?? ''] ?? '跳不了'), '#ffb08a'); return; }
-  if (r.boat) onSeats(r.boat);
-  rackSpill(r);
-  const c = r.chute; const p = c ?? planeAt(serverNow());
-  beginChute(p.x, p.y, p.z, p.h);
-}
-async function finishChute() {
-  if (!myChute || chuteLandBusy) return;
-  const x = myChute.x, z = myChute.z, h = myChute.h;
-  if (localOnly || !net) { myChute = null; becomeSwimmer(x, z, h); return; }
-  chuteLandBusy = true;
-  const r = await net.chuteLand().finally(() => { chuteLandBusy = false; });
-  if (!r.ok) { if (r.err !== 'too_high' && r.err !== 'slow') toast(ERR[r.err ?? ''] ?? '落不下去', '#ffb08a'); return; }
-  myChute = null;
-  const s = r.swim; becomeSwimmer(s?.x ?? x, s?.z ?? z, s?.h ?? h);
-}
 function onRam(r: RamDto) {
   const tb = boats[r.target]; if (!D || !tb) return;
   const me = myId();
@@ -806,7 +716,7 @@ function becomeSwimmer(x: number, z: number, h: number) {
   const b = boats[myBoat];
   if (b) b.seats = b.seats.map(c => (isMe(c) ? '' : c));
   restoreMe();
-  mode = 'swim'; myBoat = mySeat = -1; mySwim.x = x; mySwim.z = z; mySwim.h = wrapHeading(h); camSnap = true;
+  mode = 'swim'; myBoat = mySeat = -1; mySwim.x = x; mySwim.z = z; mySwim.h = h; camSnap = true;
   splash(x, z, 1.4); D.sfx('splash');
   syncUi();
 }
@@ -844,7 +754,6 @@ const ERR: Record<string, string> = {
   timeout: '連線卡住了，正在重新連線，等一下再試', not_joined: '重新連線中，等一下再試', offline: '還沒連上線，等一下再試',
   far: '離船太遠了', taken: '這艘已經有人在開了', full: '船上坐滿了', on_boat: '你已經在船上了', seated: '先站起來再上船', carrying: '抱著人不能上船',
   fast: '船開太快，等它慢下來', far_shore: '離岸太遠，靠近碼頭、岸邊或沙洲再下船', not_near_land: '離岸太遠，靠近碼頭、岸邊或沙洲再下船', bad_spot: '這裡站不住，換個位置下船', slow: '慢一點', no_seat: '船上沒有空位了',
-  not_offshore: '開到外海再跳傘', not_on_boat: '先上船再跳傘', chuting: '已經在跳了', too_high: '還沒落到水面', not_chuting: '現在沒在跳傘',
 };
 async function leaveBoat() {
   const b = boats[myBoat]; if (!b || !D || busy) return;
@@ -950,8 +859,6 @@ export function plazaBoatsKey(code: string): boolean {
   if (mode === 'walk') return false;
   if (code === 'KeyF' && mode === 'boat') { throwFromBoat(); return true; }
   if (code === 'KeyX' && mode === 'boat') { void jumpIn(); return true; }
-  if (code === 'KeyC' && mode === 'boat') { void startChute(); return true; }
-  if (mode === 'chute') return code === 'Space' || code === 'KeyC' || code === 'KeyX' || code === 'KeyG' || code === 'KeyE' || code === 'KeyF';
   if (code === 'KeyR' && mode === 'boat') { rackKey(code); return true; }
   // T＝抽一口：在船上交給吸菸模組（游泳時吞掉）
   if (code === 'KeyT') return mode === 'swim';
@@ -1171,18 +1078,6 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
     }
   }
 
-  // 1b) 跳傘
-  if (mode === 'chute' && myChute) {
-    stepChute(myChute, thr, steer, dt, serverNow());
-    chuteAcc += dt;
-    if (chuteAcc >= 1 / CHUTE.syncHz && !localOnly) { chuteAcc = 0; net?.chute(myChute.x, myChute.y, myChute.z, myChute.h, myChute.open); }
-    if (chuteLanded(myChute)) void finishChute();
-  }
-  for (const c of chutes.values()) {
-    c.x += (c.tx - c.x) * kk; c.y += (c.ty - c.y) * kk; c.z += (c.tz - c.z) * kk;
-    let dh = c.th - c.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.h += dh * kk;
-  }
-
   // 2) 游泳
   if (mode === 'swim') {
     stepSwim(mySwim, thr, steer, dt);
@@ -1270,15 +1165,6 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
     // 這個人這陣子沒被畫（不在視野名單裡）：線先藏起來，免得留在原地
     else if (t - f.postT > 0.3) { if (f.line?.visible) f.line.visible = false; if (f.bob?.visible) f.bob.visible = false; if (f.fish) { f.fish.removeFromParent(); f.fish = null; f.fishSp = ''; } }
   }
-  const chuteBodies: { id: string; s: ChuteSt }[] = [];
-  if (mode === 'chute' && myChute) chuteBodies.push({ id: myId(), s: myChute });
-  for (const c of chutes.values()) chuteBodies.push({ id: c.connId, s: c });
-  chuteView?.tick(serverNow(), chuteBodies);
-  for (const c of chutes.values()) {
-    const m = { x: c.x, y: c.y, z: c.z, yaw: c.h, pose: 'chute' as const, swim: c.open ? 1 : 0 };
-    if (fakeRigs.has(c.connId)) placeFake(c.connId, m);
-    else if (view) { view.setRemoteMount(c.connId, m); now.add(c.connId); }
-  }
   for (const w of swimmers.values()) {
     const m = { x: w.x, y: PB.waterY, z: w.z, yaw: w.h, pose: 'swim' as const, swim: swimForce ?? (w.fake ? 0 : w.k ?? 0) };
     if (fakeRigs.has(w.connId)) placeFake(w.connId, m);
@@ -1307,11 +1193,6 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
     }
     D.walkPos.set(b.x, 1.55, b.z);
   } else if (stand.on) standDown();
-  if (rig && mode === 'chute' && myChute) {
-    const pr = poseRider(rig, 'chute', t, { swim: myChute.open ? 1 : 0 });
-    rig.outer.position.set(myChute.x, myChute.y + pr.dy, myChute.z); rig.outer.rotation.order = 'YXZ'; rig.outer.rotation.set(pr.rx, myChute.h, 0); rig.outer.visible = true;
-    D.walkPos.set(myChute.x, myChute.y + 1.2, myChute.z);
-  }
   if (rig && mode === 'swim') {
     const pr = poseRider(rig, 'swim', t, { swim: swimForce ?? mySwimK });
     rig.outer.position.set(mySwim.x, PB.waterY + pr.dy, mySwim.z); rig.outer.rotation.order = 'YXZ'; rig.outer.rotation.set(pr.rx, mySwim.h, 0); rig.outer.visible = true;
@@ -1330,7 +1211,6 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
   syncApUi();
   // 開船提示改放船速框第二行；#boatNote 只留給游泳
   if (mode === 'swim') note('游回碼頭或岸邊，或游到慢下來的船旁邊');
-  else if (mode === 'chute') note(myChute?.open ? '左右轉，往前飄' : '準備開傘');
   else note('');
   syncBoatSpd();
 }
@@ -1707,7 +1587,6 @@ function seatWorld(b: BoatSt, s: number, out: THREE.Vector3) {
 }
 function findPrompt(): Prompt | null {
   if (!D) return null;
-  if (mode === 'chute') return null;
   if (mode === 'walk') {
     const p = D.walkPos; let best: BoatSt | null = null, bd: number = PB.boardR;
     // 伺服器量船中心（4.6 m）；這裡略嚴，免得按了被拒
@@ -1746,20 +1625,6 @@ export function plazaBoatsCam(cam: THREE.PerspectiveCamera, dt: number) {
   // 上船／落水／站起來釣魚：仰角回正
   const lm = mode + (stand.on ? ':stand' : '');
   if (lm !== lookMode) { lookMode = lm; lookPitch = 0; lookYaw.off = 0; lookYaw.idle = 0; }
-  if (mode === 'chute' && myChute) {
-    const [fx, fz] = fwd(myChute.h);
-    const tx = myChute.x - fx * 7.2, tz = myChute.z - fz * 7.2, ty = myChute.y + 2.6;
-    const k = camSnap ? 1 : 1 - Math.exp(-4.2 * dt);
-    camPos.x += (tx - camPos.x) * k; camPos.z += (tz - camPos.z) * k; camPos.y += (ty - camPos.y) * k;
-    if (camPos.y < PB.waterY + 1.4) camPos.y = PB.waterY + 1.4;
-    const lx = myChute.x + fx * 4, lz = myChute.z + fz * 4, ly = myChute.y + 0.4;
-    if (camSnap) camLook.set(lx, ly, lz); else camLook.lerp(_v.set(lx, ly, lz), k);
-    camSnap = false;
-    cam.position.copy(camPos); cam.lookAt(camLook);
-    if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
-    cam.updateMatrixWorld();
-    return true;
-  }
   const b = mode === 'boat' ? boats[myBoat] : null;
   if (b && stand.on && D.getYaw) {
     // 站在甲板上釣魚：跟岸上一樣的第三人稱，鏡頭繞著人（拖曳轉向），看哪就往哪拋
@@ -1918,19 +1783,6 @@ export const plazaBoatsDbg = {
   sync() { return { sent: syncSent, since: +syncSince.toFixed(2), last: { ...syncLast }, cur: { ...syncCur } }; },
   /** 測試：直接餵一筆別人的釣魚同步（岸上／船上） */
   fakeSync(m: Partial<FishSyncMsg> & { connId: string }) { onFishSync({ ...newFishSync(), ...m }); return fishers.has(m.connId); },
-  /** 測試：把船開到外海並跳傘（本機模式直接飛；線上要伺服器已更新） */
-  chuteGo() {
-    if (mode !== 'boat' || myBoat < 0) return 'not on boat';
-    const b = boats[myBoat];
-    b.x = -90; b.z = 0; b.v = 0;
-    // 伺服器還沒更新時，測試用本機跳（正式按鈕仍會提示伺服器未更新）
-    const p = planeAt(serverNow());
-    if (!localOnly && net?.supported() !== false) { void startChute(); return 'net'; }
-    beginChute(p.x, p.y, p.z, p.h);
-    return mode;
-  },
-  chute() { return myChute ? { x: +myChute.x.toFixed(2), y: +myChute.y.toFixed(2), z: +myChute.z.toFixed(2), h: +myChute.h.toFixed(3), open: myChute.open, t: +myChute.t.toFixed(2), mode } : { mode }; },
-  plane() { const p = planeAt(serverNow()); return { x: +p.x.toFixed(1), y: p.y, z: +p.z.toFixed(1), h: +p.h.toFixed(3) }; },
   /** 傳送到碼頭口（站在碼頭上，旁邊就是船） */
   tpDock() {
     if (!D) return 'closed';
