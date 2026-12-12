@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { PB } from './boats/boatLogic';
 import { PROM_MAX_Z, PROM_MIN_Z, promWalkClamp, setPromSandOpen } from './promenade';
 import { trophyActions, trophyEnabled, trophyList, trophyMyKey, setTrophies, upsertTrophy, setTrophyMe, resetTrophies, checkPlace, trophyViewText, type TrophyAction, type PlaceCheck } from './trophyBoards';
+import { hallEnabled, hallMine, hallMyKey, hallSlotOf, nearestHallTank, resetHall, setHall, upsertHall, type HallTank } from './aquaHall';
+import { makeAquaHall, type AquaHallView } from './aquaHallView';
+import { closeHallSee, hallAquaFrom, openHallSee } from './aquaHallUi';
 import { ISLET, isletWalkClamp } from './islet';
 import { TOILET_MARK, toiletWalkClamp } from './toiletMark';
 import { PlazaClient } from './hubClient';
@@ -470,7 +473,7 @@ function pileDiffSeatSuffix(pileId: number): string {
 }
 
 export type PlazaNearPrompt = {
-  kind: 'sit' | 'carry' | 'place' | 'shed' | 'shop' | 'trophy';
+  kind: 'sit' | 'carry' | 'place' | 'shed' | 'shop' | 'trophy' | 'hall';
   info: string;
   btn: string;
   /** 按鈕線條圖示 class（預設椅子） */
@@ -479,9 +482,9 @@ export type PlazaNearPrompt = {
   altBtn?: string;
   altIcon?: string;
   /** 第二顆按鈕的用途（預設＝機關槍用蚵肉） */
-  altAct?: 'feed' | 'trophyPlace' | 'trophyRemove';
-  /** 主按鈕的用途（展示板：查看／擺展示板；其他提示維持原本行為） */
-  act?: 'trophyView' | 'trophyPlace';
+  altAct?: 'feed' | 'trophyPlace' | 'trophyRemove' | 'hallRelease';
+  /** 主按鈕的用途（展示板：查看／擺展示板；海生館：使用／查看） */
+  act?: 'trophyView' | 'trophyPlace' | 'hallClaim' | 'hallSee';
   shedLoc?: string;
   pileId?: number;
   slot?: number;
@@ -532,7 +535,7 @@ export function plazaNearPrompt(): PlazaNearPrompt | null {
       slot: near.slot,
     };
   }
-  return trophyPrompt();
+  return hallPrompt() ?? trophyPrompt();
 }
 
 export function plazaNearSeat() { return nearPlace ?? near; }
@@ -1383,8 +1386,18 @@ function wireClient(D: PlazaDeps) {
     },
     onFlagUpsert: (f) => { upsertFlag(f); },
     // 新伺服器進場／重連帶 trophies：開沙地、畫展示板；舊伺服器不會觸發，沙地維持關閉
-    onTrophies: (list, me) => { if (!active || raceMode || partyMode) return; setPromSandOpen(true); setTrophies(list, me); },
-    onTrophyUpsert: (b) => { if (active && !raceMode && !partyMode) upsertTrophy(b); },
+    onHall: (list, me) => {
+      if (!active || raceMode || partyMode) return;
+      setHall(list, me);
+      ensureHallView();
+    },
+    onHallUpsert: (s) => { if (active && !raceMode && !partyMode) upsertHall(s); },
+    onTrophies: (list, me) => {
+      if (!active || raceMode || partyMode) return;
+      setPromSandOpen(true);
+      setTrophies(hallEnabled() ? list.filter(b => b.z >= 0) : list, me);
+    },
+    onTrophyUpsert: (b) => { if (active && !raceMode && !partyMode && !(hallEnabled() && b.placed && b.z < 0)) upsertTrophy(b); },
     onRejoined: (s, chat, grills, flags, wishes) => { lastSync.at = 0; if (active) void restoreAfterRejoin(s, chat, grills, flags, wishes); },
     onRejoinFail: (err, attempt) => {
       if (!active) return;
@@ -2006,10 +2019,49 @@ let trophyAct: TrophyAction | null = null;
 let trophyChk: PlaceCheck = 'not_sand';
 let trophyBusy = false;
 
+let hallTankNear: HallTank | null = null;
+let hallBusy = false;
+let hallView: AquaHallView | null = null;
+
+function ensureHallView() {
+  if (hallView || !view || raceMode || partyMode) return;
+  hallView = makeAquaHall(view.root);
+}
+
 function resetTrophyState() {
   trophyAct = null; trophyChk = 'not_sand'; trophyBusy = false;
+  hallTankNear = null; hallBusy = false;
+  closeHallSee();
+  try { hallView?.dispose(); } catch { /* */ }
+  hallView = null;
+  resetHall();
   setPromSandOpen(false);
   resetTrophies();
+}
+
+function updateHallNear(x: number, z: number) {
+  if (seated || raceMode || partyMode || !hallEnabled()) { hallTankNear = null; return; }
+  hallTankNear = nearestHallTank(x, z);
+}
+
+function hallPrompt(): PlazaNearPrompt | null {
+  const t = hallTankNear;
+  if (!t) return null;
+  const slot = hallSlotOf(t.slot);
+  const mine = hallMine();
+  if (slot) {
+    const own = !!hallMyKey() && slot.k === hallMyKey();
+    return {
+      kind: 'hall',
+      info: own ? '你的展示缸' : `${slot.nick}的展示缸`,
+      btn: '查看',
+      icon: 'ic-pin',
+      act: 'hallSee',
+      ...(own ? { altBtn: '撤掉', altIcon: 'ic-exit', altAct: 'hallRelease' as const } : {}),
+    };
+  }
+  const info = mine ? `空的展示缸・現在用的是第 ${mine.slot + 1} 座` : '空的展示缸・選一座來展示自己的水族';
+  return { kind: 'hall', info, btn: mine ? '改用這座' : '使用這座', icon: 'ic-pin', act: 'hallClaim' };
 }
 
 /** 每幀：算目前位置該出現哪些按鈕（走動中才算；坐著、單挑、休閒房不出現） */
@@ -2047,6 +2099,7 @@ const TROPHY_ERR: Record<string, string> = {
   not_placed: '你還沒有擺展示板',
   slow: '操作太頻繁，稍等一下再試',
   nosup: '伺服器還沒支援展示板',
+  north_hall: '北側沙地已經是海生館，展示板請擺在南側',
   no_conn: '連線中斷，稍後再試',
   not_joined: '還沒進到廣場，稍後再試',
 };
@@ -2085,6 +2138,64 @@ export async function plazaTrophyDo(act: 'view' | 'place' | 'remove') {
   } finally {
     trophyBusy = false;
   }
+}
+
+const HALL_ERR: Record<string, string> = {
+  taken: '這座已經有人用了',
+  far: '再靠近這座展示缸一點',
+  bad_slot: '找不到這座展示缸',
+  empty: '這座缸還沒有人用',
+  not_claimed: '你還沒有展示缸',
+  seated: '坐著不能換展示缸',
+  slow: '操作太頻繁，稍等一下再試',
+  nosup: '伺服器還沒開放海生館',
+  no_conn: '連線中斷，稍後再試',
+  not_joined: '還沒進到廣場，稍後再試',
+};
+
+/** 海生館：使用／改用／查看／撤掉展示缸 */
+export async function plazaHallDo(act: 'claim' | 'see' | 'release') {
+  if (!deps || !active || seated) return;
+  const t = hallTankNear ?? (act === 'release' && hallMine() ? nearestHallTank(deps.getWalkXZ().x, deps.getWalkXZ().z, 99) : null);
+  if (act === 'see') {
+    const slot = t ? hallSlotOf(t.slot) : null;
+    if (!slot || !client?.connected) { deps.toast(HALL_ERR[client?.connected ? 'empty' : 'no_conn'], '#ffb08a'); return; }
+    if (hallBusy) return;
+    hallBusy = true;
+    try {
+      const r = await client.hallSee(slot.slot);
+      if (!r.ok) { deps.toast(HALL_ERR[r.err ?? ''] ?? '現在不能看', '#ffb08a'); return; }
+      openHallSee(r.nick || slot.nick, hallAquaFrom(r.aqua));
+    } finally { hallBusy = false; }
+    return;
+  }
+  if (!client?.connected) { deps.toast(HALL_ERR.no_conn, '#ffb08a'); return; }
+  if (hallBusy) return;
+  hallBusy = true;
+  try {
+    const feet = deps.getWalkXZ();
+    await client.sync(feet.x, feet.z, deps.getYaw(), 'walk', deps.getBowlStock(), false, deps.getUmb(), 0, 0);
+    lastSync.at = 0;
+    if (act === 'claim') {
+      if (!t) { deps.toast(HALL_ERR.far, '#ffb08a'); return; }
+      const r = await client.hallClaim(t.slot);
+      if (!r.ok) { deps.toast(HALL_ERR[r.err ?? ''] ?? '現在不能用這座', '#ffb08a'); return; }
+      if (typeof r.freed === 'number' && r.freed >= 0) upsertHall({ slot: r.freed, k: '' });
+      if (r.slot) upsertHall(r.slot);
+      deps.toast(r.freed != null && r.freed >= 0 ? '展示缸換好了' : '這座展示缸是你的了', '#9be37a', 2.5, 'top');
+    } else {
+      const r = await client.hallRelease();
+      if (!r.ok) { deps.toast(HALL_ERR[r.err ?? ''] ?? '現在不能撤掉', '#ffb08a'); return; }
+      if (r.slot != null && r.slot >= 0) upsertHall({ slot: r.slot, k: '' });
+      deps.toast('展示缸已撤掉，可以再選一座', '#9be37a', 2.5, 'top');
+    }
+  } finally { hallBusy = false; }
+}
+
+/** 自己的水族變了，通知海生館更新展示缸 */
+export function plazaHallTouch() {
+  if (!active || !hallEnabled() || !client?.connected) return;
+  void client.hallTouch();
 }
 
 async function plantMyFlag() {
@@ -2652,6 +2763,12 @@ export async function plazaTrySit(mgPay: PlazaMgPay = 'auto'): Promise<boolean> 
   if (foodQueueIdx() >= 0) { void plazaFoodLeave(); return false; }
   if (nearFood || nearFoodQ) { void foodEnter(); return false; }
   if (mySeat != null || nearCook != null || nearPlate) { void cookEnter(); return false; }
+  // 海生館展示缸優先於南側展示板
+  if (!near && !nearCarry && hallTankNear && !(carryNpcOk && myCarriedNpc())) {
+    const slot = hallSlotOf(hallTankNear.slot);
+    void plazaHallDo(slot ? 'see' : 'claim');
+    return false;
+  }
   // 沙地展示板：按 E／主按鈕＝查看（附近有板）或擺展示板
   if (!near && !nearCarry && trophyAct && (trophyAct.view || trophyAct.place) && !(carryNpcOk && myCarriedNpc())) { void plazaTrophyDo(trophyAct.view ? 'view' : 'place'); return false; }
   if (carryNpcOk && myCarriedNpc()) {
@@ -3337,6 +3454,8 @@ export function tickPlaza(dt: number) {
   }
   if (!seated) plazaUpdateNear(p.x, p.z);
   else { nearShed = null; nearFood = false; nearFoodQ = false; }
+  updateHallNear(p.x, p.z);
+  hallView?.tick(performance.now() / 1000, p.x, p.z);
   updateTrophyNear(p.x, p.z);
   if (document.getElementById('flagBtn')?.classList.contains('on')) syncFlagBtnSpot();
   view?.setFoodStallActive(nearFood);

@@ -17,6 +17,8 @@ export type AquaDeps = {
   useShrimp: () => void;
   lo: () => boolean;
   toast: (msg: string) => void;
+  /** 放生之後通知廣場海生館更新展示缸 */
+  onChanged?: () => void;
 };
 
 let D: AquaDeps | null = null;
@@ -309,7 +311,8 @@ async function release(id: number) {
   if (!D || busy) return;
   confirmId = null;
   const f = aqua?.fish.find(x => x.id === id);
-  await run(aquaRelease(D.pid(), id), () => `${f?.name ?? '魚'}放回海裡了`);
+  const r = await run(aquaRelease(D.pid(), id), () => `${f?.name ?? '魚'}放回海裡了`);
+  if (r.ok) D.onChanged?.();
 }
 
 function askExpand() {

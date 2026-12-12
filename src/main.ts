@@ -115,7 +115,7 @@ import {
   plazaNearShed, SHED_DOORS, shedReturnSpawn, shedName,
   openPlaza, closePlaza, isPlazaActive, isPlazaRaceMode, isPlazaPartyMode, raceBeginBasinFill, tickPlaza, tickPlazaTpOcclude, plazaSetSelfBody, plazaReportEarn, plazaSettleRaceMeat, plazaMySeat, plazaScoopWeights, plazaShiftStarted,
   plazaFoodLocked, plazaFoodCanOpen, plazaFoodLeave, plazaCookLeave, plazaCookProgress, plazaCookMyPan, plazaCookDisplay,
-  plazaWalkBound, plazaWalkRect, plazaWalkClamp, plazaPileObs, plazaWalkBodies, plazaHeadObjects, plazaResolveEnterSpawn, plazaNearSeat, plazaNearPrompt, plazaFeedTarget, plazaFeedStillNear, plazaNpcEat, plazaFeedRelay, plazaCarrying, plazaTrySit, plazaTrophyDo, plazaStandWalk, plazaSeated, plazaSittingBusy, plazaGroundY,
+  plazaWalkBound, plazaWalkRect, plazaWalkClamp, plazaPileObs, plazaWalkBodies, plazaHeadObjects, plazaResolveEnterSpawn, plazaNearSeat, plazaNearPrompt, plazaFeedTarget, plazaFeedStillNear, plazaNpcEat, plazaFeedRelay, plazaCarrying, plazaTrySit, plazaTrophyDo, plazaHallDo, plazaHallTouch, plazaStandWalk, plazaSeated, plazaSittingBusy, plazaGroundY,
   plazaHitPile, plazaMyPileOrigin, pileIsGrill, isSmokePile, isMgPile,
   MG_MAG_PRICE, MG_MAG_AMMO, MG_AMMO_MAX, MG_SIT_MS,
   plazaConnId, plazaAimTargets, plazaRemoteHead, plazaRemoteIsNpc, plazaRttMs, plazaThrowAt, plazaShellFx, plazaShellReflect, plazaShellBlocked, plazaShellHit, plazaMoonNpc, plazaPlayThrowFx, plazaNpcHurt, plazaSendPuff, plazaPetSay, plazaPetPunch, plazaStealFrom, plazaZhErr, plazaSetNpcCount,
@@ -4421,6 +4421,7 @@ $('psOk').onclick = () => { $('paySum').classList.remove('show'); if (nameWait) 
   const alt = plazaNearPrompt()?.altAct;
   if (alt === 'trophyPlace') { void plazaTrophyDo('place'); return; }
   if (alt === 'trophyRemove') { void plazaTrophyDo('remove'); return; }
+  if (alt === 'hallRelease') { void plazaHallDo('release'); return; }
   if (alt === 'feed') { const t = plazaFeedTarget(); if (t) openFeed(t); return; }
   void plazaTrySit('meat');
 }); btn('throwBtn', throwShell);
@@ -8337,6 +8338,7 @@ initAquarium({
   useShrimp: () => { save.meds.fishBaitShrimp = Math.max(0, (save.meds.fishBaitShrimp ?? 0) - 1); persist(); },
   lo: () => COARSE || mix.eco,
   toast: (m) => toast(m, '#9fe0ff', 1.8),
+  onChanged: () => plazaHallTouch(),
 });
 initHudMenu({
   shopNew: () => !!document.querySelector('#shopBtn .newDot'),

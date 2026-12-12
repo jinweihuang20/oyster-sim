@@ -7,6 +7,7 @@ import { raceHubUrl } from '../race/hubClient';
 import { partyHubUrl } from '../party/hubClient';
 import { COMBO_TOTAL } from '../cook/combo';
 import { normTrophy, type TrophyBoard } from './trophyBoards';
+import { normHallSlot, type HallSlot } from './aquaHall';
 
 export type PlazaHubHandlers = {
   onRoster?: (snap: PlazaSnapshot) => void;
@@ -50,6 +51,9 @@ export type PlazaHubHandlers = {
   /** 漁獲展示板：進場／重連整份（me＝自己的鍵；只有新伺服器會帶）、單座擺／撤（placed=false） */
   onTrophies?: (list: TrophyBoard[], me: string) => void;
   onTrophyUpsert?: (b: TrophyBoard) => void;
+  /** 海生館展示缸：進場整份（只有新伺服器會帶）、單座佔用或撤掉 */
+  onHall?: (list: HallSlot[], me: string) => void;
+  onHallUpsert?: (s: HallSlot | { slot: number; k: string }) => void;
   onSeatWish?: (w: PlazaSeatWish) => void;
   /** 食材攤排隊狀態變更 */
   /** fresh＝剛加入／重連拿到的完整狀態（伺服器重開後 seq 會變小，要直接採用） */
@@ -420,6 +424,14 @@ export class PlazaClient {
     conn.on('TrophyUpsert', (e: any) => {
       try { const b = normTrophy(e); if (b) this.handlers.onTrophyUpsert?.(b); } catch (err) { console.error('TrophyUpsert', err); }
     });
+    conn.on('HallUpsert', (e: any) => {
+      try {
+        const slot = Number(e?.slot ?? e?.Slot);
+        const k = String(e?.k ?? e?.K ?? '');
+        if (!k && Number.isInteger(slot)) this.handlers.onHallUpsert?.({ slot, k: '' });
+        else { const s = normHallSlot(e); if (s) this.handlers.onHallUpsert?.(s); }
+      } catch (err) { console.error('HallUpsert', err); }
+    });
     conn.on('State', (e: any) => {
       try {
         if (this.isParty) this.handlers.onPartyState?.(e);
@@ -470,6 +482,12 @@ export class PlazaClient {
       if (fq) queueMicrotask(() => this.handlers.onFoodQueue?.(fq, true));
       const ck = normCookState((r as any).cook ?? (r as any).Cook);
       if (ck) queueMicrotask(() => this.handlers.onCookState?.(ck, true));
+      const rawH = (r as any).hall ?? (r as any).Hall;
+      if (Array.isArray(rawH)) {
+        const list = rawH.map(normHallSlot).filter((x: HallSlot | null): x is HallSlot => !!x && !!x.k);
+        const me = String((r as any).hallMe ?? (r as any).HallMe ?? '');
+        queueMicrotask(() => this.handlers.onHall?.(list, me));
+      }
       const rawT = (r as any).trophies ?? (r as any).Trophies;
       if (Array.isArray(rawT)) {
         const list = rawT.map(normTrophy).filter((x: TrophyBoard | null): x is TrophyBoard => !!x);
@@ -922,6 +940,41 @@ export class PlazaClient {
     } catch {
       return { ok: false as const, err: 'nosup', trophy: undefined as TrophyBoard | undefined };
     }
+  }
+
+  async hallClaim(slot: number) {
+    if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return { ok: false as const, err: 'no_conn' };
+    try {
+      const r = await this.conn.invoke<{ ok: boolean; err?: string; slot?: any; freed?: number }>('HallClaim', slot);
+      return { ok: !!r?.ok, err: r?.err, slot: normHallSlot(r?.slot) ?? undefined, freed: Number.isInteger(r?.freed) ? r!.freed : -1 };
+    } catch {
+      return { ok: false as const, err: 'nosup' };
+    }
+  }
+
+  async hallRelease() {
+    if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return { ok: false as const, err: 'no_conn' };
+    try {
+      const r = await this.conn.invoke<{ ok: boolean; err?: string; slot?: number }>('HallRelease');
+      return { ok: !!r?.ok, err: r?.err, slot: Number.isInteger(r?.slot) ? r!.slot : -1 };
+    } catch {
+      return { ok: false as const, err: 'nosup' };
+    }
+  }
+
+  async hallSee(slot: number) {
+    if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return { ok: false as const, err: 'no_conn', nick: '', aqua: null as unknown };
+    try {
+      const r = await this.conn.invoke<{ ok: boolean; err?: string; nick?: string; aqua?: unknown }>('HallSee', slot);
+      return { ok: !!r?.ok, err: r?.err, nick: String(r?.nick ?? ''), aqua: r?.aqua ?? null };
+    } catch {
+      return { ok: false as const, err: 'nosup', nick: '', aqua: null as unknown };
+    }
+  }
+
+  async hallTouch() {
+    if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return;
+    try { await this.conn.invoke('HallTouch'); } catch { /* 舊伺服器沒有海生館 */ }
   }
 
   async removeTrophy() {

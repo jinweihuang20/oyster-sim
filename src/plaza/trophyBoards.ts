@@ -4,6 +4,7 @@
  * 舊伺服器進場回應沒有 trophies：不開沙地、不顯示按鈕，其他玩法照舊。
  */
 import { SAND } from './promenade';
+import { hallEnabled } from './aquaHall';
 import { fmtKg } from '../meta/fishBoard';
 
 /** 擺放位置：從站的位置沿面向前移（公尺）；跟伺服器 PlazaTrophies.Forward 同值 */
@@ -81,7 +82,7 @@ export type PlaceCheck = 'ok' | 'already' | 'not_sand' | 'bounds' | 'too_close';
 export function checkPlace(x: number, z: number, yaw: number, boards: Iterable<TrophyBoard>, myK: string): PlaceCheck {
   const list = [...boards];
   if (myK && list.some(b => b.placed && b.k === myK)) return 'already';
-  if (!onSandArea(x, z)) return 'not_sand';
+  if (!onSandArea(x, z) || (hallEnabled() && z < 0)) return 'not_sand';
   const s = trophySpotFrom(x, z, yaw);
   if (!trophySpotOk(s.x, s.z)) return 'bounds';
   if (trophyTooClose(s.x, s.z, list, myK)) return 'too_close';
@@ -123,7 +124,7 @@ export function trophyActions(x: number, z: number, boards: Iterable<TrophyBoard
   const near = nearestBoard(x, z, list);
   const mine = near && myK && near.k === myK ? near : null;
   const has = !!myK && list.some(b => b.placed && b.k === myK);
-  return { view: near, remove: mine, place: !has && onSandArea(x, z) };
+  return { view: near, remove: mine, place: !has && onSandArea(x, z) && !(hallEnabled() && z < 0) };
 }
 
 // ---------- 狀態 ----------

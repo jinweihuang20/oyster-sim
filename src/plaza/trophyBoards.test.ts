@@ -6,6 +6,7 @@ import {
   TROPHY_GAP, TROPHY_FORWARD, checkPlace, trophyActions, trophyLines, trophyViewText, nearestBoard, normTrophy,
   trophySpotFrom, onSandArea, setTrophies, upsertTrophy, trophyList, trophyMine, resetTrophies, trophyEnabled, type TrophyBoard,
 } from './trophyBoards';
+import { resetHall, setHall } from './aquaHall';
 
 /** 模擬 walkSeat.walkStep 的夾限順序（矩形 → 步道／沙地 → 工寮街北緣 → 爬升檢查） */
 function walk(p: { x: number; z: number }, dx: number, dz: number, steps = 300, sp = 0.08) {
@@ -111,7 +112,7 @@ const B = (k: string, x: number, z: number, o: Partial<TrophyBoard> = {}): Troph
   ({ k, nick: '暱稱' + k, tag: '', x, z, yaw: 0, sp: '', name: '', kg: 0, placed: true, ...o });
 
 describe('展示板規則：每人一座、不重疊、查看任何一座、只能撤自己的', () => {
-  afterEach(() => resetTrophies());
+  afterEach(() => { resetTrophies(); resetHall(); });
 
   it('擺在面前 0.9 m；沙地內才能擺（南北兩側）', () => {
     const s = trophySpotFrom(-15, 20, 0);
@@ -120,6 +121,9 @@ describe('展示板規則：每人一座、不重疊、查看任何一座、只�
     expect(n.z).toBeCloseTo(-20 + TROPHY_FORWARD, 5);
     expect(checkPlace(-15, 20, 0, [], 'me')).toBe('ok');
     expect(checkPlace(-15, -20, Math.PI, [], 'me')).toBe('ok');
+    setHall([], 'me');
+    expect(checkPlace(-15, -20, Math.PI, [], 'me')).toBe('not_sand');
+    expect(trophyActions(-15, -20, [], 'me').place).toBe(false);
     expect(checkPlace(-15, 5, 0, [], 'me')).toBe('not_sand');
     expect(checkPlace(-23.6, 20, 0, [], 'me')).toBe('not_sand');
     expect(checkPlace(-19.4, 30, Math.PI / 2, [], 'me')).toBe('bounds');

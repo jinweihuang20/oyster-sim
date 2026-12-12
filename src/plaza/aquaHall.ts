@@ -1,0 +1,127 @@
+/**
+ * 北側海生館：長廊兩側展示缸。玩家選一座，一直佔到自己撤掉。
+ * 幾何只描述位置；走路仍用北側沙地那塊地，館的牆落在沙地邊界上。
+ * 伺服器 PlazaAquaHall.cs 用同一組槽位。
+ */
+import { SAND } from './promenade';
+
+export const HALL = {
+  x0: SAND.x0,
+  x1: SAND.x1,
+  /** 北端、南端（南端朝廣場） */
+  z0: -67.4,
+  z1: -14.6,
+  slotsPerSide: 8,
+  /** 走近展示缸的距離（公尺） */
+  near: 2.6,
+} as const;
+
+export type HallFish = { sp: string; kg: number; gold: boolean };
+export type HallSlot = { slot: number; k: string; nick: string; tag: string; fish: HallFish[] };
+
+export type HallTank = {
+  slot: number;
+  /** 缸心 */
+  x: number;
+  z: number;
+  /** 人站在長廊上看這座缸的位置 */
+  standX: number;
+  standZ: number;
+  side: 'west' | 'east';
+};
+
+const tanks: HallTank[] = (() => {
+  const out: HallTank[] = [];
+  const z0 = HALL.z0 + 1.4, z1 = HALL.z1 - 1.4;
+  const step = (z1 - z0) / HALL.slotsPerSide;
+  for (let i = 0; i < HALL.slotsPerSide; i++) {
+    const z = z0 + (i + 0.5) * step;
+    out.push({ slot: i, x: HALL.x0 + 0.7, z, standX: HALL.x0 + 2.15, standZ: z, side: 'west' });
+    out.push({ slot: i + HALL.slotsPerSide, x: HALL.x1 - 0.7, z, standX: HALL.x1 - 2.15, standZ: z, side: 'east' });
+  }
+  return out;
+})();
+
+export const hallTanks = (): readonly HallTank[] => tanks;
+
+export function hallTank(slot: number): HallTank | null {
+  return tanks.find(t => t.slot === slot) ?? null;
+}
+
+/** 走近範圍內最近的展示缸 */
+export function nearestHallTank(x: number, z: number, r: number = HALL.near): HallTank | null {
+  let best: HallTank | null = null, bd = r * r;
+  for (const t of tanks) {
+    const dx = x - t.standX, dz = z - t.standZ, d = dx * dx + dz * dz;
+    if (d <= bd) { bd = d; best = t; }
+  }
+  return best;
+}
+
+export function normHallFish(o: unknown): HallFish | null {
+  if (!o || typeof o !== 'object') return null;
+  const g = o as Record<string, unknown>;
+  const sp = String(g.sp ?? g.Sp ?? '');
+  if (!sp) return null;
+  const kg = Number(g.kg ?? g.Kg);
+  return { sp, kg: Number.isFinite(kg) ? kg : 0, gold: g.gold === true || g.Gold === true };
+}
+
+export function normHallSlot(o: unknown): HallSlot | null {
+  if (!o || typeof o !== 'object') return null;
+  const g = o as Record<string, unknown>;
+  const slot = Number(g.slot ?? g.Slot);
+  if (!Number.isInteger(slot) || slot < 0 || slot >= HALL.slotsPerSide * 2) return null;
+  const fishRaw = g.fish ?? g.Fish;
+  const fish = Array.isArray(fishRaw) ? fishRaw.map(normHallFish).filter((f): f is HallFish => !!f).slice(0, 8) : [];
+  return {
+    slot,
+    k: String(g.k ?? g.K ?? ''),
+    nick: String(g.nick ?? g.Nick ?? '剝蚵人'),
+    tag: String(g.tag ?? g.Tag ?? ''),
+    fish,
+  };
+}
+
+let enabled = false;
+let myKey = '';
+const slots = new Map<number, HallSlot>();
+const listeners = new Set<() => void>();
+const emit = () => { for (const fn of listeners) { try { fn(); } catch { /* */ } } };
+
+export const hallEnabled = () => enabled;
+export const hallMyKey = () => myKey;
+export const hallList = (): HallSlot[] => [...slots.values()];
+export function hallSlotOf(slot: number) { return slots.get(slot) ?? null; }
+export function hallMine(): HallSlot | null {
+  if (!myKey) return null;
+  for (const s of slots.values()) if (s.k === myKey) return s;
+  return null;
+}
+export function onHallChange(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
+
+export function setHall(list: unknown[], me: string) {
+  slots.clear();
+  for (const e of list) {
+    const s = normHallSlot(e);
+    if (s && s.k) slots.set(s.slot, s);
+  }
+  myKey = me || '';
+  enabled = true;
+  emit();
+}
+
+export function upsertHall(e: unknown) {
+  const g = e && typeof e === 'object' ? e as Record<string, unknown> : null;
+  const slot = Number(g?.slot ?? g?.Slot);
+  if (!Number.isInteger(slot)) return;
+  const k = String(g?.k ?? g?.K ?? '');
+  if (!k) { slots.delete(slot); emit(); return; }
+  const s = normHallSlot(e);
+  if (s) slots.set(s.slot, s);
+  emit();
+}
+
+export function resetHall() {
+  enabled = false; myKey = ''; slots.clear(); emit();
+}
