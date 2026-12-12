@@ -1,7 +1,7 @@
 /** 船上／水裡的人物姿勢（自己和遠端共用）：坐駕駛座握舵柄、坐冰桶、坐甲板、游泳。 */
 import { placePlazaArmChain, posePlazaSmokeSit, type PlayerRig, type SmokeSitPoseOpts } from '../../dm/character';
 
-export type RiderPose = 'drive' | 'sit' | 'deck' | 'crouch' | 'swim';
+export type RiderPose = 'drive' | 'sit' | 'deck' | 'crouch' | 'swim' | 'chute';
 
 function armTo(rig: PlayerRig, side: number, hx: number, hy: number, hz: number, bendOut = 0.1) {
   const sx = side * 0.22, sy = 0.33, sz = 0;
@@ -25,6 +25,7 @@ export function poseRider(rig: PlayerRig, pose: RiderPose, t: number, o: RiderOp
   rig.legL.rotation.z = 0.08; rig.legR.rotation.z = -0.08;
   const swayZ = sway * Math.sin(t * 16) * 0.22, swayX = sway * 0.3;
   if (pose === 'swim') return poseSwim(rig, t, o.swim ?? 0, swayX, swayZ);
+  if (pose === 'chute') return poseChute(rig, t, (o.swim ?? 0) > 0.5);
   const smoke = o.smoke ?? null;
   let smokeHeadX = 0;
   // 軀幹基準高度（抽菸吸氣會往上加一點，要每幀從基準算，不然越疊越高）
@@ -72,6 +73,23 @@ export function poseRider(rig: PlayerRig, pose: RiderPose, t: number, o: RiderOp
   rig.head.rotation.set(smoke ? smokeHeadX : 0.04, steer * -0.35, 0);
   // 蹲：座位點＝腳踩的甲板面，外框往下 0.4（同廣場蹲下）；其他坐姿：座位點＝屁股
   return { dy: crouch ? -0.4 : 0.07 - 0.72, rx: 0 };
+}
+
+/** 跳傘：還沒開傘雙手張開；開傘後雙手舉高抓傘繩。腳底在外框原點上方一點。 */
+function poseChute(rig: PlayerRig, t: number, open: boolean) {
+  const sway = Math.sin(t * 3.2) * 0.06;
+  rig.legL.rotation.set(0.15, 0, 0.08); rig.legR.rotation.set(0.15, 0, -0.08);
+  rig.shinL.rotation.set(-0.2, 0, 0); rig.shinR.rotation.set(-0.2, 0, 0);
+  if (open) {
+    armTo(rig, -1, -0.22, 0.62, -0.08, 0.08);
+    armTo(rig, 1, 0.22, 0.62, -0.08, 0.08);
+  } else {
+    armTo(rig, -1, -0.55, 0.28, -0.05, 0.12);
+    armTo(rig, 1, 0.55, 0.28, -0.05, 0.12);
+  }
+  rig.torso.rotation.set(open ? -0.08 : -0.35, 0, sway);
+  rig.head.rotation.set(open ? 0.05 : 0.2, 0, 0);
+  return { dy: 0, rx: 0 };
 }
 
 /** 自由式時身體幾乎水平（外框繞 X 軸前趴；臉朝下、背朝上）；踩水時接近直立 */

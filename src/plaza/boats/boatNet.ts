@@ -8,7 +8,8 @@ import { normNext, normSurge, normSurges, type SurgeNext, type SurgeState } from
 
 export type BoatDto = { id: number; x: number; z: number; h: number; v: number; seats: string[] };
 export type SwimDto = { connId: string; x: number; z: number; h: number };
-export type BoatsSnap = { boats: BoatDto[]; swimmers: SwimDto[]; t: number; v: number };
+export type ChuteDto = { connId: string; x: number; y: number; z: number; h: number; open: boolean };
+export type BoatsSnap = { boats: BoatDto[]; swimmers: SwimDto[]; chutes: ChuteDto[]; t: number; v: number };
 export type RamDto = { by: string; byNick: string; fromBoat: number; target: number; x: number; z: number; ix: number; iz: number; knocked: SwimDto[] };
 export type BoatPosesDto = { t: number; b: [number, number, number, number, number][]; s: [string, number, number, number][] };
 
@@ -24,11 +25,16 @@ export function normSwim(o: any): SwimDto | null {
   const c = String(g(o, 'connId') ?? ''); if (!c) return null;
   return { connId: c, x: num(g(o, 'x')), z: num(g(o, 'z')), h: num(g(o, 'h')) };
 }
+export function normChute(o: any): ChuteDto | null {
+  const c = String(g(o, 'connId') ?? ''); if (!c) return null;
+  return { connId: c, x: num(g(o, 'x')), y: num(g(o, 'y')), z: num(g(o, 'z')), h: num(g(o, 'h')), open: !!g(o, 'open') };
+}
 function normSnap(o: any): BoatsSnap | null {
   if (!o) return null;
   return {
     boats: ((g(o, 'boats') ?? []) as any[]).map(normBoat).filter((b): b is BoatDto => !!b),
     swimmers: ((g(o, 'swimmers') ?? []) as any[]).map(normSwim).filter((s): s is SwimDto => !!s),
+    chutes: ((g(o, 'chutes') ?? []) as any[]).map(normChute).filter((s): s is ChuteDto => !!s),
     t: num(g(o, 't')), v: num(g(o, 'v')),
   };
 }
@@ -68,6 +74,9 @@ export type BoatNetEvents = {
   ram: (r: RamDto) => void;
   swimStart: (s: SwimDto) => void;
   swimEnd: (connId: string) => void;
+  chuteStart?: (c: ChuteDto) => void;
+  chuteEnd?: (connId: string) => void;
+  chutePoses?: (rows: [string, number, number, number, number, number][]) => void;
   rescued: (e: { boatId: number; seat: number; by: string }) => void;
   /** Join／重連後：伺服器的完整狀態（null＝舊伺服器，不支援） */
   state: (s: BoatsSnap | null, soft?: boolean) => void;
@@ -144,6 +153,9 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     })));
     conn.on('SwimStart', safe(x => { const s = normSwim(x); if (s) ev.swimStart(s); }));
     conn.on('SwimEnd', safe(x => { const c = String(g(x, 'connId') ?? ''); if (c) ev.swimEnd(c); }));
+    conn.on('ChuteStart', safe(x => { const c = normChute(x); if (c) ev.chuteStart?.(c); }));
+    conn.on('ChuteEnd', safe(x => { const c = String(g(x, 'connId') ?? ''); if (c) ev.chuteEnd?.(c); }));
+    conn.on('ChutePoses', safe(x => ev.chutePoses?.((g(x, 'c') ?? []) as [string, number, number, number, number, number][])));
     conn.on('DriftBoxes', safe(x => { const d = normDrift(x); if (d) ev.drift?.(d); }));
     conn.on('DriftClaimed', safe(x => ev.driftClaimed?.({ key: num(g(x, 'key'), -1), connId: String(g(x, 'connId') ?? ''), nick: String(g(x, 'nick') ?? ''), pay: num(g(x, 'pay')), n: Math.max(1, num(g(x, 'n'), 1)), gold: !!g(x, 'gold') })));
     conn.on('DriftShare', safe(x => ev.driftShare?.({ key: num(g(x, 'key'), -1), pay: num(g(x, 'pay')), bonus: num(g(x, 'bonus')), total: num(g(x, 'total')), n: Math.max(1, num(g(x, 'n'), 1)), by: String(g(x, 'by') ?? ''), gold: !!g(x, 'gold') })));
@@ -212,7 +224,7 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     void fetchState();
   });
 
-  let driveBusy = false, swimBusy = false, fishPoseBusy = false, fishPoseOld = false, fishSyncOld = false, fishSyncGoldOld = false;
+  let driveBusy = false, swimBusy = false, chuteBusy = false, fishPoseBusy = false, fishPoseOld = false, fishSyncOld = false, fishSyncGoldOld = false;
   return {
     /** null＝還不知道；false＝舊伺服器 */
     supported: () => supported,
@@ -242,6 +254,13 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     },
     swimOut: async (x: number, z: number) => res(await call('SwimOut', x, z)),
     swimDive: async (x: number, z: number) => res(await call('SwimDive', x, z)),
+    chuteStart: async () => { const r = await call('ChuteStart'); return { ...res(r), chute: normChute(r?.chute) }; },
+    chuteLand: async () => res(await call('ChuteLand')),
+    chute(x: number, y: number, z: number, h: number, open: boolean) {
+      if (chuteBusy || !supported) return;
+      chuteBusy = true;
+      void call('ChuteSync', x, y, z, h, open).finally(() => { chuteBusy = false; });
+    },
     rescue: async (connId: string) => res(await call('BoatRescue', connId)),
     fetchDrift,
     fetchRacks,

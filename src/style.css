@@ -4609,6 +4609,7 @@ body.tideOn #tidePill{display:flex}
 #boatAct:active{transform:translateX(-50%) scale(.96)!important}
 #boatShell{right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 150px)}
 #boatDive{right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 86px);background:#fff!important;color:#2a5a86!important;border-color:#2a5a86!important}
+#boatChute{right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 142px);background:#fff!important;color:#2a5a86!important;border-color:#2a5a86!important}
 #boatNote{position:absolute;left:50%;top:calc(var(--sa-top,0px) + 64px);transform:translateX(-50%);display:none;padding:6px 12px;border-radius:12px;background:rgba(20,40,64,.72);color:#e8f2ff;font-size:13px;white-space:nowrap}
 #boatNote.on{display:block}
 /* 船速：狀態列下、左側地圖／離開鈕下方；開船提示併進第二行。實心半透明、不用毛玻璃與連續動畫；z-index 低於聊天窗 */
@@ -4936,7 +4937,8 @@ body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boat
 #fishPanel .fdxHost .fdxDet>*{grid-column:auto}
 #fishPanel .fdxHost .fdxCv,#fishPanel .fdxHost .fdxViewImg{aspect-ratio:16/10;height:auto}
 /* 釣魚中：右下換成釣魚按鈕，其他按鈕（丟殼／跳水／蚵棚／抽一口／走路的跳蹲躺）先收起來；面板打開時連釣魚按鈕也收起來 */
-body.plazaFishing #boatShell,body.plazaFishing #boatDive,body.plazaFishing #boatRackBar,body.plazaFishing #boatCargo,body.plazaFishing #boatAct,body.plazaFishing #rackTag,body.plazaFishing #boatDockInd,body.plazaFishing #boatRadar{display:none!important}
+body.plazaFishing #boatShell,body.plazaFishing #boatDive,body.plazaFishing #boatChute,body.plazaFishing #boatRackBar,body.plazaFishing #boatCargo,body.plazaFishing #boatAct,body.plazaFishing #rackTag,body.plazaFishing #boatDockInd,body.plazaFishing #boatRadar{display:none!important}
+body.plazaChuting #boatShell,body.plazaChuting #boatDive,body.plazaChuting #boatChute,body.plazaChuting #boatRackBar,body.plazaChuting #boatCargo,body.plazaChuting #boatAct,body.plazaChuting #rackTag,body.plazaChuting #fishBar{display:none!important}
 body.plazaFishing #jumpBtn,body.plazaFishing #crouchBtn,body.plazaFishing #lieBtn,body.plazaFishing #poseBtn,body.plazaFishing #standBtn,body.plazaFishing #throwBtn,body.plazaFishing #stealBtn,body.plazaFishing #umbBtn,body.plazaFishing #puffBtn,body.plazaFishing #seatCard{display:none!important}
 body.plazaFishing.plazaBoating.plazaBoatSmoke #puffBtn.on,body.plazaFishing.plazaRoam.plazaSmokeSit #puffBtn.on{display:none!important}
 body.fishPanelOpen #fishBar,body.fishPanelOpen #fishMeter,body.fishPanelOpen #fishHud,body.fishPanelOpen #fishActs,body.fishPanelOpen #boatSpd,body.rackPanelOpen #boatSpd{display:none!important}
