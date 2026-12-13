@@ -25,7 +25,7 @@ export const HALL = {
 export const HALL_GATES = [-17, -44, -62] as const;
 
 export type HallFish = { sp: string; kg: number; gold: boolean };
-export type HallSlot = { slot: number; k: string; nick: string; tag: string; fish: HallFish[] };
+export type HallSlot = { slot: number; k: string; nick: string; tag: string; fish: HallFish[]; fishCount: number };
 
 export type HallTank = {
   slot: number;
@@ -96,12 +96,15 @@ export function normHallSlot(o: unknown): HallSlot | null {
   if (!Number.isInteger(slot) || slot < 0 || slot >= HALL.slotsPerSide * 2) return null;
   const fishRaw = g.fish ?? g.Fish;
   const fish = Array.isArray(fishRaw) ? fishRaw.map(normHallFish).filter((f): f is HallFish => !!f).slice(0, 8) : [];
+  const rawCount = Number(g.fishCount ?? g.FishCount);
+  const fishCount = Number.isFinite(rawCount) && rawCount >= 0 ? Math.floor(rawCount) : fish.length;
   return {
     slot,
     k: String(g.k ?? g.K ?? ''),
     nick: String(g.nick ?? g.Nick ?? '剝蚵人'),
     tag: String(g.tag ?? g.Tag ?? ''),
     fish,
+    fishCount,
   };
 }
 

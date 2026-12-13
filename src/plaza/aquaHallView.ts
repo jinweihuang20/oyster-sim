@@ -75,24 +75,44 @@ function dropPlate(plate: THREE.Group) {
   });
 }
 
-function signSprite(text: string) {
+function signTexture(text: string, mirror = false) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 128;
   const g = c.getContext('2d')!;
+  if (mirror) {
+    g.translate(c.width, 0);
+    g.scale(-1, 1);
+  }
   g.fillStyle = '#17343a';
   g.fillRect(0, 0, 512, 128);
   g.strokeStyle = '#e4d3a8';
-  g.lineWidth = 5;
-  g.strokeRect(10, 10, 492, 108);
+  g.lineWidth = 4;
+  g.strokeRect(12, 12, 488, 104);
   g.fillStyle = '#f7f2e8';
   g.font = 'bold 64px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, 256, 68);
   const tex = new THREE.CanvasTexture(c);
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  spr.scale.set(2.4, 0.6, 1);
-  return spr;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 門口招牌釘在門楣上，正反兩面都看得到，不跟著鏡頭轉。 */
+function makeSign(text: string) {
+  const sign = new THREE.Group();
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.72, 0.08), mat(0x17343a));
+  for (const dir of [1, -1] as const) {
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.42, 0.6),
+      new THREE.MeshBasicMaterial({ map: signTexture(text, dir < 0) }),
+    );
+    if (dir < 0) face.rotation.y = Math.PI;
+    face.position.z = dir * 0.042;
+    sign.add(face);
+  }
+  sign.add(board);
+  return sign;
 }
 
 function mat(color: number, extra?: THREE.MeshBasicMaterialParameters) {
@@ -174,11 +194,8 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(HALL.southHalf * 2 + 0.7, 0.32, 0.42), mat(PLINTH));
   lintel.position.set(cx, 2.62, HALL.z1 + 0.04);
   group.add(lintel);
-  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.72, 0.08), mat(0x17343a));
-  signBoard.position.set(cx, 3.12, HALL.z1 + 0.22);
-  group.add(signBoard);
-  const sign = signSprite('水族館');
-  sign.position.set(cx, 3.12, HALL.z1 + 0.28);
+  const sign = makeSign('水族館');
+  sign.position.set(cx, 3.12, HALL.z1 + 0.22);
   group.add(sign);
   const step = new THREE.Mesh(new THREE.BoxGeometry(HALL.southHalf * 2 + 0.2, 0.08, 0.7), mat(0xcfc3a8));
   step.position.set(cx, 0.04, HALL.z1 + 0.28);
@@ -256,7 +273,7 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
       clearFish(v);
       dropPlate(v.plate);
       const mine = !!s && !!me && s.k === me;
-      const n = s?.fish.length ?? 0;
+      const n = s?.fishCount ?? 0;
       const next = !s
         ? makePlate('空缸', '尚未有人使用', 'empty', v.face)
         : makePlate(mine ? '我的展示缸' : s.nick, n ? `${n} 尾・走近查看` : '還沒有魚', mine ? 'mine' : 'used', v.face);

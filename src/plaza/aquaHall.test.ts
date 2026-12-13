@@ -27,6 +27,10 @@ describe('北側水族館', () => {
     const s = normHallSlot({ slot: 2, k: 'abc', fish: [{ sp: 'mullet', kg: 1.2, gold: true }] });
     expect(s?.nick).toBe('剝蚵人');
     expect(s?.fish[0]?.gold).toBe(true);
+    expect(s?.fishCount).toBe(1);
+    const many = normHallSlot({ slot: 2, k: 'abc', fishCount: 12, fish: Array.from({ length: 8 }, () => ({ sp: 'mullet', kg: 1 })) });
+    expect(many?.fish).toHaveLength(8);
+    expect(many?.fishCount).toBe(12);
     expect(normHallSlot({ slot: 99, k: 'abc' })).toBeNull();
   });
 
