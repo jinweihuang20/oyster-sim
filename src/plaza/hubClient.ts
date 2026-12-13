@@ -54,6 +54,8 @@ export type PlazaHubHandlers = {
   /** 水族館展示缸：進場整份（只有新伺服器會帶）、單座佔用或撤掉 */
   onHall?: (list: HallSlot[], me: string) => void;
   onHallUpsert?: (s: HallSlot | { slot: number; k: string }) => void;
+  /** 自己上架的魚被買走。售款另外領，這裡只通知。 */
+  onAquaSold?: (e: { pay: number; sp: string; name: string }) => void;
   onSeatWish?: (w: PlazaSeatWish) => void;
   /** 食材攤排隊狀態變更 */
   /** fresh＝剛加入／重連拿到的完整狀態（伺服器重開後 seq 會變小，要直接採用） */
@@ -423,6 +425,10 @@ export class PlazaClient {
     });
     conn.on('TrophyUpsert', (e: any) => {
       try { const b = normTrophy(e); if (b) this.handlers.onTrophyUpsert?.(b); } catch (err) { console.error('TrophyUpsert', err); }
+    });
+    conn.on('AquaSold', (e: any) => {
+      const pay = Math.floor(Number(e?.pay ?? e?.Pay));
+      this.handlers.onAquaSold?.({ pay: Number.isFinite(pay) ? pay : 0, sp: String(e?.sp ?? e?.Sp ?? ''), name: String(e?.name ?? e?.Name ?? '') });
     });
     conn.on('HallUpsert', (e: any) => {
       try {
@@ -969,6 +975,16 @@ export class PlazaClient {
       return { ok: !!r?.ok, err: r?.err, nick: String(r?.nick ?? ''), aqua: r?.aqua ?? null };
     } catch {
       return { ok: false as const, err: 'nosup', nick: '', aqua: null as unknown };
+    }
+  }
+
+  async hallBuy(slot: number, fish: number, price: number) {
+    if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return { ok: false as const, err: 'no_conn', aqua: null as unknown, mine: null as unknown, pay: 0, dexNew: false, sp: '', kg: 0 };
+    try {
+      const r = await this.conn.invoke<{ ok: boolean; err?: string; aqua?: unknown; mine?: unknown; pay?: number; dexNew?: boolean; fish?: { sp?: string; kg?: number } }>('HallBuy', slot, fish, price);
+      return { ok: !!r?.ok, err: r?.err, aqua: r?.aqua ?? null, mine: r?.mine ?? null, pay: Number(r?.pay) || 0, dexNew: r?.dexNew === true, sp: String(r?.fish?.sp ?? ''), kg: Number(r?.fish?.kg) || 0 };
+    } catch {
+      return { ok: false as const, err: 'nosup', aqua: null as unknown, mine: null as unknown, pay: 0, dexNew: false, sp: '', kg: 0 };
     }
   }
 

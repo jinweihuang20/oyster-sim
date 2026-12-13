@@ -29,7 +29,7 @@ export type AquaView = {
   stop(): void;
 };
 
-export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt: { lo: boolean; onPick: (id: number | null) => void }): AquaView | null {
+export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt: { lo: boolean; onPick: (id: number | null) => void; keepPick?: boolean }): AquaView | null {
   let renderer: THREE.WebGLRenderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !opt.lo, alpha: false, powerPreference: 'low-power' }); }
   catch { return null; }
@@ -269,6 +269,8 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
       if (d < rad * rad) { const dc = cam.position.distanceTo(s.pos); if (dc < bd) { bd = dc; best = s; } }
     }
     const id = best ? best.f.id : null;
+    // keepPick：再點同一尾仍跟拍；點空白才回到全景
+    if (opt.keepPick && id != null && id === followId) { opt.onPick(followId); return; }
     view.follow(id != null && id === followId ? null : id);
     opt.onPick(followId);
   };

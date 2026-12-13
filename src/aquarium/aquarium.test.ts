@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, expandOffer, expandConfirmText, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaGroups, aquaErrText, plateText, OYSTER_DAY, FEED_COOL_S, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua, type AquaFish } from './aquaLogic';
 import { habitOf, isBenthic, habitYRange, clampInTank, pushOutRocks, steerOffGlass, TANK_ROCKS, WATER_TOP, sandShadow, stepFood, foodTarget, foodEaten } from './aquaHabit';
-import { aquaGet, aquaFeed, aquaRelease, aquaExpand } from './aquaNet';
+import { aquaGet, aquaFeed, aquaRelease, aquaExpand, aquaList, aquaUnlist, aquaDeals, aquaPayouts } from './aquaNet';
+import { dealRowsHtml } from './aquaDeals';
+import { normPrice } from './aquaLogic';
 import { fishLenM } from '../plaza/boats/fishHoist';
 import { fishGearBodyHtml } from '../plaza/boats/plazaFish';
 import { FISH } from '../plaza/boats/fishLogic';
@@ -122,6 +124,28 @@ describe('水族箱連線（HTTP，任何地方都能開）', () => {
   it('沒網路＝offline', async () => {
     const r = await aquaGet('abc-12345', (async () => { throw new Error('net'); }) as unknown as typeof fetch, 'http://x/s');
     expect(r.err).toBe('offline');
+  });
+  it('上架與下架送魚和售價', async () => {
+    const seen: { url?: string; init?: RequestInit } = {};
+    await aquaList('abc-12345', 3, 1800, mk(200, { ok: true, aqua: srv }, seen), 'http://x/s');
+    expect(seen.url).toBe('http://x/s/aqua/list');
+    expect(JSON.parse(String(seen.init!.body))).toEqual({ id: 'abc-12345', fish: 3, price: 1800 });
+    await aquaUnlist('abc-12345', 3, mk(200, { ok: true, aqua: srv }, seen), 'http://x/s');
+    expect(seen.url).toBe('http://x/s/aqua/unlist');
+  });
+  it('成交價與售魚款讀得出來', async () => {
+    const deals = await aquaDeals('gt', (async () => new Response(JSON.stringify({ ok: true, deals: [{ id: 4, sp: 'gt', name: '浪人鰺', kg: 40, gold: false, price: 8000, pricePerKg: 200, at: 1 }] }))) as unknown as typeof fetch, 'http://x/s');
+    expect(deals.deals[0]).toMatchObject({ sp: 'gt', price: 8000, pricePerKg: 200 });
+    const empty = await aquaDeals('mullet', (async () => new Response(JSON.stringify({ ok: true, deals: [] }))) as unknown as typeof fetch, 'http://x/s');
+    expect(empty.deals).toEqual([]);
+    const pay = await aquaPayouts('abc-12345', (async () => new Response(JSON.stringify({ ok: true, payouts: [{ id: 9, pay: 1800, at: 2 }] }))) as unknown as typeof fetch, 'http://x/s');
+    expect(pay.payouts).toEqual([{ id: 9, pay: 1800, at: 2 }]);
+  });
+  it('售價要是範圍內的整數', () => {
+    expect(normPrice(1800)).toBe(1800);
+    expect(normPrice(0)).toBeNull();
+    expect(normPrice(1.8)).toBe(1);
+    expect(dealRowsHtml([])).toContain('尚無成交紀錄');
   });
   it('餵食／放生／擴充送對的欄位', async () => {
     const seen: { url?: string; init?: RequestInit } = {};

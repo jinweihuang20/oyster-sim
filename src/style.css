@@ -5678,3 +5678,62 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
   #hallSee .hsStage{flex:1 1 58%}
   #hallSee .hsSide{flex:1 1 42%;max-width:420px}
 }
+/* 水族館上架、購入、成交價 */
+#aquaPanel .aqPriceLab{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#1d2b3a}
+#aquaPanel .aqPrice{width:7.2em;padding:4px 6px;border:1.5px solid #d6c49c;border-radius:8px;background:#f6efdf;color:#1d2b3a;font:inherit}
+#aquaPanel .aqCard .aqKg{color:#1d5a4c}
+#aquaPanel .aqDeals,#hallSee .hsDeals{margin-top:8px;padding:8px;border:1.5px solid #d6c49c;border-radius:10px;background:#f6efdf;color:#1d2b3a}
+#aquaPanel .aqDealHead,#hallSee .aqDealHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+#aquaPanel .aqDealX,#hallSee .aqDealX{width:28px;height:28px;border-radius:50%;border:1.5px solid #d6c49c;background:#f6efdf;color:#3a4b5c}
+#aquaPanel .aqDealList,#hallSee .aqDealList{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto}
+#aquaPanel .aqDealRow,#hallSee .aqDealRow{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:6px 0;border-bottom:1px solid rgba(22,25,29,.12);font-size:13px;font-weight:700}
+#aquaPanel .aqDealRow b,#hallSee .aqDealRow b{color:#1d5a4c;font-variant-numeric:tabular-nums}
+#aquaPanel .aqDealRow small,#hallSee .aqDealRow small{grid-column:1 / -1;color:#3a4b5c;font-weight:600}
+#aquaPanel .aqDealEmpty,#hallSee .aqDealEmpty{margin:4px 0;font-size:13px;font-weight:700;color:#3a4b5c}
+#hallSee .hsRow{cursor:pointer}
+#hallSee .hsRow.on{background:rgba(42,90,134,.08)}
+#hallSee .hsAct{margin-top:8px;padding-top:8px;border-top:1px solid rgba(22,25,29,.12)}
+#hallSee .hsPick{margin:0 0 6px;font-size:13px;font-weight:700;color:#1d2b3a}
+#hallSee .hsActBtns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#hallSee .hsAsk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;font-weight:700;color:#1d2b3a}
+/* 成交價關閉鈕：蓋過全站 data-key=x 的紅鍵，改成淺灰圓形關閉 */
+#aquaPanel .aqDealX,#hallSee .aqDealX{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;padding:0!important;border:0!important;border-radius:50%!important;background:rgba(31,42,54,.08)!important;color:#3a4652!important;box-shadow:none!important;text-shadow:none!important;font-size:14px!important;line-height:1!important}
+/* 查看展示缸：名單當主區，缸縮成上方看窗；選中列深藍白字；上架價金色 */
+#hallSee .hsStage{flex:0 0 34%!important;min-height:168px!important;max-height:280px!important}
+#hallSee .hsSide{flex:1 1 auto!important;min-height:0!important;max-width:none!important}
+#hallSee .hsNote{margin:0 2px 6px!important}
+#hallSee .hsList{flex:1 1 auto!important;min-height:0!important;overflow:auto!important;display:flex!important;flex-direction:column!important;gap:6px!important;padding:0 0 4px!important}
+#hallSee .hsRow{display:grid!important;grid-template-columns:1fr auto!important;grid-template-rows:auto auto!important;gap:1px 10px!important;align-items:center!important;padding:8px 10px!important;border:1.5px solid #d6c49c!important;border-radius:10px!important;background:#f6efdf!important;color:#1d2b3a!important;font-weight:700!important;border-bottom:1.5px solid #d6c49c!important}
+#hallSee .hsName{grid-column:1!important;font-size:14px!important;line-height:1.3!important}
+#hallSee .hsKg{grid-column:1!important;font-size:12px!important;font-weight:600!important;color:#3a4b5c!important}
+#hallSee .hsPrice{grid-column:2!important;grid-row:1 / span 2!important;justify-self:end!important;font-size:14px!important;font-variant-numeric:tabular-nums!important;color:#f5c84b!important;background:#243140!important;border-radius:8px!important;padding:4px 8px!important;white-space:nowrap!important}
+#hallSee .hsRow:not(.listed) .hsPrice{color:#5c6b78!important;background:rgba(31,42,54,.06)!important;font-weight:700!important}
+#hallSee .hsRow.on,#hallSee .hsRow.on .hsName{background:#2a5a86!important;color:#fff!important;border-color:#2a5a86!important;box-shadow:0 1px 4px rgba(20,40,64,.22)!important;font-weight:800!important}
+#hallSee .hsRow.on .hsKg{color:rgba(255,255,255,.82)!important}
+#hallSee .hsRow.on .hsPrice{background:rgba(255,255,255,.12)!important}
+#hallSee .hsRow.on:not(.listed) .hsPrice{color:#e6edf3!important}
+#hallSee .hsBar{flex:0 0 auto!important;margin-top:8px!important;padding-top:8px!important;border-top:1px solid rgba(22,25,29,.12)!important;background:transparent!important}
+#hallSee .hsDeals{margin:0 0 8px!important;max-height:28vh!important;overflow:auto!important}
+#hallSee .aqDealRow b{color:#f5c84b!important;background:#243140!important;border-radius:6px!important;padding:1px 6px!important}
+#hallSee .hsAct{margin:0!important;padding:0!important;border:0!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important}
+#hallSee .hsPick{margin:0!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:6px!important;min-width:0!important;font-size:13px!important}
+#hallSee .hsPick b{font-size:14px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+#hallSee .hsIdle{color:#5c6b78!important;font-weight:700!important;white-space:nowrap!important}
+#hallSee .hsAct .hsPrice{grid-column:auto!important;grid-row:auto!important;margin-left:auto!important}
+#hallSee .hsActBtns{display:flex!important;flex-wrap:nowrap!important;justify-content:flex-end!important;gap:6px!important;margin:0!important}
+#hallSee .hsActBtns .hsBuy,#hallSee .hsActBtns .hsDeal{flex:1 1 auto!important}
+#hallSee .hsBuy{background:#2a5a86!important;color:#fff!important;border:0!important;border-radius:10px!important;box-shadow:none!important;font-weight:800!important;padding:8px 12px!important}
+@media (min-width:700px) and (orientation:landscape),(min-width:900px){
+  #hallSee .hsStage{flex:1 1 52%!important;max-height:none!important;min-height:220px!important}
+  #hallSee .hsSide{flex:1 1 48%!important;max-width:440px!important}
+}
+/* 成交價改成蓋住面板的大畫面，最近成交用較大的字和整段可捲清單 */
+#hallSee .hsDeals:not([hidden]),#aquaPanel .aqDeals:not([hidden]){position:absolute!important;left:10px!important;right:10px!important;top:58px!important;bottom:calc(10px + var(--sa-bottom))!important;z-index:6!important;display:flex!important;flex-direction:column!important;margin:0!important;max-height:none!important;padding:14px 14px 12px!important;background:#f6efdf!important;border:1.5px solid #d6c49c!important;border-radius:14px!important;box-shadow:0 8px 24px rgba(20,28,36,.16)!important;overflow:hidden!important;color:#1d2b3a!important}
+#hallSee .hsDeals .aqDealHead,#aquaPanel .aqDeals .aqDealHead{flex:0 0 auto!important;margin:0 0 10px!important;padding-bottom:8px!important;border-bottom:1px solid rgba(22,25,29,.12)!important}
+#hallSee .hsDeals .aqDealHead b,#aquaPanel .aqDeals .aqDealHead b{font-size:18px!important;line-height:1.3!important;color:#1d2b3a!important}
+#hallSee .hsDeals .aqDealX,#aquaPanel .aqDeals .aqDealX{width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;font-size:16px!important}
+#hallSee .hsDeals .aqDealList,#aquaPanel .aqDeals .aqDealList{flex:1 1 auto!important;max-height:none!important;min-height:0!important;overflow:auto!important}
+#hallSee .hsDeals .aqDealRow,#aquaPanel .aqDeals .aqDealRow{padding:12px 2px!important;font-size:16px!important;gap:4px 10px!important}
+#hallSee .hsDeals .aqDealRow small,#aquaPanel .aqDeals .aqDealRow small{font-size:13px!important;line-height:1.45!important}
+#hallSee .hsDeals .aqDealRow b,#aquaPanel .aqDeals .aqDealRow b{color:#f5c84b!important;background:#243140!important;border-radius:8px!important;padding:3px 8px!important;font-size:15px!important}
+#hallSee .hsDeals .aqDealEmpty,#aquaPanel .aqDeals .aqDealEmpty{margin:18px 2px!important;font-size:16px!important;line-height:1.5!important}

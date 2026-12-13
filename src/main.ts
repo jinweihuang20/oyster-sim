@@ -43,6 +43,8 @@ import { fish3dDbg, fillTackleThumbs, tackleThumbCached } from './plaza/boats/fi
 import { initFeed, openFeed } from './cook/feed';
 import { initHudMenu } from './ui/hudMenu';
 import { initAquarium, openAquarium, closeAquarium, aquariumOpen } from './aquarium/aquaUi';
+import { claimAquaPayouts } from './aquarium/aquaPay';
+import { hallMine } from './plaza/aquaHall';
 import { initCookBroadcast, syncCookDexOnce } from './meta/cookBroadcast';
 import { initFood, openFood, openFoodStall, renderFoodStall, rollShuck, rollScoop, rollAma, dailyFoodBag, renderFoodShop } from './food/pantry';
 import { foodStallSpawn, PLAZA_LAMP_XZ } from './plaza/layout';
@@ -8339,7 +8341,10 @@ initAquarium({
   lo: () => COARSE || mix.eco,
   toast: (m) => toast(m, '#9fe0ff', 1.8),
   onChanged: () => plazaHallTouch(),
+  grant: (pay) => { const n = Math.max(0, Math.floor(pay)); if (!n) return; save.money += n; persist(); updHud(); track('aqua_sale', { amount: n, money: save.money }); },
+  hasHall: () => !!hallMine(),
 });
+void claimAquaPayouts(statsId, (pay) => { const n = Math.max(0, Math.floor(pay)); if (!n) return; save.money += n; persist(); updHud(); track('aqua_sale', { amount: n, money: save.money }); }).then(pay => { if (pay > 0) toast(`售魚入帳 $${pay.toLocaleString('zh-TW')}`, '#f5c84b', 2.2); });
 initHudMenu({
   shopNew: () => !!document.querySelector('#shopBtn .newDot'),
   friendAlert: () => friendHasAlert(),

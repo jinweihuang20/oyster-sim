@@ -5,6 +5,9 @@ import { trophyActions, trophyEnabled, trophyList, trophyMyKey, setTrophies, ups
 import { hallEnabled, hallMine, hallMyKey, hallObstacles, hallSlotOf, nearestHallTank, resetHall, setHall, upsertHall, type HallTank } from './aquaHall';
 import { makeAquaHall, type AquaHallView } from './aquaHallView';
 import { closeHallSee, hallAquaFrom, openHallSee } from './aquaHallUi';
+import { aquaUpdate } from '../aquarium/aquaUi';
+import { fishDexMerge, fishDexRows } from './boats/fishDex';
+import { claimAquaPayouts } from '../aquarium/aquaPay';
 import { ISLET, isletWalkClamp } from './islet';
 import { TOILET_MARK, toiletWalkClamp } from './toiletMark';
 import { PlazaClient } from './hubClient';
@@ -1391,6 +1394,13 @@ function wireClient(D: PlazaDeps) {
       if (!active || raceMode || partyMode) return;
       setHall(list, me);
       ensureHallView();
+      void takeAquaPay();
+    },
+    onAquaSold: (e) => {
+      if (!active) return;
+      void takeAquaPay().then(pay => {
+        if (pay > 0) deps?.toast(`${e.name || '魚'}售出，入帳 $${pay.toLocaleString('zh-TW')}`, '#f5c84b', 2.4, 'top');
+      });
     },
     onHallUpsert: (s) => { if (active && !raceMode && !partyMode) upsertHall(s); },
     onTrophies: (list, me) => {
@@ -2148,6 +2158,11 @@ const HALL_ERR: Record<string, string> = {
   empty: '這座缸還沒有人用',
   not_claimed: '你還沒有展示缸',
   seated: '坐著不能換展示缸',
+  own: '不能買自己的魚',
+  not_listed: '這尾還沒上架',
+  price_changed: '售價剛改過，請再看一次',
+  full: '你的魚缸滿了，先放生或擴充',
+  gone: '這尾已經不在了',
   slow: '操作太頻繁，稍等一下再試',
   nosup: '伺服器還沒開放水族館',
   no_conn: '連線中斷，稍後再試',
@@ -2166,7 +2181,26 @@ export async function plazaHallDo(act: 'claim' | 'see' | 'release') {
     try {
       const r = await client.hallSee(slot.slot);
       if (!r.ok) { deps.toast(HALL_ERR[r.err ?? ''] ?? '現在不能看', '#ffb08a'); return; }
-      openHallSee(r.nick || slot.nick, hallAquaFrom(r.aqua));
+      const own = !!hallMyKey() && slot.k === hallMyKey();
+      openHallSee(r.nick || slot.nick, hallAquaFrom(r.aqua), '', {
+        own,
+        money: () => deps?.getMoney?.() ?? 0,
+        buy: async (fishId, price) => {
+          const feet = deps!.getWalkXZ();
+          await client!.sync(feet.x, feet.z, deps!.getYaw(), 'walk', deps!.getBowlStock(), false, deps!.getUmb(), 0, 0);
+          const bought = await client!.hallBuy(slot.slot, fishId, price);
+          if (bought.ok) {
+            const pay = Math.max(0, Math.floor(bought.pay || price));
+            if (pay && !deps!.spendMoney(pay, 'aqua-buy')) deps!.toast('魚已買到，但錢包扣款失敗，請再確認餘額', '#ffb08a', 2.4);
+          }
+          return { ok: bought.ok, err: bought.err, aqua: hallAquaFrom(bought.aqua), mine: hallAquaFrom(bought.mine), pay: bought.pay, dexNew: bought.dexNew, sp: bought.sp, kg: bought.kg };
+        },
+        toast: (msg) => deps!.toast(msg, '#ffb08a'),
+        onBought: (mine, sp, kg, dexNew) => {
+          if (mine) aquaUpdate(mine);
+          if (dexNew && sp && !fishDexRows().has(sp)) fishDexMerge([{ sp, kg, n: 1 }]);
+        },
+      });
     } finally { hallBusy = false; }
     return;
   }
@@ -2191,6 +2225,12 @@ export async function plazaHallDo(act: 'claim' | 'see' | 'release') {
       deps.toast('展示缸已撤掉，可以再選一座', '#9be37a', 2.5, 'top');
     }
   } finally { hallBusy = false; }
+}
+
+async function takeAquaPay() {
+  const pid = client?.pid ?? '';
+  if (!pid || !deps?.grantMoney) return 0;
+  return claimAquaPayouts(pid, pay => deps!.grantMoney!(pay, 'aqua-sale'));
 }
 
 /** 自己的水族變了，通知水族館更新展示缸 */

@@ -3,8 +3,10 @@
  * 從圖鑑「魚類」分頁、主畫面功能列、≡ 選單（工寮／廣場／主畫面都有）打開；只用 HTTP，不用在廣場也能看、能餵。
  * 舊伺服器／沒網路：面板照開，說明原因，不會壞。
  */
-import { aquaGet, aquaFeed, aquaRelease, aquaExpand, type AquaRes } from './aquaNet';
-import { aquaErrText, aquaGroups, expandConfirmText, expandOffer, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, FEED_COOL_S, FEED_NAME, TIER_NAME, type Aqua, type AquaFish } from './aquaLogic';
+import { aquaGet, aquaFeed, aquaRelease, aquaExpand, aquaList, aquaUnlist, type AquaRes } from './aquaNet';
+import { aquaErrText, aquaGroups, expandConfirmText, expandOffer, feedHint, fmtKg, fmtMoney, hungerLook, loadPlatesOn, savePlatesOn, normPrice, FEED_COOL_S, FEED_NAME, TIER_NAME, type Aqua, type AquaFish } from './aquaLogic';
+import { fillDealBox } from './aquaDeals';
+import { claimAquaPayouts } from './aquaPay';
 import { mountAqua3d, type AquaView } from './aqua3d';
 
 export type AquaDeps = {
@@ -17,8 +19,12 @@ export type AquaDeps = {
   useShrimp: () => void;
   lo: () => boolean;
   toast: (msg: string) => void;
-  /** 放生之後通知廣場水族館更新展示缸 */
+  /** 放生、上架之後通知廣場水族館更新展示缸 */
   onChanged?: () => void;
+  /** 售魚款入帳 */
+  grant?: (pay: number) => void;
+  /** 自己有沒有展示缸。沒有也能上架，只是別人要等你擺出來才買得到 */
+  hasHall?: () => boolean;
 };
 
 let D: AquaDeps | null = null;
@@ -98,7 +104,8 @@ export function openAquarium() {
     </div>
     <div class="aqRoster">
       <div class="aqList" role="list" aria-label="魚缸裡的魚"></div>
-      <div class="aqFoot"><p class="aqFeedHint"></p><p class="aqTip">拖曳魚缸旋轉、雙指或滾輪縮放；點魚或清單會跟拍並顯示資料，再點一次回全景。</p></div>
+      <div class="aqDeals" hidden></div>
+      <div class="aqFoot"><p class="aqFeedHint"></p><p class="aqTip">拖曳魚缸旋轉、雙指或滾輪縮放；點魚或清單會跟拍並顯示資料，再點一次回全景。選一尾可以自己開價上架。</p></div>
     </div>
     </div>
     </div>`;
@@ -129,6 +136,14 @@ export function openAquarium() {
     if (t.closest('.aqRel')) { confirmId = selId; syncFollow(); return; }
     if (t.closest('.aqRelNo')) { confirmId = null; syncFollow(); return; }
     if (t.closest('.aqRelYes')) { void release(selId); return; }
+    if (t.closest('.aqListBtn')) { void listFish(selId); return; }
+    if (t.closest('.aqUnlist')) { void unlistFish(selId); return; }
+    if (t.closest('.aqDealBtn')) {
+      const f = aqua?.fish.find(x => x.id === selId);
+      const dealBox = box?.querySelector<HTMLElement>('.aqDeals');
+      if (f && dealBox) void fillDealBox(dealBox, f.sp, f.name);
+      return;
+    }
     if (t.closest('.aqFocusX')) { selId = null; confirmId = null; view?.follow(null); syncFollow(); }
   });
   view = mountAqua3d(q<HTMLCanvasElement>('.aqCv'), q<HTMLElement>('.aqPlates'), { lo: D.lo(), onPick: () => { selId = view?.following() ?? null; confirmId = null; syncFollow(); } });
@@ -137,7 +152,14 @@ export function openAquarium() {
   syncPlatesBtn();
   aqua = aquaCache.aqua; paint();
   syncPbd();
+  box.querySelector('.aqSide')?.addEventListener('click', e => {
+    if ((e.target as HTMLElement).closest('.aqDealX')) {
+      const dealBox = box?.querySelector<HTMLElement>('.aqDeals');
+      if (dealBox) { dealBox.hidden = true; dealBox.innerHTML = ''; }
+    }
+  });
   void load();
+  if (D.grant) void claimAquaPayouts(D.pid(), D.grant).then(pay => { if (pay > 0) D?.toast(`售魚入帳 ${fmtMoney(pay)}`); });
 }
 
 function syncPlatesBtn() {
@@ -210,11 +232,17 @@ function syncFollow() {
 }
 
 function focusHtml(f: AquaFish) {
+  const listed = f.price > 0;
   const acts = confirmId === f.id
     ? `<span class="aqConfirm"><span class="aqConfirmT">放回海裡，不會拿到錢</span><button type="button" class="aqRelYes">確定放生</button><button type="button" class="aqRelNo">取消</button></span>`
-    : `<button type="button" class="aqRel">放生</button><button type="button" class="aqFocusX">回全景</button>`;
+    : `<label class="aqPriceLab">售價 <input class="aqPrice" type="number" inputmode="numeric" min="1" max="99999999" step="1" value="${listed ? f.price : ''}" placeholder="自己填"></label>
+      <button type="button" class="aqListBtn">${listed ? '改價' : '上架'}</button>
+      ${listed ? '<button type="button" class="aqUnlist">下架</button>' : ''}
+      <button type="button" class="aqDealBtn">成交價</button>
+      <button type="button" class="aqRel">放生</button><button type="button" class="aqFocusX">回全景</button>`;
+  const hallNote = D?.hasHall && !D.hasHall() ? '・上架後要先有展示缸，別人才買得到' : '';
   return `<div class="aqFocusMain"><span class="aqTier">${TIER_NAME[f.tier] ?? ''}</span><b class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</b>
-    <small>${fmtKg(f.kg)} kg${f.val > 0 ? `・市價約 ${fmtMoney(f.val)}` : ''}</small></div><div class="aqFocusActs">${acts}</div>`;
+    <small>${fmtKg(f.kg)} kg${f.val > 0 ? `・市價約 ${fmtMoney(f.val)}` : ''}${listed ? `・售價 ${fmtMoney(f.price)}` : '・還沒上架'}${hallNote}</small></div><div class="aqFocusActs">${acts}</div>`;
 }
 
 function setCap(n: number, cap: number) {
@@ -270,7 +298,7 @@ function paint(note = '') {
   list.innerHTML = n ? aquaGroups(a.fish).map(g => `<section class="aqSec t${g.tier}" aria-label="${g.name} ${g.fish.length} 尾">
       <h3 class="aqSecH"><span class="aqSecN">${g.name}</span><span class="aqSecC">${g.fish.length} 尾</span></h3>
       <div class="aqGrid">${g.fish.map(f => `<div data-id="${f.id}" class="aqCard t${f.tier}${f.gold ? ' gold' : ''}" role="button" tabindex="0" aria-pressed="false">
-        <span class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</span><span class="aqKg">${fmtKg(f.kg)}<small> kg</small></span>
+        <span class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</span><span class="aqKg">${f.price > 0 ? fmtMoney(f.price) : `${fmtKg(f.kg)}<small> kg</small>`}</span>
       </div>`).join('')}</div>
     </section>`).join('') : '<p class="aqEmpty">魚缸裡還沒有魚。出海釣到時，選「留下來養」就會出現在這裡。</p>';
   const put = () => { if (box && roster.isConnected) roster.scrollTop = top; };
@@ -305,6 +333,23 @@ async function feed() {
     return `餵好了（用掉 1 個${FEED_NAME[pick]}）`;
   });
   if (r.ok) view?.playFeed();
+}
+
+async function listFish(id: number) {
+  if (!D || busy) return;
+  const input = box?.querySelector<HTMLInputElement>('.aqPrice');
+  const price = normPrice(input?.value);
+  if (price == null) { D.toast(aquaErrText('bad_price')); return; }
+  const f = aqua?.fish.find(x => x.id === id);
+  const r = await run(aquaList(D.pid(), id, price), () => `${f?.name ?? '魚'}已上架，售價 ${fmtMoney(price)}`);
+  if (r.ok) D.onChanged?.();
+}
+
+async function unlistFish(id: number) {
+  if (!D || busy) return;
+  const f = aqua?.fish.find(x => x.id === id);
+  const r = await run(aquaUnlist(D.pid(), id), () => `${f?.name ?? '魚'}已下架`);
+  if (r.ok) D.onChanged?.();
 }
 
 async function release(id: number) {

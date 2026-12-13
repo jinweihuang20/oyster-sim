@@ -3,7 +3,9 @@
  * 伺服器：PlazaAquarium.cs（存魚、容量、餵食日）；留下來養走廣場 hub AquaKeep，其他走 HTTP /s/aqua。
  * 魚不會死：幾天沒餵只影響外觀（2 天起游慢、燈變暗；4 天起躲到缸底後面）。
  */
-export type AquaFish = { id: number; sp: string; name: string; tier: number; kg: number; gold: boolean; val: number; at: number };
+export type AquaFish = { id: number; sp: string; name: string; tier: number; kg: number; gold: boolean; val: number; at: number; price: number };
+export type AquaDeal = { id: number; sp: string; name: string; kg: number; gold: boolean; price: number; pricePerKg: number; at: number };
+export type AquaPayout = { id: number; pay: number; at: number };
 export type Aqua = { lv: number; cap: number; caps: number[]; upCost: number[]; fed: string; today: string; hungry: number; wait: number; fish: AquaFish[] };
 
 const g = (o: any, k: string) => o?.[k] ?? o?.[k[0].toUpperCase() + k.slice(1)];
@@ -19,7 +21,7 @@ export function normAqua(x: unknown): Aqua | null {
   for (const f of fishRaw) {
     const id = num(g(f, 'id'), -1), sp = String(g(f, 'sp') ?? '');
     if (id <= 0 || !sp) continue;
-    fish.push({ id, sp, name: String(g(f, 'name') ?? sp), tier: Math.max(0, Math.min(3, num(g(f, 'tier')))), kg: Math.max(0, num(g(f, 'kg'))), gold: g(f, 'gold') === true, val: Math.max(0, num(g(f, 'val'))), at: num(g(f, 'at')) });
+    fish.push({ id, sp, name: String(g(f, 'name') ?? sp), tier: Math.max(0, Math.min(3, num(g(f, 'tier')))), kg: Math.max(0, num(g(f, 'kg'))), gold: g(f, 'gold') === true || g(f, 'Gold') === true, val: Math.max(0, num(g(f, 'val'))), at: num(g(f, 'at')), price: Math.max(0, Math.floor(num(g(f, 'price')))) });
   }
   const caps = nums(g(x, 'caps'));
   return {
@@ -42,6 +44,37 @@ export const keepWaitS = (f: { tier: number; gold: boolean }) => (f.gold || f.ti
 export const fmtMoney = (n: number) => `$${Math.round(n).toLocaleString('zh-TW')}`;
 export const keepBtnText = (val: number) => `留下來養（放棄約 ${fmtMoney(val)}）`;
 export const fmtKg = (kg: number) => kg.toFixed(kg < 10 ? 2 : 1);
+export const PRICE_MIN = 1, PRICE_MAX = 99_999_999;
+export function normPrice(v: unknown): number | null {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= PRICE_MIN && n <= PRICE_MAX ? n : null;
+}
+export function pricePerKg(price: number, kg: number) {
+  if (!(kg > 0) || !(price > 0)) return 0;
+  return Math.round(price / kg);
+}
+export function normDeal(x: unknown): AquaDeal | null {
+  if (!x || typeof x !== 'object') return null;
+  const id = num(g(x, 'id'), -1), sp = String(g(x, 'sp') ?? '');
+  const price = Math.floor(num(g(x, 'price')));
+  if (id <= 0 || !sp || price <= 0) return null;
+  const kg = Math.max(0, num(g(x, 'kg')));
+  const per = num(g(x, 'pricePerKg'));
+  return { id, sp, name: String(g(x, 'name') ?? sp), kg, gold: g(x, 'gold') === true || g(x, 'Gold') === true, price, pricePerKg: per > 0 ? per : pricePerKg(price, kg), at: num(g(x, 'at')) };
+}
+export function normPayout(x: unknown): AquaPayout | null {
+  if (!x || typeof x !== 'object') return null;
+  const id = num(g(x, 'id'), -1), pay = Math.floor(num(g(x, 'pay')));
+  if (id <= 0 || pay <= 0) return null;
+  return { id, pay, at: num(g(x, 'at')) };
+}
+export function dealWhen(at: number) {
+  if (!(at > 0)) return '';
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 /** 留下來養能不能按：沒連線、舊伺服器、滿缸時只給「放進魚獲」並說明 */
 export type KeepGate = { ok: true } | { ok: false; why: string };
@@ -57,6 +90,10 @@ const ERR: Record<string, string> = {
   old_server: '伺服器還沒開放水族箱', offline: '還沒連上線', fed_today: '今天已經餵過了', empty: '魚缸裡還沒有魚',
   bad_item: '這個不能拿來餵', max: '已經擴充到最大了', bad_lv: '擴充狀態變了，重新整理再試', money: '錢不夠',
   cooldown: '再等一下才能餵',
+  bad_price: '售價要在 $1 到 $99,999,999 之間',
+  not_listed: '這尾還沒上架',
+  price_changed: '售價剛改過，請再看一次',
+  own: '不能買自己的魚',
 };
 /** wait＝冷卻還剩幾秒（伺服器 cooldown 會帶）；舊伺服器的 fed_today 仍顯示「今天已經餵過了」 */
 export const aquaErrText = (err: unknown, fallback = '現在不能這樣做', wait?: number) => {
