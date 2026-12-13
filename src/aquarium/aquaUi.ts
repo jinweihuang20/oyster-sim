@@ -67,6 +67,17 @@ function restoreDex() {
   syncPbd();
 }
 
+/** 成交價開著時先收起這一層，水族箱本身還在。沒開就回 false。 */
+export function closeAquariumDeals() {
+  const dealBox = box?.querySelector<HTMLElement>('.aqDeals');
+  if (!dealBox || dealBox.hidden) return false;
+  dealBox.hidden = true;
+  dealBox.innerHTML = '';
+  const title = box?.querySelector('h2');
+  if (title) title.textContent = '我的水族箱';
+  return true;
+}
+
 export function closeAquarium() {
   const back = fromDex;
   fromDex = false;
@@ -93,25 +104,26 @@ export function openAquarium() {
     <div class="aqStage"><canvas class="aqCv" aria-label="魚缸 3D，拖曳旋轉、雙指或滾輪縮放、點魚跟拍"></canvas><div class="aqPlates"></div>
       <button type="button" class="aqPlatesBtn" aria-pressed="false">顯示名牌</button>
       <button type="button" class="aqBack" hidden>回全景</button>
-      <p class="aqNo3d" hidden>這台裝置看不到 3D，清單照常可以用</p>
-      <div class="aqFocus" hidden aria-live="polite"></div></div>
+      <p class="aqNo3d" hidden>這台裝置看不到 3D，清單照常可以用</p></div>
     <div class="aqSide">
     <div class="aqTop">
       <div class="aqCapRow"><p class="aqStat">讀取中…</p><div class="aqCap" aria-hidden="true"><i></i></div></div>
       <p class="aqHunger" hidden></p>
       <div class="aqActs"><button type="button" class="aqFeed">餵食</button><button type="button" class="aqExpand">擴充</button></div>
+      <p class="aqFeedHint"></p>
       <div class="aqExpAsk" hidden><p class="aqExpAskT"></p><button type="button" class="aqExpYes">確定擴充</button><button type="button" class="aqExpNo">取消</button></div>
     </div>
+    <div class="aqFocus" hidden aria-live="polite"></div>
     <div class="aqRoster">
       <div class="aqList" role="list" aria-label="魚缸裡的魚"></div>
       <div class="aqDeals" hidden></div>
-      <div class="aqFoot"><p class="aqFeedHint"></p><p class="aqTip">拖曳魚缸旋轉、雙指或滾輪縮放；點魚或清單會跟拍並顯示資料，再點一次回全景。選一尾可以自己開價上架。</p></div>
+      <p class="aqTip">點魚或清單會跟拍，選一尾可以自己開價。</p>
     </div>
     </div>
     </div>`;
   document.body.appendChild(box);
   const q = <T extends HTMLElement>(s: string) => box!.querySelector<T>(s)!;
-  box.querySelectorAll<HTMLButtonElement>('.aqClose').forEach(b => b.onclick = closeAquarium);
+  box.querySelectorAll<HTMLButtonElement>('.aqClose').forEach(b => b.onclick = () => { if (!closeAquariumDeals()) closeAquarium(); });
   q<HTMLButtonElement>('.aqFeed').onclick = () => void feed();
   q<HTMLButtonElement>('.aqExpand').onclick = () => askExpand();
   q<HTMLButtonElement>('.aqExpYes').onclick = () => void doExpand();
@@ -141,7 +153,11 @@ export function openAquarium() {
     if (t.closest('.aqDealBtn')) {
       const f = aqua?.fish.find(x => x.id === selId);
       const dealBox = box?.querySelector<HTMLElement>('.aqDeals');
-      if (f && dealBox) void fillDealBox(dealBox, f.sp, f.name);
+      const title = box?.querySelector('h2');
+      if (f && dealBox) {
+        if (title) title.textContent = `${f.name}的成交價`;
+        void fillDealBox(dealBox, f.sp, f.name);
+      }
       return;
     }
     if (t.closest('.aqFocusX')) { selId = null; confirmId = null; view?.follow(null); syncFollow(); }
@@ -152,12 +168,15 @@ export function openAquarium() {
   syncPlatesBtn();
   aqua = aquaCache.aqua; paint();
   syncPbd();
-  box.querySelector('.aqSide')?.addEventListener('click', e => {
-    if ((e.target as HTMLElement).closest('.aqDealX')) {
-      const dealBox = box?.querySelector<HTMLElement>('.aqDeals');
-      if (dealBox) { dealBox.hidden = true; dealBox.innerHTML = ''; }
-    }
-  });
+  const dealBox = q<HTMLElement>('.aqDeals');
+  const closeDeal = (e: Event) => {
+    if (!(e.target as HTMLElement).closest('.aqDealX')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeAquariumDeals();
+  };
+  dealBox.addEventListener('pointerup', closeDeal);
+  dealBox.addEventListener('click', closeDeal);
   void load();
   if (D.grant) void claimAquaPayouts(D.pid(), D.grant).then(pay => { if (pay > 0) D?.toast(`售魚入帳 ${fmtMoney(pay)}`); });
 }
@@ -235,11 +254,10 @@ function focusHtml(f: AquaFish) {
   const listed = f.price > 0;
   const acts = confirmId === f.id
     ? `<span class="aqConfirm"><span class="aqConfirmT">放回海裡，不會拿到錢</span><button type="button" class="aqRelYes">確定放生</button><button type="button" class="aqRelNo">取消</button></span>`
-    : `<label class="aqPriceLab">售價 <input class="aqPrice" type="number" inputmode="numeric" min="1" max="99999999" step="1" value="${listed ? f.price : ''}" placeholder="自己填"></label>
+    : `<div class="aqSaleRow"><label class="aqPriceLab">售價 <input class="aqPrice" type="number" inputmode="numeric" min="1" max="99999999" step="1" value="${listed ? f.price : ''}" placeholder="自己填"></label>
       <button type="button" class="aqListBtn">${listed ? '改價' : '上架'}</button>
-      ${listed ? '<button type="button" class="aqUnlist">下架</button>' : ''}
-      <button type="button" class="aqDealBtn">成交價</button>
-      <button type="button" class="aqRel">放生</button><button type="button" class="aqFocusX">回全景</button>`;
+      <button type="button" class="aqDealBtn">成交價</button></div>
+      <div class="aqMoreRow">${listed ? '<button type="button" class="aqUnlist">下架</button>' : ''}<button type="button" class="aqRel">放生</button><button type="button" class="aqFocusX">回全景</button></div>`;
   const hallNote = D?.hasHall && !D.hasHall() ? '・上架後要先有展示缸，別人才買得到' : '';
   return `<div class="aqFocusMain"><span class="aqTier">${TIER_NAME[f.tier] ?? ''}</span><b class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</b>
     <small>${fmtKg(f.kg)} kg${f.val > 0 ? `・市價約 ${fmtMoney(f.val)}` : ''}${listed ? `・售價 ${fmtMoney(f.price)}` : '・還沒上架'}${hallNote}</small></div><div class="aqFocusActs">${acts}</div>`;

@@ -58,10 +58,11 @@ function rowOf(f: AquaFish) {
 
 function hideDeals() {
   const dealBox = box?.querySelector<HTMLElement>('.hsDeals');
-  if (!dealBox) return;
+  if (!dealBox || dealBox.hidden) return false;
   dealBox.hidden = true;
   dealBox.innerHTML = '';
   dealSp = '';
+  return true;
 }
 
 function selectFish(id: number | null) {
@@ -129,7 +130,7 @@ export function openHallSee(nick: string, next: Aqua | null, why = '', sale: Hal
       </div>
     </div>`;
   document.body.appendChild(box);
-  box.querySelector('.hsClose')?.addEventListener('click', closeHallSee);
+  box.querySelector('.hsClose')?.addEventListener('click', () => { if (!hideDeals()) closeHallSee(); });
   const pickRow = (row: HTMLElement | null) => {
     if (!row) return;
     selectFish(Number(row.dataset.id));
@@ -160,9 +161,15 @@ export function openHallSee(nick: string, next: Aqua | null, why = '', sale: Hal
       void fillDealBox(dealBox, f.sp, f.name);
     }
   });
-  box.querySelector('.hsDeals')?.addEventListener('click', e => {
-    if ((e.target as HTMLElement).closest('.aqDealX')) hideDeals();
-  });
+  const dealBox = box.querySelector('.hsDeals');
+  const closeDeal = (e: Event) => {
+    if (!(e.target as HTMLElement).closest('.aqDealX')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    hideDeals();
+  };
+  dealBox?.addEventListener('pointerup', closeDeal);
+  dealBox?.addEventListener('click', closeDeal);
   paintList();
   const canvas = box.querySelector('.hsCv') as HTMLCanvasElement | null;
   const plates = box.querySelector('.hsPlates') as HTMLElement | null;

@@ -5583,13 +5583,15 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
 #aquaPanel .aqBack{right:8px}
 #aquaPanel .aqPlatesBtn.on{background:#2a5a86;border-color:#9bc3e2}
 #aquaPanel .aqNo3d{position:absolute;inset:auto 0 45% 0;margin:0;color:#cfe8f5;font-size:14px;text-align:center}
-/* 選中的魚：浮在魚缸底部的資料卡（不另外佔高度） */
-#aquaPanel .aqFocus{position:absolute;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:rgba(250,248,242,.96);color:#1d2b3a;border:1.5px solid #dbe4ec;border-left:5px solid #8a97a4;box-shadow:0 4px 14px rgba(0,0,0,.3)}
-#aquaPanel .aqFocusMain{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 140px}
+/* 選中的魚：放在清單上方，魚缸保持完整 */
+#aquaPanel .aqFocus{flex:none;display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:10px;background:#f6efdf;color:#1d2b3a;border:1.5px solid #d6c49c;border-left:5px solid #8a97a4}
+#aquaPanel .aqFocusMain{display:flex;flex-direction:column;gap:1px;min-width:0}
 #aquaPanel .aqFocusMain .aqName{font-size:16px;line-height:1.25;color:#1d2b3a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#aquaPanel .aqFocusMain small{font-size:12px;color:#5a6b7c;font-variant-numeric:tabular-nums}
-#aquaPanel .aqFocusActs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
-#aquaPanel .aqFocusActs button{padding:4px 12px;font-size:13px}
+#aquaPanel .aqFocusMain small{font-size:12px;color:#3a4b5c;font-variant-numeric:tabular-nums}
+#aquaPanel .aqFocusActs{display:flex;flex-direction:column;gap:6px}
+#aquaPanel .aqSaleRow,#aquaPanel .aqMoreRow{display:flex;gap:6px;align-items:center}
+#aquaPanel .aqSaleRow .aqPriceLab{flex:1 1 auto;min-width:0}
+#aquaPanel .aqFocusActs button{padding:4px 10px;font-size:13px;flex:none}
 #aquaPanel .aqConfirm{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 #aquaPanel .aqConfirmT{font-size:12px;font-weight:700;color:#7e1f19}
 #aquaPanel .aqRelYes{background:#b8322a;color:#fff}
@@ -5637,8 +5639,8 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
 #aquaPanel .aqGd{font-style:normal;font-size:10px;font-weight:800;background:#d9a81e;color:#fff;border:1px solid #a87c00;border-radius:4px;padding:0 4px;margin-right:5px;vertical-align:1px}
 #aquaPanel .aqEmpty{margin:14px 4px;font-size:14px;line-height:1.6;font-weight:700;color:#3a4b5c}
 #aquaPanel .aqEmpty.err{color:#7e1f19}
-#aquaPanel .aqFoot{padding:6px 2px 4px;border-top:1px dashed rgba(22,25,29,.18);margin-top:4px}
-#aquaPanel .aqFeedHint,#aquaPanel .aqTip{margin:0 0 4px;font-size:12px;line-height:1.5;color:#5a6570;text-align:left}
+#aquaPanel .aqFeedHint,#aquaPanel .aqTip{margin:0;font-size:12px;line-height:1.45;color:#3a4b5c;text-align:left}
+#aquaPanel .aqTip{padding:6px 2px 2px}
 /* 寬螢幕／橫向：左缸右名冊 */
 @media (min-width:700px) and (orientation:landscape),(min-width:900px){
   #aquaPanel.panel.sheet.show{width:min(96vw,1080px)!important;max-width:min(96vw,1080px)!important;height:min(calc(100dvh - var(--sa-top) - var(--sa-bottom) - 16px),860px)!important}
@@ -5737,3 +5739,6 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
 #hallSee .hsDeals .aqDealRow small,#aquaPanel .aqDeals .aqDealRow small{font-size:13px!important;line-height:1.45!important}
 #hallSee .hsDeals .aqDealRow b,#aquaPanel .aqDeals .aqDealRow b{color:#f5c84b!important;background:#243140!important;border-radius:8px!important;padding:3px 8px!important;font-size:15px!important}
 #hallSee .hsDeals .aqDealEmpty,#aquaPanel .aqDeals .aqDealEmpty{margin:18px 2px!important;font-size:16px!important;line-height:1.5!important}
+/* 成交價蓋住水族箱時，關閉鈕要接得到點擊，不能只剩面板右上的關閉 */
+#hallSee .hsDeals,#aquaPanel .aqDeals{touch-action:manipulation!important;pointer-events:auto!important}
+#hallSee .hsDeals .aqDealX,#aquaPanel .aqDeals .aqDealX{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;pointer-events:auto!important;touch-action:manipulation!important;cursor:pointer!important}

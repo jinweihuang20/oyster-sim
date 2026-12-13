@@ -42,7 +42,7 @@ import { inDriftTide } from './plaza/tideClock';
 import { fish3dDbg, fillTackleThumbs, tackleThumbCached } from './plaza/boats/fish3d';
 import { initFeed, openFeed } from './cook/feed';
 import { initHudMenu } from './ui/hudMenu';
-import { initAquarium, openAquarium, closeAquarium, aquariumOpen } from './aquarium/aquaUi';
+import { initAquarium, openAquarium, closeAquarium, closeAquariumDeals, aquariumOpen } from './aquarium/aquaUi';
 import { claimAquaPayouts } from './aquarium/aquaPay';
 import { hallMine } from './plaza/aquaHall';
 import { initCookBroadcast, syncCookDexOnce } from './meta/cookBroadcast';
@@ -8941,7 +8941,7 @@ initFeedback({
 });
 /** 關閉最上層可關視窗（ESC／手機返回共用）。主選單／結算不關。 */
 function closeTopModal(): boolean {
-  if (aquariumOpen()) { closeAquarium(); return true; }
+  if (aquariumOpen()) { if (!closeAquariumDeals()) closeAquarium(); return true; }
   if (closeWeaponPreview()) return true;
   if (plazaLeaveAskIsOpen()) { plazaCloseLeaveAsk(); return true; }
   if (plazaPlayersIsOpen()) { plazaClosePlayers(); return true; }
