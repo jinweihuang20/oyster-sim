@@ -1,5 +1,5 @@
 /**
- * 海生館展示缸：只看，不能餵、不能放生。
+ * 水族館展示缸：只看，不能餵、不能放生。
  */
 import { fmtKg, normAqua, type Aqua } from '../aquarium/aquaLogic';
 import { mountAqua3d, type AquaView } from '../aquarium/aqua3d';

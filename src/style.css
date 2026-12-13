@@ -5660,7 +5660,7 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
 .fpHoldRow .fpKeep{font-size:12px;padding:4px 8px}
 .fdxAqua{margin:4px 0 8px}
 .fdxAqua .fdxAquaBtn{padding:7px 14px;font-size:14px}
-/* 海生館：看別人的展示缸。只讀，版面跟水族箱同一套淺色面板 */
+/* 水族館：看別人的展示缸。只讀，版面跟水族箱同一套淺色面板 */
 #hallSee.panel.sheet.show{display:flex!important;flex-direction:column!important;overflow:hidden!important;z-index:var(--z-panel)!important;height:calc(100dvh - var(--sa-top) - var(--sa-bottom) - 16px)!important;max-height:calc(100dvh - var(--sa-top) - var(--sa-bottom) - 16px)!important}
 #hallSee .hsBody{flex:1 1 auto;min-height:0;overflow:hidden!important;display:flex;flex-direction:column;gap:8px;padding:10px 12px calc(10px + var(--sa-bottom))!important}
 #hallSee .hsStage{position:relative;flex:1 1 52%;min-height:180px;border:1.5px solid #d6c49c;border-radius:12px;overflow:hidden;background:#1f1c19}

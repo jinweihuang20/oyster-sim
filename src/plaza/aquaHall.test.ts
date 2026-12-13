@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { HALL, hallTank, hallTanks, nearestHallTank, normHallSlot } from './aquaHall';
+import { afterEach, describe, expect, it } from 'vitest';
+import { HALL, hallBlocked, hallObstacles, hallTank, hallTanks, nearestHallTank, normHallSlot, resetHall, setHall } from './aquaHall';
 
-describe('北側海生館', () => {
+describe('北側水族館', () => {
+  afterEach(() => resetHall());
   it('兩側各 8 座，槽號不重複，站位在長廊上', () => {
     const tanks = hallTanks();
     expect(tanks).toHaveLength(HALL.slotsPerSide * 2);
@@ -27,5 +28,23 @@ describe('北側海生館', () => {
     expect(s?.nick).toBe('剝蚵人');
     expect(s?.fish[0]?.gold).toBe(true);
     expect(normHallSlot({ slot: 99, k: 'abc' })).toBeNull();
+  });
+
+  it('館開著才有碰撞；牆和缸擋住，門口、長廊、缸前站位走得過', () => {
+    expect(hallObstacles()).toEqual([]);
+    setHall([], 'me');
+    expect(hallObstacles().length).toBeGreaterThan(20);
+    const cx = (HALL.x0 + HALL.x1) / 2;
+    expect(hallBlocked(cx, -30)).toBe(false);
+    expect(hallBlocked(cx, HALL.z1)).toBe(false);
+    for (const g of [-17, -44, -62]) expect(hallBlocked(HALL.x0, g)).toBe(false);
+    expect(hallBlocked((HALL.x0 + HALL.x1) / 2, HALL.z1)).toBe(false);
+    expect(hallBlocked(HALL.x0 + 0.18, -30)).toBe(true);
+    expect(hallBlocked(HALL.x1 - 0.18, -30)).toBe(true);
+    expect(hallBlocked(cx, HALL.z0 + 0.18)).toBe(true);
+    for (const t of hallTanks()) {
+      expect(hallBlocked(t.standX, t.standZ)).toBe(false);
+      expect(hallBlocked(t.x, t.z)).toBe(true);
+    }
   });
 });

@@ -1,11 +1,12 @@
 /**
- * 北側海生館的外觀與展示缸。魚用既有魚模型，只在附近的缸裡慢慢游。
- * 北側沙地的展示板由呼叫端關掉，這裡只畫館。
+ * 北側水族館的外觀與展示缸。
+ * 空缸、已有人使用、缸裡有沒有魚，在走近查看之前就分得出來。
+ * 魚用既有模型，只在附近的缸裡慢慢游，當作查看前的預覽。
  */
 import * as THREE from 'three';
 import { makeFishMesh } from './boats/fishModel';
 import { fishLenM } from './boats/fishHoist';
-import { HALL, hallList, hallTank, hallTanks, onHallChange, type HallSlot } from './aquaHall';
+import { HALL, HALL_GATES, hallList, hallMyKey, hallTank, hallTanks, onHallChange, type HallSlot } from './aquaHall';
 
 export type AquaHallView = {
   group: THREE.Group;
@@ -13,23 +14,62 @@ export type AquaHallView = {
   dispose: () => void;
 };
 
-const WALL = 0xd8c7a4, ROOF = 0x3d6d78, FLOOR = 0xc9b48a, GLASS = 0x7ec8d4, FRAME = 0x2c4a52;
+const WALL = 0x4e676c, PLINTH = 0x2a3d42, FLOOR = 0xe2d5bc, RUNNER = 0x7a5c45, TRIM = 0xe4d3a8;
+const FRAME = 0x1b2c31, WATER = 0x3d97a0, GLASS = 0xe7f6f7, SAND = 0xd7c49a, ROOF = 0x24363c;
+const HOOD = 0x1a282c, LAMP = 0xfff6e4, POST = 0x31474c;
 
-function labelSprite(text: string) {
+type PlateTone = 'empty' | 'used' | 'mine';
+
+function plateSprite(title: string, sub: string, tone: PlateTone) {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 64;
+  c.width = 320; c.height = 96;
   const g = c.getContext('2d')!;
-  g.fillStyle = 'rgba(18,36,44,.82)';
-  g.fillRect(0, 0, 256, 64);
-  g.fillStyle = '#f4efe2';
+  const bg = tone === 'empty' ? '#f4efe4' : tone === 'mine' ? '#1d5a4c' : '#17343a';
+  const fg = tone === 'empty' ? '#24343a' : '#f7f2e8';
+  const subc = tone === 'empty' ? '#5c6870' : '#d7e6e1';
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 320, 96);
+  g.strokeStyle = tone === 'empty' ? '#cbb892' : '#e4d3a8';
+  g.lineWidth = 3;
+  g.strokeRect(4, 4, 312, 88);
+  g.fillStyle = fg;
   g.font = 'bold 28px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text.slice(0, 8), 128, 34);
+  g.fillText(title.slice(0, 8), 160, sub ? 36 : 48);
+  if (sub) {
+    g.fillStyle = subc;
+    g.font = '600 18px sans-serif';
+    g.fillText(sub.slice(0, 14), 160, 68);
+  }
   const tex = new THREE.CanvasTexture(c);
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  spr.scale.set(1.6, 0.4, 1);
+  spr.scale.set(1.12, 0.34, 1);
   return spr;
+}
+
+function signSprite(text: string) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#17343a';
+  g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = '#e4d3a8';
+  g.lineWidth = 5;
+  g.strokeRect(10, 10, 492, 108);
+  g.fillStyle = '#f7f2e8';
+  g.font = 'bold 64px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 256, 68);
+  const tex = new THREE.CanvasTexture(c);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  spr.scale.set(2.4, 0.6, 1);
+  return spr;
+}
+
+function mat(color: number, extra?: THREE.MeshBasicMaterialParameters) {
+  return new THREE.MeshBasicMaterial({ color, ...extra });
 }
 
 export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
@@ -37,55 +77,143 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
   group.name = 'plazaAquaHall';
   const w = HALL.x1 - HALL.x0, d = HALL.z1 - HALL.z0;
   const cx = (HALL.x0 + HALL.x1) / 2, cz = (HALL.z0 + HALL.z1) / 2;
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), new THREE.MeshLambertMaterial({ color: FLOOR }));
-  floor.position.set(cx, 0.04, cz);
+  const wallH = 3.35;
+
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 0.06, d - 0.16), mat(FLOOR));
+  floor.position.set(cx, 0.03, cz);
   group.add(floor);
-  const wallMat = new THREE.MeshLambertMaterial({ color: WALL });
-  const wallH = 3.2;
-  const addWall = (x: number, z: number, sx: number, sz: number) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, wallH, sz), wallMat);
-    m.position.set(x, wallH / 2, z);
-    group.add(m);
-  };
-  // 東西牆；西側三個門口對準沙地缺口，南側門口朝廣場
-  const doorZ = [-17, -44, -62];
-  const westBits: [number, number][] = [];
-  let cursor = HALL.z0;
-  for (const dz of doorZ) {
-    westBits.push([cursor, dz - 1.15]);
-    cursor = dz + 1.15;
+  const runner = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.02, d - 1.4), mat(RUNNER));
+  runner.position.set(cx, 0.07, cz);
+  group.add(runner);
+  for (let z = HALL.z0 + 1.2; z < HALL.z1 - 0.6; z += 1.35) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(w - 0.5, 0.012, 0.03), mat(0xc4b496));
+    seam.position.set(cx, 0.065, z);
+    group.add(seam);
   }
-  westBits.push([cursor, HALL.z1]);
-  for (const [a, b] of westBits) if (b - a > 0.2) addWall(HALL.x0 + 0.12, (a + b) / 2, 0.24, b - a);
-  addWall(HALL.x1 - 0.12, cz, 0.24, d);
-  addWall(cx, HALL.z0 + 0.12, w, 0.24);
-  const southGap = 1.25;
-  addWall(HALL.x0 + (w / 2 - southGap) / 2, HALL.z1 - 0.12, w / 2 - southGap, 0.24);
-  addWall(HALL.x1 - (w / 2 - southGap) / 2, HALL.z1 - 0.12, w / 2 - southGap, 0.24);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.18, d + 0.4), new THREE.MeshLambertMaterial({ color: ROOF }));
+
+  const addWall = (x: number, z: number, sx: number, sz: number) => {
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(sx + 0.04, 0.38, sz + 0.04), mat(PLINTH));
+    plinth.position.set(x, 0.19, z);
+    group.add(plinth);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(sx, wallH - 0.38, sz), mat(WALL));
+    wall.position.set(x, 0.38 + (wallH - 0.38) / 2, z);
+    group.add(wall);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(sx + 0.02, 0.05, sz + 0.02), mat(TRIM));
+    rail.position.set(x, 2.15, z);
+    group.add(rail);
+  };
+
+  const addPost = (x: number, z: number) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, wallH, 0.22), mat(POST));
+    post.position.set(x, wallH / 2, z);
+    group.add(post);
+  };
+
+  const gates = [...HALL_GATES].sort((a, b) => a - b);
+  let cursor = HALL.z0;
+  for (const g of gates) {
+    const end = g - HALL.doorHalf;
+    if (end - cursor > 0.2) addWall(HALL.x0 + 0.16, (cursor + end) / 2, 0.28, end - cursor);
+    addPost(HALL.x0 + 0.16, g - HALL.doorHalf);
+    addPost(HALL.x0 + 0.16, g + HALL.doorHalf);
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, HALL.doorHalf * 2 + 0.22), mat(PLINTH));
+    jamb.position.set(HALL.x0 + 0.16, 2.62, g);
+    group.add(jamb);
+    cursor = g + HALL.doorHalf;
+  }
+  if (HALL.z1 - cursor > 0.2) addWall(HALL.x0 + 0.16, (cursor + HALL.z1) / 2, 0.28, HALL.z1 - cursor);
+  addWall(HALL.x1 - 0.16, cz, 0.28, d);
+  addWall(cx, HALL.z0 + 0.16, w, 0.28);
+  addWall(HALL.x0 + (w / 2 - HALL.southHalf) / 2, HALL.z1 - 0.16, w / 2 - HALL.southHalf, 0.28);
+  addWall(HALL.x1 - (w / 2 - HALL.southHalf) / 2, HALL.z1 - 0.16, w / 2 - HALL.southHalf, 0.28);
+  addPost(cx - HALL.southHalf, HALL.z1 - 0.16);
+  addPost(cx + HALL.southHalf, HALL.z1 - 0.16);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.7, 0.18, d + 0.7), mat(ROOF));
   roof.position.set(cx, wallH + 0.1, cz);
   group.add(roof);
-  const sign = labelSprite('海生館');
-  sign.position.set(cx, 2.7, HALL.z1 + 0.2);
-  sign.scale.set(2.4, 0.6, 1);
-  group.add(sign);
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(w - 0.45, 0.05, d - 0.45), mat(0x24363c));
+  ceiling.position.set(cx, wallH - 0.04, cz);
+  group.add(ceiling);
+  for (let z = HALL.z0 + 3.2; z < HALL.z1 - 1.6; z += 4.4) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(w - 0.7, 0.08, 0.12), mat(0x1a282c));
+    beam.position.set(cx, wallH - 0.1, z);
+    group.add(beam);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 1.35), mat(LAMP));
+    lamp.position.set(cx, wallH - 0.16, z);
+    group.add(lamp);
+  }
 
-  type TankVis = { slot: number; fish: THREE.Object3D[]; label: THREE.Sprite; water: THREE.Mesh };
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(HALL.southHalf * 2 + 0.7, 0.32, 0.42), mat(PLINTH));
+  lintel.position.set(cx, 2.62, HALL.z1 + 0.04);
+  group.add(lintel);
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.72, 0.08), mat(0x17343a));
+  signBoard.position.set(cx, 3.12, HALL.z1 + 0.22);
+  group.add(signBoard);
+  const sign = signSprite('水族館');
+  sign.position.set(cx, 3.12, HALL.z1 + 0.28);
+  group.add(sign);
+  const step = new THREE.Mesh(new THREE.BoxGeometry(HALL.southHalf * 2 + 0.2, 0.08, 0.7), mat(0xcfc3a8));
+  step.position.set(cx, 0.04, HALL.z1 + 0.28);
+  group.add(step);
+
+  type TankVis = {
+    slot: number;
+    root: THREE.Group;
+    fish: THREE.Object3D[];
+    plate: THREE.Sprite;
+    glow: THREE.Mesh;
+    water: THREE.Mesh;
+    glass: THREE.Mesh;
+  };
   const vis = new Map<number, TankVis>();
   for (const t of hallTanks()) {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 2.1), new THREE.MeshLambertMaterial({ color: FRAME }));
-    frame.position.set(t.x, 0.78, t.z);
-    group.add(frame);
+    const root = new THREE.Group();
+    root.position.set(t.x, 0, t.z);
+    const face = t.side === 'west' ? 1 : -1;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.42, 2.2), mat(PLINTH));
+    plinth.position.y = 0.21;
+    root.add(plinth);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.22, 2.2), mat(HOOD));
+    hood.position.y = 1.82;
+    root.add(hood);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.32, 2.02), mat(FRAME));
+    back.position.set(-face * 0.48, 1.08, 0);
+    root.add(back);
+    for (const sz of [-1.02, 1.02]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.32, 0.08), mat(FRAME));
+      side.position.set(0, 1.08, sz);
+      root.add(side);
+    }
+    const sand = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.07, 1.86), mat(SAND));
+    sand.position.y = 0.5;
+    root.add(sand);
     const water = new THREE.Mesh(
-      new THREE.BoxGeometry(0.95, 1.05, 1.85),
-      new THREE.MeshLambertMaterial({ color: GLASS, transparent: true, opacity: 0.45 }),
+      new THREE.BoxGeometry(0.8, 0.98, 1.84),
+      mat(WATER, { transparent: true, opacity: 0.55 }),
     );
-    water.position.set(t.x, 0.82, t.z);
-    group.add(water);
-    const label = labelSprite('空的展示缸');
-    label.position.set(t.x, 1.85, t.z);
-    group.add(label);
-    vis.set(t.slot, { slot: t.slot, fish: [], label, water });
+    water.position.y = 1.02;
+    root.add(water);
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.035, 1.22, 1.94),
+      mat(GLASS, { transparent: true, opacity: 0.28 }),
+    );
+    glass.position.set(face * 0.5, 1.08, 0);
+    root.add(glass);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 2.02), mat(TRIM));
+    sill.position.set(face * 0.52, 0.48, 0);
+    root.add(sill);
+    const glow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 0.035, 1.7),
+      mat(LAMP),
+    );
+    glow.position.y = 1.68;
+    root.add(glow);
+    const plate = plateSprite('空缸', '尚未有人使用', 'empty');
+    plate.position.set(face * 0.62, 1.98, 0);
+    root.add(plate);
+    group.add(root);
+    vis.set(t.slot, { slot: t.slot, root, fish: [], plate, glow, water, glass });
   }
 
   const clearFish = (v: TankVis) => {
@@ -94,25 +222,36 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
   };
   const paint = () => {
     const by = new Map(hallList().map(s => [s.slot, s]));
+    const me = hallMyKey();
     for (const v of vis.values()) {
       const s = by.get(v.slot);
       clearFish(v);
-      const text = s ? s.nick : '空的展示缸';
-      v.label.removeFromParent();
-      const next = labelSprite(text);
-      next.position.copy(v.label.position);
-      group.add(next);
-      v.label = next;
+      v.plate.removeFromParent();
+      const mine = !!s && !!me && s.k === me;
+      const n = s?.fish.length ?? 0;
+      const next = !s
+        ? plateSprite('空缸', '尚未有人使用', 'empty')
+        : plateSprite(mine ? '我的展示缸' : s.nick, n ? `${n} 尾・走近查看` : '還沒有魚', mine ? 'mine' : 'used');
+      next.position.copy(v.plate.position);
+      v.root.add(next);
+      v.plate = next;
+      const glowMat = v.glow.material as THREE.MeshBasicMaterial;
+      glowMat.color.setHex(s ? (n ? 0xfff6e4 : 0xd9c89a) : 0x6d7c78);
+      const waterMat = v.water.material as THREE.MeshBasicMaterial;
+      waterMat.opacity = s ? 0.62 : 0.2;
+      waterMat.color.setHex(s ? 0x3d97a0 : 0x6d8684);
+      const glassMat = v.glass.material as THREE.MeshBasicMaterial;
+      glassMat.opacity = s ? 0.18 : 0.48;
       if (!s) continue;
-      const show = s.fish.slice(0, 3);
-      show.forEach((f, i) => {
+      const tank = hallTank(v.slot);
+      if (!tank) continue;
+      s.fish.slice(0, 4).forEach((f, i) => {
         const mesh = makeFishMesh(f.sp, f.gold);
         if (!mesh) return;
-        const len = Math.min(0.7, Math.max(0.22, fishLenM(f.kg) * 0.45));
+        const len = Math.min(0.48, Math.max(0.26, fishLenM(f.kg) * 0.72));
         mesh.scale.setScalar(len);
-        const tank = hallTank(v.slot);
-        if (!tank) return;
-        mesh.position.set(tank.x, 0.7 + i * 0.12, tank.z);
+        mesh.position.set(tank.x, 0.92 + (i % 2) * 0.22, tank.z);
+        mesh.renderOrder = 2;
         group.add(mesh);
         v.fish.push(mesh);
       });
@@ -128,12 +267,13 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
       for (const v of vis.values()) {
         const tank = hallTank(v.slot);
         if (!tank) continue;
-        const near = Math.hypot(x - tank.x, z - tank.z) < 14;
+        const near = Math.hypot(x - tank.x, z - tank.z) < 18;
         v.fish.forEach((f, i) => {
           f.visible = near;
           if (!near) return;
-          f.position.z = tank.z + Math.sin(t * 0.7 + i + v.slot) * 0.45;
-          f.rotation.y = Math.sin(t * 0.7 + i) * 0.4;
+          f.position.x = tank.x + Math.sin(t * 0.55 + i) * 0.08;
+          f.position.z = tank.z + Math.sin(t * 0.65 + i * 1.3 + v.slot) * 0.58;
+          f.rotation.y = (tank.side === 'west' ? 0.15 : Math.PI - 0.15) + Math.sin(t * 0.65 + i) * 0.28;
         });
       }
     },
@@ -143,14 +283,17 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
       group.traverse(o => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose?.();
-        const mat = m.material as THREE.Material | undefined;
-        if (mat && 'map' in mat) (mat as THREE.SpriteMaterial).map?.dispose();
-        mat?.dispose?.();
+        const material = m.material as THREE.Material | THREE.Material[] | undefined;
+        const mats = Array.isArray(material) ? material : material ? [material] : [];
+        for (const one of mats) {
+          if ('map' in one) (one as THREE.SpriteMaterial).map?.dispose();
+          one.dispose?.();
+        }
       });
     },
   };
 }
 
-export function hallSlotTitle(s: HallSlot | null, empty = '空的展示缸') {
+export function hallSlotTitle(s: HallSlot | null, empty = '空缸') {
   return s ? `${s.nick}的水族` : empty;
 }

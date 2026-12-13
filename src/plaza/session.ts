@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PB } from './boats/boatLogic';
 import { PROM_MAX_Z, PROM_MIN_Z, promWalkClamp, setPromSandOpen } from './promenade';
 import { trophyActions, trophyEnabled, trophyList, trophyMyKey, setTrophies, upsertTrophy, setTrophyMe, resetTrophies, checkPlace, trophyViewText, type TrophyAction, type PlaceCheck } from './trophyBoards';
-import { hallEnabled, hallMine, hallMyKey, hallSlotOf, nearestHallTank, resetHall, setHall, upsertHall, type HallTank } from './aquaHall';
+import { hallEnabled, hallMine, hallMyKey, hallObstacles, hallSlotOf, nearestHallTank, resetHall, setHall, upsertHall, type HallTank } from './aquaHall';
 import { makeAquaHall, type AquaHallView } from './aquaHallView';
 import { closeHallSee, hallAquaFrom, openHallSee } from './aquaHallUi';
 import { ISLET, isletWalkClamp } from './islet';
@@ -383,6 +383,7 @@ export function plazaPileObs(): [number, number, number][] {
   for (const o of cookObstacles()) out.push(o);
   for (const o of fishTrophyObstacles()) out.push(o);
   for (const o of weighHoistObstacles()) out.push(o);
+  for (const o of hallObstacles()) out.push(o);
   return out;
 }
 /** 走動時遠端玩家碰撞圓 `[x,z,r,isLie]`（擋路不推擠；坐下略過） */
@@ -483,7 +484,7 @@ export type PlazaNearPrompt = {
   altIcon?: string;
   /** 第二顆按鈕的用途（預設＝機關槍用蚵肉） */
   altAct?: 'feed' | 'trophyPlace' | 'trophyRemove' | 'hallRelease';
-  /** 主按鈕的用途（展示板：查看／擺展示板；海生館：使用／查看） */
+  /** 主按鈕的用途（展示板：查看／擺展示板；水族館：使用／查看） */
   act?: 'trophyView' | 'trophyPlace' | 'hallClaim' | 'hallSee';
   shedLoc?: string;
   pileId?: number;
@@ -2053,14 +2054,14 @@ function hallPrompt(): PlazaNearPrompt | null {
     const own = !!hallMyKey() && slot.k === hallMyKey();
     return {
       kind: 'hall',
-      info: own ? '你的展示缸' : `${slot.nick}的展示缸`,
+      info: own ? '你的展示缸' : `${slot.nick}的展示缸・走近可查看`,
       btn: '查看',
       icon: 'ic-pin',
       act: 'hallSee',
       ...(own ? { altBtn: '撤掉', altIcon: 'ic-exit', altAct: 'hallRelease' as const } : {}),
     };
   }
-  const info = mine ? `空的展示缸・現在用的是第 ${mine.slot + 1} 座` : '空的展示缸・選一座來展示自己的水族';
+  const info = mine ? `空缸・尚未有人使用・你現在用的是第 ${mine.slot + 1} 座` : '空缸・尚未有人使用';
   return { kind: 'hall', info, btn: mine ? '改用這座' : '使用這座', icon: 'ic-pin', act: 'hallClaim' };
 }
 
@@ -2099,7 +2100,7 @@ const TROPHY_ERR: Record<string, string> = {
   not_placed: '你還沒有擺展示板',
   slow: '操作太頻繁，稍等一下再試',
   nosup: '伺服器還沒支援展示板',
-  north_hall: '北側沙地已經是海生館，展示板請擺在南側',
+  north_hall: '北側沙地已經是水族館，展示板請擺在南側',
   no_conn: '連線中斷，稍後再試',
   not_joined: '還沒進到廣場，稍後再試',
 };
@@ -2148,12 +2149,12 @@ const HALL_ERR: Record<string, string> = {
   not_claimed: '你還沒有展示缸',
   seated: '坐著不能換展示缸',
   slow: '操作太頻繁，稍等一下再試',
-  nosup: '伺服器還沒開放海生館',
+  nosup: '伺服器還沒開放水族館',
   no_conn: '連線中斷，稍後再試',
   not_joined: '還沒進到廣場，稍後再試',
 };
 
-/** 海生館：使用／改用／查看／撤掉展示缸 */
+/** 水族館：使用／改用／查看／撤掉展示缸 */
 export async function plazaHallDo(act: 'claim' | 'see' | 'release') {
   if (!deps || !active || seated) return;
   const t = hallTankNear ?? (act === 'release' && hallMine() ? nearestHallTank(deps.getWalkXZ().x, deps.getWalkXZ().z, 99) : null);
@@ -2192,7 +2193,7 @@ export async function plazaHallDo(act: 'claim' | 'see' | 'release') {
   } finally { hallBusy = false; }
 }
 
-/** 自己的水族變了，通知海生館更新展示缸 */
+/** 自己的水族變了，通知水族館更新展示缸 */
 export function plazaHallTouch() {
   if (!active || !hallEnabled() || !client?.connected) return;
   void client.hallTouch();
@@ -2763,7 +2764,7 @@ export async function plazaTrySit(mgPay: PlazaMgPay = 'auto'): Promise<boolean> 
   if (foodQueueIdx() >= 0) { void plazaFoodLeave(); return false; }
   if (nearFood || nearFoodQ) { void foodEnter(); return false; }
   if (mySeat != null || nearCook != null || nearPlate) { void cookEnter(); return false; }
-  // 海生館展示缸優先於南側展示板
+  // 水族館展示缸優先於南側展示板
   if (!near && !nearCarry && hallTankNear && !(carryNpcOk && myCarriedNpc())) {
     const slot = hallSlotOf(hallTankNear.slot);
     void plazaHallDo(slot ? 'see' : 'claim');

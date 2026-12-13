@@ -51,7 +51,7 @@ export type PlazaHubHandlers = {
   /** 漁獲展示板：進場／重連整份（me＝自己的鍵；只有新伺服器會帶）、單座擺／撤（placed=false） */
   onTrophies?: (list: TrophyBoard[], me: string) => void;
   onTrophyUpsert?: (b: TrophyBoard) => void;
-  /** 海生館展示缸：進場整份（只有新伺服器會帶）、單座佔用或撤掉 */
+  /** 水族館展示缸：進場整份（只有新伺服器會帶）、單座佔用或撤掉 */
   onHall?: (list: HallSlot[], me: string) => void;
   onHallUpsert?: (s: HallSlot | { slot: number; k: string }) => void;
   onSeatWish?: (w: PlazaSeatWish) => void;
@@ -974,7 +974,7 @@ export class PlazaClient {
 
   async hallTouch() {
     if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return;
-    try { await this.conn.invoke('HallTouch'); } catch { /* 舊伺服器沒有海生館 */ }
+    try { await this.conn.invoke('HallTouch'); } catch { /* 舊伺服器沒有水族館 */ }
   }
 
   async removeTrophy() {

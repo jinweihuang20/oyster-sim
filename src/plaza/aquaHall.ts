@@ -1,6 +1,6 @@
 /**
- * 北側海生館：長廊兩側展示缸。玩家選一座，一直佔到自己撤掉。
- * 幾何只描述位置；走路仍用北側沙地那塊地，館的牆落在沙地邊界上。
+ * 北側水族館：長廊兩側展示缸。玩家選一座，一直佔到自己撤掉。
+ * 牆、門和缸的碰撞跟外觀用同一組開口；走路範圍仍是北側沙地。
  * 伺服器 PlazaAquaHall.cs 用同一組槽位。
  */
 import { SAND } from './promenade';
@@ -14,7 +14,15 @@ export const HALL = {
   slotsPerSide: 8,
   /** 走近展示缸的距離（公尺） */
   near: 2.6,
+  /** 西側門口半寬，對準沙地缺口；南側正門半寬 */
+  doorHalf: 1.2,
+  southHalf: 1.35,
+  wallR: 0.28,
+  tankR: 0.5,
 } as const;
+
+/** 水族館門口：西側三個缺口、南側正門。外觀與碰撞共用。 */
+export const HALL_GATES = [-17, -44, -62] as const;
 
 export type HallFish = { sp: string; kg: number; gold: boolean };
 export type HallSlot = { slot: number; k: string; nick: string; tag: string; fish: HallFish[] };
@@ -30,12 +38,26 @@ export type HallTank = {
   side: 'west' | 'east';
 };
 
+/** 展示缸避開西側門口，門洞前面留出走道。 */
+const TANK_Z = (() => {
+  const clear = HALL.doorHalf + 1.2;
+  const bands: [number, number, number][] = [
+    [HALL.z0 + 1.35, HALL_GATES[2] - clear, 1],
+    [HALL_GATES[2] + clear, HALL_GATES[1] - clear, 3],
+    [HALL_GATES[1] + clear, HALL_GATES[0] - clear, 4],
+  ];
+  const zs: number[] = [];
+  for (const [a, b, n] of bands) {
+    const step = (b - a) / n;
+    for (let i = 0; i < n; i++) zs.push(a + (i + 0.5) * step);
+  }
+  return zs;
+})();
+
 const tanks: HallTank[] = (() => {
   const out: HallTank[] = [];
-  const z0 = HALL.z0 + 1.4, z1 = HALL.z1 - 1.4;
-  const step = (z1 - z0) / HALL.slotsPerSide;
   for (let i = 0; i < HALL.slotsPerSide; i++) {
-    const z = z0 + (i + 0.5) * step;
+    const z = TANK_Z[i];
     out.push({ slot: i, x: HALL.x0 + 0.7, z, standX: HALL.x0 + 2.15, standZ: z, side: 'west' });
     out.push({ slot: i + HALL.slotsPerSide, x: HALL.x1 - 0.7, z, standX: HALL.x1 - 2.15, standZ: z, side: 'east' });
   }
@@ -124,4 +146,48 @@ export function upsertHall(e: unknown) {
 
 export function resetHall() {
   enabled = false; myKey = ''; slots.clear(); emit();
+}
+
+function pushSeg(out: [number, number, number][], x0: number, z0: number, x1: number, z1: number, r: number) {
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  if (len < 0.15) return;
+  const n = Math.max(1, Math.ceil(len / 0.42));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    out.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, r]);
+  }
+}
+
+/** 館開著才擋路。門口留空，長廊和缸前站位都走得進去。 */
+export function hallObstacles(): [number, number, number][] {
+  if (!enabled) return [];
+  const out: [number, number, number][] = [];
+  const wx = HALL.x0 + 0.18, ex = HALL.x1 - 0.18;
+  const gates = [...HALL_GATES].sort((a, b) => a - b);
+  let cursor = HALL.z0;
+  for (const g of gates) {
+    pushSeg(out, wx, cursor, wx, g - HALL.doorHalf, HALL.wallR);
+    cursor = g + HALL.doorHalf;
+  }
+  pushSeg(out, wx, cursor, wx, HALL.z1, HALL.wallR);
+  pushSeg(out, ex, HALL.z0, ex, HALL.z1, HALL.wallR);
+  pushSeg(out, HALL.x0, HALL.z0 + 0.18, HALL.x1, HALL.z0 + 0.18, HALL.wallR);
+  const cx = (HALL.x0 + HALL.x1) / 2;
+  pushSeg(out, HALL.x0, HALL.z1 - 0.18, cx - HALL.southHalf, HALL.z1 - 0.18, HALL.wallR);
+  pushSeg(out, cx + HALL.southHalf, HALL.z1 - 0.18, HALL.x1, HALL.z1 - 0.18, HALL.wallR);
+  for (const t of tanks) {
+    out.push([t.x, t.z - 0.7, HALL.tankR]);
+    out.push([t.x, t.z, HALL.tankR]);
+    out.push([t.x, t.z + 0.7, HALL.tankR]);
+  }
+  return out;
+}
+
+/** 這一點會不會被牆或展示缸擋住（含走路半徑） */
+export function hallBlocked(x: number, z: number, pad = 0.2): boolean {
+  for (const [ox, oz, r] of hallObstacles()) {
+    const dx = x - ox, dz = z - oz;
+    if (dx * dx + dz * dz < (r + pad) * (r + pad)) return true;
+  }
+  return false;
 }

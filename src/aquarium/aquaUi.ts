@@ -17,7 +17,7 @@ export type AquaDeps = {
   useShrimp: () => void;
   lo: () => boolean;
   toast: (msg: string) => void;
-  /** 放生之後通知廣場海生館更新展示缸 */
+  /** 放生之後通知廣場水族館更新展示缸 */
   onChanged?: () => void;
 };
 
