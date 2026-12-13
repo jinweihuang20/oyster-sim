@@ -20,7 +20,7 @@ const HOOD = 0x1a282c, LAMP = 0xfff6e4, POST = 0x31474c;
 
 type PlateTone = 'empty' | 'used' | 'mine';
 
-function plateSprite(title: string, sub: string, tone: PlateTone) {
+function plateTexture(title: string, sub: string, tone: PlateTone) {
   const c = document.createElement('canvas');
   c.width = 320; c.height = 96;
   const g = c.getContext('2d')!;
@@ -31,7 +31,7 @@ function plateSprite(title: string, sub: string, tone: PlateTone) {
   g.fillRect(0, 0, 320, 96);
   g.strokeStyle = tone === 'empty' ? '#cbb892' : '#e4d3a8';
   g.lineWidth = 3;
-  g.strokeRect(4, 4, 312, 88);
+  g.strokeRect(6, 6, 308, 84);
   g.fillStyle = fg;
   g.font = 'bold 28px sans-serif';
   g.textAlign = 'center';
@@ -43,9 +43,36 @@ function plateSprite(title: string, sub: string, tone: PlateTone) {
     g.fillText(sub.slice(0, 14), 160, 68);
   }
   const tex = new THREE.CanvasTexture(c);
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  spr.scale.set(1.12, 0.34, 1);
-  return spr;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 釘在缸正面的名牌，字朝長廊，不跟著鏡頭轉。 */
+function makePlate(title: string, sub: string, tone: PlateTone, face: number) {
+  const plate = new THREE.Group();
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(0.045, 0.3, 1.22),
+    mat(tone === 'empty' ? 0xf4efe4 : tone === 'mine' ? 0x1d5a4c : 0x17343a),
+  );
+  const faceMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.14, 0.26),
+    new THREE.MeshBasicMaterial({ map: plateTexture(title, sub, tone) }),
+  );
+  faceMesh.rotation.y = face > 0 ? Math.PI / 2 : -Math.PI / 2;
+  faceMesh.position.x = face * 0.024;
+  plate.add(board, faceMesh);
+  return plate;
+}
+
+function dropPlate(plate: THREE.Group) {
+  plate.removeFromParent();
+  plate.traverse(o => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose?.();
+    const material = m.material as THREE.MeshBasicMaterial | undefined;
+    material?.map?.dispose();
+    material?.dispose?.();
+  });
 }
 
 function signSprite(text: string) {
@@ -161,7 +188,8 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
     slot: number;
     root: THREE.Group;
     fish: THREE.Object3D[];
-    plate: THREE.Sprite;
+    plate: THREE.Group;
+    face: number;
     glow: THREE.Mesh;
     water: THREE.Mesh;
     glass: THREE.Mesh;
@@ -209,11 +237,11 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
     );
     glow.position.y = 1.68;
     root.add(glow);
-    const plate = plateSprite('空缸', '尚未有人使用', 'empty');
-    plate.position.set(face * 0.62, 1.98, 0);
+    const plate = makePlate('空缸', '尚未有人使用', 'empty', face);
+    plate.position.set(face * 0.58, 1.82, 0);
     root.add(plate);
     group.add(root);
-    vis.set(t.slot, { slot: t.slot, root, fish: [], plate, glow, water, glass });
+    vis.set(t.slot, { slot: t.slot, root, fish: [], plate, face, glow, water, glass });
   }
 
   const clearFish = (v: TankVis) => {
@@ -226,13 +254,13 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
     for (const v of vis.values()) {
       const s = by.get(v.slot);
       clearFish(v);
-      v.plate.removeFromParent();
+      dropPlate(v.plate);
       const mine = !!s && !!me && s.k === me;
       const n = s?.fish.length ?? 0;
       const next = !s
-        ? plateSprite('空缸', '尚未有人使用', 'empty')
-        : plateSprite(mine ? '我的展示缸' : s.nick, n ? `${n} 尾・走近查看` : '還沒有魚', mine ? 'mine' : 'used');
-      next.position.copy(v.plate.position);
+        ? makePlate('空缸', '尚未有人使用', 'empty', v.face)
+        : makePlate(mine ? '我的展示缸' : s.nick, n ? `${n} 尾・走近查看` : '還沒有魚', mine ? 'mine' : 'used', v.face);
+      next.position.set(v.face * 0.58, 1.82, 0);
       v.root.add(next);
       v.plate = next;
       const glowMat = v.glow.material as THREE.MeshBasicMaterial;
@@ -286,7 +314,7 @@ export function makeAquaHall(parent: THREE.Object3D): AquaHallView {
         const material = m.material as THREE.Material | THREE.Material[] | undefined;
         const mats = Array.isArray(material) ? material : material ? [material] : [];
         for (const one of mats) {
-          if ('map' in one) (one as THREE.SpriteMaterial).map?.dispose();
+          if ('map' in one) (one as THREE.MeshBasicMaterial).map?.dispose();
           one.dispose?.();
         }
       });
