@@ -3,7 +3,7 @@ import { HALL, hallBlocked, hallObstacles, hallTank, hallTanks, nearestHallTank,
 
 describe('北側水族館', () => {
   afterEach(() => resetHall());
-  it('兩側各 8 座，槽號不重複，站位在長廊上', () => {
+  it('兩側各 14 座，舊槽號留在原側，新增的接在後面', () => {
     const tanks = hallTanks();
     expect(tanks).toHaveLength(HALL.slotsPerSide * 2);
     expect(new Set(tanks.map(t => t.slot)).size).toBe(tanks.length);
@@ -15,12 +15,23 @@ describe('北側水族館', () => {
     }
     expect(hallTank(0)?.side).toBe('west');
     expect(hallTank(8)?.side).toBe('east');
+    expect(hallTank(16)?.side).toBe('west');
+    expect(hallTank(22)?.side).toBe('east');
+    expect(hallTank(27)?.side).toBe('east');
+    const west = tanks.filter(t => t.side === 'west').sort((a, b) => a.z - b.z);
+    for (let i = 1; i < west.length; i++) {
+      const gap = west[i].z - west[i - 1].z;
+      if (gap < 4) expect(gap).toBeLessThan(3);
+    }
   });
 
-  it('站在缸前找得到最近的一座', () => {
+  it('站在缸前找得到最近的一座，走在長廊中間不會出現', () => {
     const t = hallTank(3)!;
     expect(nearestHallTank(t.standX, t.standZ)?.slot).toBe(3);
     expect(nearestHallTank(t.standX + 8, t.standZ)).toBeNull();
+    const cx = (HALL.x0 + HALL.x1) / 2;
+    expect(Math.abs(cx - t.standX)).toBeGreaterThan(HALL.near);
+    expect(nearestHallTank(cx, t.standZ)).toBeNull();
   });
 
   it('槽位資料缺暱稱時仍能看', () => {

@@ -11,9 +11,11 @@ export const HALL = {
   /** 北端、南端（南端朝廣場） */
   z0: -67.4,
   z1: -14.6,
-  slotsPerSide: 8,
-  /** 走近展示缸的距離（公尺） */
-  near: 2.6,
+  slotsPerSide: 14,
+  /** 原本每側 8 座。已佔的缸留著舊槽號，多出來的缸接在後面。 */
+  oldSlotsPerSide: 8,
+  /** 走近展示缸的距離（公尺）。長廊中線離兩側站位 1.8，要比這個小。 */
+  near: 1.25,
   /** 西側門口半寬，對準沙地缺口；南側正門半寬 */
   doorHalf: 1.2,
   southHalf: 1.35,
@@ -43,8 +45,8 @@ const TANK_Z = (() => {
   const clear = HALL.doorHalf + 1.2;
   const bands: [number, number, number][] = [
     [HALL.z0 + 1.35, HALL_GATES[2] - clear, 1],
-    [HALL_GATES[2] + clear, HALL_GATES[1] - clear, 3],
-    [HALL_GATES[1] + clear, HALL_GATES[0] - clear, 4],
+    [HALL_GATES[2] + clear, HALL_GATES[1] - clear, 5],
+    [HALL_GATES[1] + clear, HALL_GATES[0] - clear, 8],
   ];
   const zs: number[] = [];
   for (const [a, b, n] of bands) {
@@ -54,12 +56,19 @@ const TANK_Z = (() => {
   return zs;
 })();
 
+/** 舊槽 0～7 在西側、8～15 在東側，各佔靠北的 8 個位置。新增的西側是 16～21，東側是 22～27。 */
+export function hallSlotAt(side: 'west' | 'east', index: number): number {
+  if (index < HALL.oldSlotsPerSide) return side === 'west' ? index : index + HALL.oldSlotsPerSide;
+  const extra = index - HALL.oldSlotsPerSide;
+  return side === 'west' ? HALL.oldSlotsPerSide * 2 + extra : HALL.oldSlotsPerSide * 2 + (HALL.slotsPerSide - HALL.oldSlotsPerSide) + extra;
+}
+
 const tanks: HallTank[] = (() => {
   const out: HallTank[] = [];
   for (let i = 0; i < HALL.slotsPerSide; i++) {
     const z = TANK_Z[i];
-    out.push({ slot: i, x: HALL.x0 + 0.7, z, standX: HALL.x0 + 2.15, standZ: z, side: 'west' });
-    out.push({ slot: i + HALL.slotsPerSide, x: HALL.x1 - 0.7, z, standX: HALL.x1 - 2.15, standZ: z, side: 'east' });
+    out.push({ slot: hallSlotAt('west', i), x: HALL.x0 + 0.7, z, standX: HALL.x0 + 2.15, standZ: z, side: 'west' });
+    out.push({ slot: hallSlotAt('east', i), x: HALL.x1 - 0.7, z, standX: HALL.x1 - 2.15, standZ: z, side: 'east' });
   }
   return out;
 })();
