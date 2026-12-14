@@ -44,6 +44,7 @@ import { apoLine } from '../shop/apoTalk';
 import { clipFlagText, flagErrText, flagPlantPos, flagSlowText, type PlazaFlagState } from './flags';
 import { flagSpotErr } from './flagSpot';
 import { pileDiffOf, pileDiffName, parsePileDiffs, weightsFor, PILE_DIFF_MIXED } from './pileDiff';
+import { rejoinOkNotice, type RejoinSeatResult } from './reconnectNotice';
 
 export type PlazaDeps = {
   id: string;
@@ -1197,9 +1198,12 @@ async function doManualReconnect() {
   }
 }
 
-function flashNetOk(msg: string) {
-  setNetBanner(msg, true);
-  setTimeout(() => { if (!netDown) setNetBanner(null); }, 2200);
+/** 重連成功：收掉狀態條上的「正在重連…」，只跳一則上方提示（以前狀態條和上方提示各顯示一次，會重複） */
+function showRejoinOk(seat: RejoinSeatResult) {
+  if (!deps) return;
+  const n = rejoinOkNotice(seat);
+  setNetBanner(n.banner);
+  deps.toast(n.toast, n.color, n.sec, 'top');
 }
 
 async function restoreAfterRejoin(s?: PlazaSnapshot, chat?: PlazaChat[], grills?: PlazaGrillOyster[], flags?: PlazaFlagState[], wishes?: PlazaSeatWish[]) {
@@ -1232,8 +1236,7 @@ async function restoreAfterRejoin(s?: PlazaSnapshot, chat?: PlazaChat[], grills?
         const expireAt = Number.isFinite(rawExp) && rawExp > Date.now() + 2000 ? rawExp : (Date.now() + MG_SIT_MS);
         deps.enterMgSit(mySlot, expireAt, ammo, mgFromMeat);
       } else if (shiftStarted && !isLeisurePile(myPile)) deps.refillBasin?.();
-      flashNetOk('已重連，位子還在');
-      deps.toast('已重連，位子還在', '#9be37a', 2.5, 'top');
+      showRejoinOk('kept');
       setHud(plazaHudPeople(snap));
       return;
     }
@@ -1242,13 +1245,11 @@ async function restoreAfterRejoin(s?: PlazaSnapshot, chat?: PlazaChat[], grills?
     view?.highlight(null, null);
     syncSeatChrome();
     deps.goWalk();
-    flashNetOk('已重連');
-    deps.toast(r.err === 'taken' ? '已重連，原位子有人了，請另找空位' : '已重連，請重新找位子坐下', '#ffd76a', 3, 'top');
+    showRejoinOk(r.err === 'taken' ? 'taken' : 'lost');
     setHud(`${plazaHudPeople(snap)}　靠近空位坐下`);
     return;
   }
-  flashNetOk('廣場已重新連線');
-  deps.toast('廣場已重新連線', '#9be37a', 2.5, 'top');
+  showRejoinOk('none');
   if (!seated) setHud(`${plazaHudPeople(snap)}　靠近空位坐下`);
 }
 
