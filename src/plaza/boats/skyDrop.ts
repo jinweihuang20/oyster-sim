@@ -19,10 +19,12 @@ export const SKY_DROP = {
   ringR: 4,
   /** 魚出現的高度（公尺） */
   fallH: 60,
-  /** 陰影在最高處（落地前 5 秒）比落地時大幾倍（半徑 ×(1＋這個)） */
-  shadowGrow: 1.2,
-  /** 陰影不透明度：最高處～落地 */
-  shadowAlphaFar: 0.1, shadowAlphaNear: 0.55,
+  /** 陰影是橢圓：長軸＝魚身長×這個、短軸＝魚身長×這個（這就是最大尺寸，永遠不會更大） */
+  shadowLong: 1.1, shadowShort: 0.45,
+  /** 陰影大小：最高處（落地前 5 秒）是最大尺寸的幾倍，落地前一刻變成 1 倍（越接近越大、越清楚） */
+  shadowSizeFar: 0.6,
+  /** 陰影不透明度：最高處（很淡）～落地前一刻（最深） */
+  shadowAlphaFar: 0.12, shadowAlphaNear: 0.6,
   /** 只畫離自己這麼近的陰影（公尺），省繪製 */
   ringViewR: 120,
   /** 同時在空中的魚最多幾條：一般／省電 */
@@ -148,19 +150,26 @@ export function skyFishAirborne(f: SkyFish, now: number): boolean {
   return f.state === 'wait' && now >= f.landAt - SKY_DROP.fallMs && now <= f.landAt;
 }
 /**
- * 水面陰影（只靠高度算出，不是動畫）：落地前 5 秒到落地那一刻、還沒被接走才畫；
- * 魚越高陰影越大越淡，越低越小越深；落地那一刻半徑＝落點圈半徑 ringR（船身碰到這個範圍就接得到）。
+ * 水面陰影（只靠高度算出，不是動畫）：落地前 5 秒到落地那一刻、還沒被接走才畫。
+ * 回傳 size＝目前大小佔最大尺寸的比例（最高處 shadowSizeFar，落地前一刻 1）、alpha＝不透明度（越高越淡、越低越深）。
+ * 大小本身依魚身長算（skyShadowSize），跟 4 公尺的接魚範圍無關；接魚判定仍照落點圈半徑。
  */
-export function skyShadow(f: SkyFish, now: number, ringR: number = SKY_DROP.ringR): { on: boolean; radius: number; alpha: number } {
-  if (f.state !== 'wait' || now < f.landAt - SKY_DROP.ringShowMs || now > f.landAt) return { on: false, radius: 0, alpha: 0 };
+export function skyShadow(f: SkyFish, now: number): { on: boolean; size: number; alpha: number } {
+  if (f.state !== 'wait' || now < f.landAt - SKY_DROP.ringShowMs || now > f.landAt) return { on: false, size: 0, alpha: 0 };
   const hFar = SKY_DROP.fallH * (SKY_DROP.ringShowMs / SKY_DROP.fallMs) ** 2;
   const t = Math.min(1, Math.max(0, skyHeightAt(f, now) / hFar));
   return {
     on: true,
-    radius: ringR * (1 + SKY_DROP.shadowGrow * t),
+    size: 1 - (1 - SKY_DROP.shadowSizeFar) * t,
     alpha: SKY_DROP.shadowAlphaNear + (SKY_DROP.shadowAlphaFar - SKY_DROP.shadowAlphaNear) * t,
   };
 }
+/** 陰影橢圓的半長軸、半短軸（公尺）：最大尺寸＝魚身長×(1.1, 0.45) 的一半，再乘目前的 size（≤1） */
+export function skyShadowSize(fishLen: number, size: number): { halfLong: number; halfShort: number } {
+  const k = Math.min(1, Math.max(0, size));
+  return { halfLong: fishLen * SKY_DROP.shadowLong / 2 * k, halfShort: fishLen * SKY_DROP.shadowShort / 2 * k };
+}
+
 /** 空中那條魚的姿勢：y＝世界高度、yaw／pitch／roll＝緩慢翻滾（只靠時間算，魚落地就收掉，不是持續動畫）；trail＝尾跡長度（公尺） */
 export function skyFallPose(f: SkyFish, now: number): { y: number; yaw: number; pitch: number; roll: number; trail: number } {
   const e = (now - (f.landAt - SKY_DROP.fallMs)) / 1000;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   SKY_DROP, applySkyEvt, normSkyDrop, skyClaimErrText, skyClaimPick, skyClaimPicks, skyExpire, skyFallPose, skyFishAirborne, skyFishScale, skyHeightAt,
-  skyHudText, skyIsFar, skyPhaseAt, skyPrune, skyRadarDrops, skyRadarStyle, skyRingHit, skyShadow, skyShadowInView, type SkyDropState,
+  skyHudText, skyIsFar, skyPhaseAt, skyPrune, skyRadarDrops, skyRadarStyle, skyRingHit, skyShadow, skyShadowInView, skyShadowSize, type SkyDropState,
 } from './skyDrop';
 import { buildRadarMarks } from './rackRadar';
 import { PB } from './boatLogic';
@@ -84,28 +84,41 @@ describe('巨物天降：水面陰影（只靠高度算出）與掉落', () => {
   });
   it('陰影：落地前 5 秒才出現，落地後收掉，被接走立刻不見', () => {
     const f = fish();
-    expect(skyShadow(f, f.landAt - 5_001, 4).on).toBe(false);
-    expect(skyShadow(f, f.landAt - 5_000, 4).on).toBe(true);
-    expect(skyShadow(f, f.landAt, 4).on).toBe(true);
-    expect(skyShadow(f, f.landAt + 1, 4).on).toBe(false);
+    expect(skyShadow(f, f.landAt - 5_001).on).toBe(false);
+    expect(skyShadow(f, f.landAt - 5_000).on).toBe(true);
+    expect(skyShadow(f, f.landAt).on).toBe(true);
+    expect(skyShadow(f, f.landAt + 1).on).toBe(false);
     f.state = 'caught';
-    expect(skyShadow(f, f.landAt - 1_000, 4).on).toBe(false);
+    expect(skyShadow(f, f.landAt - 1_000).on).toBe(false);
   });
-  it('陰影：越高越大越淡、越低越小越深；落地那一刻半徑＝落點圈半徑；全程單調，沒有循環', () => {
+  it('陰影：越高越小越淡、越低越大越深；大小從最大尺寸的 0.6 倍長到 1 倍，不會超過 1 倍；全程單調，沒有循環', () => {
     const f = fish();
-    const far = skyShadow(f, f.landAt - 5_000, 4), land = skyShadow(f, f.landAt, 4);
-    expect(land.radius).toBeCloseTo(4);
-    expect(far.radius).toBeCloseTo(4 * (1 + SKY_DROP.shadowGrow));
+    const far = skyShadow(f, f.landAt - 5_000), land = skyShadow(f, f.landAt);
+    expect(far.size).toBeCloseTo(SKY_DROP.shadowSizeFar);
+    expect(land.size).toBeCloseTo(1);
     expect(far.alpha).toBeCloseTo(SKY_DROP.shadowAlphaFar);
     expect(land.alpha).toBeCloseTo(SKY_DROP.shadowAlphaNear);
-    let pr = Infinity, pa = -1;
+    let ps = -1, pa = -1;
     for (let ms = 5_000; ms >= 0; ms -= 100) {
-      const s = skyShadow(f, f.landAt - ms, 4);
-      expect(s.radius).toBeLessThanOrEqual(pr + 1e-9); expect(s.alpha).toBeGreaterThanOrEqual(pa - 1e-9);
-      pr = s.radius; pa = s.alpha;
+      const s = skyShadow(f, f.landAt - ms);
+      expect(s.size).toBeGreaterThanOrEqual(ps - 1e-9); expect(s.size).toBeLessThanOrEqual(1 + 1e-9);
+      expect(s.alpha).toBeGreaterThanOrEqual(pa - 1e-9);
+      ps = s.size; pa = s.alpha;
     }
     // 同一時刻重複算結果一樣（沒有隱藏狀態／計時器）
-    expect(skyShadow(f, f.landAt - 2_345, 4)).toEqual(skyShadow(f, f.landAt - 2_345, 4));
+    expect(skyShadow(f, f.landAt - 2_345)).toEqual(skyShadow(f, f.landAt - 2_345));
+  });
+  it('陰影橢圓：最大尺寸長軸＝魚身長×1.1、短軸＝魚身長×0.45；size 超過 1 也只到最大尺寸', () => {
+    const L = 2.2;
+    const m = skyShadowSize(L, 1);
+    expect(m.halfLong * 2).toBeCloseTo(L * 1.1);
+    expect(m.halfShort * 2).toBeCloseTo(L * 0.45);
+    const small = skyShadowSize(L, 0.6);
+    expect(small.halfLong * 2).toBeCloseTo(L * 1.1 * 0.6);
+    expect(small.halfShort * 2).toBeCloseTo(L * 0.45 * 0.6);
+    expect(skyShadowSize(L, 3)).toEqual(m);
+    // 比 4 公尺的接魚圈小很多：長軸全長約 2.4 公尺
+    expect(m.halfLong * 2).toBeLessThan(4);
   });
   it('只畫離自己 120 公尺內的陰影；沒有自己的位置就畫', () => {
     const f = fish();

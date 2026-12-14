@@ -11,11 +11,11 @@ import * as THREE from 'three';
 import { toast, toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
 import type { BoatNet, SkyDropEvt } from './boatNet';
-import { isPhotoFish, makeFishMesh } from './fishModel';
+import { fishGeometry, isPhotoFish, makeFishMesh } from './fishModel';
 import { fishSkyCatch, FISH_CLIENT_V } from './plazaFish';
 import {
   SKY_DROP, SKY_SHORE_HINT, applySkyEvt, skyClaimErrText, skyClaimPicks, skyEndMsg, skyExpire, skyFallPose, skyFishAirborne, skyFishScale,
-  skyHudSeg, skyIsFar, skyPhaseAt, skyPrune, skyRadarDrops, skyShadow, skyShadowInView, skyStartMsg, skyWarnMsg, type SkyDropState, type SkyRadarDrop,
+  skyHudSeg, skyIsFar, skyPhaseAt, skyPrune, skyRadarDrops, skyShadow, skyShadowInView, skyShadowSize, skyStartMsg, skyWarnMsg, type SkyDropState, type SkyFish, type SkyRadarDrop,
 } from './skyDrop';
 
 export type SkyBoat = { id: number; x: number; z: number; h: number };
@@ -31,6 +31,8 @@ type Ctx = {
   pos?: () => { x: number; z: number } | null;
 };
 type Shadow = { m: THREE.Mesh; mat: THREE.MeshBasicMaterial };
+/** 每種魚的模型身長（公尺）＝模型全長 1 × 畫面放大倍率；量過就記著 */
+const lenCache = new Map<string, number>();
 type Fall = { holder: THREE.Group; tumble: THREE.Group; mesh: THREE.Mesh; trail: THREE.Mesh; sp: string; far: boolean; photo: boolean; mat0: THREE.Material | THREE.Material[] };
 
 let C: Ctx | null = null;
@@ -48,7 +50,37 @@ const sent = new Set<number>();
 const shadowPool: Shadow[] = [];
 const fishPool = new Map<string, Fall[]>();
 const POOL_MAX = 24;
-let shadowGeo: THREE.CircleGeometry | null = null;
+let shadowGeo: THREE.PlaneGeometry | null = null;
+let shadowTex: THREE.DataTexture | null = null;
+/** 陰影貼圖：中心最深、往外柔和淡出到透明，沒有硬邊 */
+function softShadowTex(): THREE.DataTexture {
+  if (shadowTex) return shadowTex;
+  const N = 64, data = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = (x + 0.5) / N * 2 - 1, dy = (y + 0.5) / N * 2 - 1;
+    const r = Math.min(1, Math.hypot(dx, dy));
+    const a = Math.pow(1 - r * r, 1.6) * (r < 1 ? 1 : 0);
+    const i = (y * N + x) * 4;
+    data[i] = 11; data[i + 1] = 22; data[i + 2] = 32; data[i + 3] = Math.round(255 * a);
+  }
+  shadowTex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  shadowTex.magFilter = THREE.LinearFilter; shadowTex.minFilter = THREE.LinearFilter;
+  shadowTex.needsUpdate = true;
+  return shadowTex;
+}
+/** 這種魚畫出來的身長（公尺）：模型全長（正規化成 1）× 掉落時的放大倍率 */
+function fishLenOf(sp: string, scale: number): number {
+  let l = lenCache.get(sp);
+  if (l === undefined) {
+    const g = fishGeometry(sp);
+    if (g && !g.boundingBox) g.computeBoundingBox();
+    const bb = g?.boundingBox;
+    l = bb ? Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) : 1;
+    if (!(l > 0)) l = 1;
+    lenCache.set(sp, l);
+  }
+  return l * scale;
+}
 let farMat: THREE.MeshBasicMaterial | null = null;
 let trailGeo: THREE.BoxGeometry | null = null;
 let trailMat: THREE.MeshBasicMaterial | null = null;
@@ -60,10 +92,11 @@ const maxFalls = () => (lo() ? SKY_DROP.maxFallsLo : SKY_DROP.maxFalls);
 function takeShadow(x: number, z: number): Shadow {
   const p = shadowPool.pop();
   const sh = p ?? (() => {
-    shadowGeo ??= new THREE.CircleGeometry(1, 24);
-    const mat = new THREE.MeshBasicMaterial({ color: 0x0b1620, transparent: true, opacity: 0.3, depthWrite: false });
+    // 平面在 XY，長軸沿 X；rotation.x＝-90° 後貼平水面，rotation.z 轉方向
+    shadowGeo ??= new THREE.PlaneGeometry(2, 2);
+    const mat = new THREE.MeshBasicMaterial({ map: softShadowTex(), transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const m = new THREE.Mesh(shadowGeo, mat);
-    m.rotation.x = -Math.PI / 2; m.position.y = PB.waterY + 0.05; m.renderOrder = 3;
+    m.rotation.x = -Math.PI / 2; m.position.y = PB.waterY + 0.04; m.renderOrder = 3;
     return { m, mat };
   })();
   sh.m.position.x = x; sh.m.position.z = z;
@@ -107,6 +140,7 @@ function dropPools() {
   shadowPool.length = 0;
   fishPool.clear();
   shadowGeo?.dispose(); shadowGeo = null;
+  shadowTex?.dispose(); shadowTex = null; lenCache.clear();
   farMat?.dispose(); farMat = null;
   trailGeo?.dispose(); trailGeo = null;
   trailMat?.dispose(); trailMat = null;
@@ -155,6 +189,20 @@ async function claim(fishId: number, b: SkyBoat) {
   if (m) toast(m, '#ffb08a', 1.8);
 }
 
+/**
+ * 陰影長軸的方向（繞 Y 轉的角度）：魚的長軸（模型沿 X，掉落時 mesh 轉了 90° 變成沿 tumble 的 Y）經過翻滾後，投影到水面的方向。
+ * 幾乎垂直落下、投影太短時，改用 yaw 當方向。
+ */
+const _e = new THREE.Euler(), _v = new THREE.Vector3();
+function shadowDir(f: SkyFish, now: number): number {
+  const p = skyFallPose(f, now);
+  _e.set(p.pitch, p.yaw, p.roll, 'XYZ');
+  _v.set(0, 1, 0).applyEuler(_e);
+  if (Math.hypot(_v.x, _v.z) < 0.25) return p.yaw;
+  // 平面 rotation.x=-90° 後，平面的 +X 仍是世界 +X；繞 Y 轉 θ 讓 +X 指向 (cosθ, 0, -sinθ)
+  return Math.atan2(-_v.z, _v.x);
+}
+
 let shoreHintAt = 0;
 /** 每幀：陰影／掉落的魚／接魚；時間到就全部收掉（結束事件晚到也一樣） */
 export function tickSkyDropView(_dt: number, now = Date.now()) {
@@ -168,12 +216,17 @@ export function tickSkyDropView(_dt: number, now = Date.now()) {
   const cap = maxFalls();
   for (const f of d.fish) {
     // 水面陰影：大小與深淺由高度算出
-    const sd = skyShadow(f, now, d.ringR);
+    const sd = skyShadow(f, now);
     let sh = shadows.get(f.id);
     if (sd.on && skyShadowInView(f, me)) {
       if (!sh) { sh = takeShadow(f.x, f.z); C.scene.add(sh.m); shadows.set(f.id, sh); }
-      sh.m.scale.set(sd.radius, sd.radius, 1);
+      // 大小依這條魚畫出來的身長；方向沿魚的朝向在水面上的投影（還沒出現的魚用牠將要有的翻滾姿勢）
+      const dist = me ? Math.hypot(f.x - me.x, f.z - me.z) : 0;
+      const sz = skyShadowSize(fishLenOf(f.sp, skyFishScale(dist)), sd.size);
+      sh.m.scale.set(sz.halfLong, sz.halfShort, 1);
       sh.mat.opacity = sd.alpha;
+      const dir = shadowDir(f, now);
+      sh.m.rotation.z = dir;
     } else if (sh) { releaseShadow(sh); shadows.delete(f.id); }
     // 空中掉下來的魚
     let fl = falls.get(f.id);
