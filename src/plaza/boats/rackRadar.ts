@@ -3,6 +3,7 @@
  * 雷達採「船頭朝上」：前方＝畫面 -y、右方＝+x、後方＝+y。
  */
 import { isMine, isPrivate, rackNow, type RackDto } from './rackLogic';
+import { skyRadarStyle, type SkyRadarDrop } from './skyDrop';
 
 /** 自己蚵棚的高空光柱：只給主人看、最遠約 200 m，InstancedMesh 容量 8（私人最多 4 座） */
 export const RACK_BEACON = {
@@ -62,7 +63,7 @@ export function rackRadarCovered(cls: { contains(c: string): boolean } | string)
   return RADAR_COVER.some(has);
 }
 
-export type RadarMarkKind = 'pier' | 'public' | 'other' | 'mineGrow' | 'mineRipe' | 'player' | 'surge';
+export type RadarMarkKind = 'pier' | 'public' | 'other' | 'mineGrow' | 'mineRipe' | 'player' | 'surge' | 'skyDrop';
 export type RadarMark = {
   kind: RadarMarkKind;
   x: number; y: number;
@@ -73,6 +74,9 @@ export type RadarMark = {
   /** 魚群湧現：範圍半徑（公尺）、還在預告中 */
   r?: number;
   warn?: boolean;
+  /** 巨物天降落點：離落地幾秒、是不是下一條 */
+  secs?: number;
+  next?: boolean;
 };
 
 /** 開船雷達上的其他玩家（用本機已同步的位置，不另向伺服器要資料） */
@@ -91,6 +95,8 @@ export function buildRadarMarks(o: {
   /** 魚群湧現（範圍外也貼邊顯示方向）；surges＝可並存的多場，沒有就看單一 surge */
   surge?: { x: number; z: number; r: number; warn: boolean } | null;
   surges?: { x: number; z: number; r: number; warn: boolean }[] | null;
+  /** 巨物天降接下來的落點（skyRadarDrops）；太遠也貼邊顯示方向 */
+  skyDrops?: readonly SkyRadarDrop[] | null;
 }): RadarMark[] {
   const range = o.range ?? RACK_RADAR.range, clampR = o.clampR ?? RACK_RADAR.clampR;
   const { boat } = o;
@@ -112,6 +118,10 @@ export function buildRadarMarks(o: {
   for (const sg of surgeList) {
     const loc = rackWorldToRadar(sg.x - boat.x, sg.z - boat.z, boat.h);
     marks.push({ kind: 'surge', ...radarClamp(loc.x, loc.y, clampR), r: sg.r, warn: sg.warn });
+  }
+  for (const d of o.skyDrops ?? []) {
+    const loc = rackWorldToRadar(d.x - boat.x, d.z - boat.z, boat.h);
+    marks.push({ kind: 'skyDrop', ...radarClamp(loc.x, loc.y, clampR), secs: d.secs, next: d.next });
   }
   if (o.players) {
     for (const p of o.players) {
@@ -234,6 +244,19 @@ export function paintRackRadar(
       ctx.fillStyle = m.warn ? 'rgba(20, 60, 70, 0.9)' : 'rgba(150, 240, 230, 0.95)';
       ctx.fill(); ctx.stroke();
     }
+  }
+
+  // 巨物天降落點：橘色實心點，越接近落地越大、越不透明（只隨剩餘整數秒變，不閃爍）；下一條加白框。後落地的先畫，下一條在最上面
+  const sky = marks.filter(m => m.kind === 'skyDrop').sort((a, b) => (b.secs ?? 0) - (a.secs ?? 0));
+  for (const m of sky) {
+    const st = skyRadarStyle(m.secs ?? 0);
+    const x = px(m), y = py(m), r = Math.max(2.4, size * st.size);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 140, 50, ' + st.alpha + ')';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, size * 0.012);
+    ctx.strokeStyle = m.next ? 'rgba(255,255,255,0.95)' : 'rgba(12,22,36,0.8)';
+    ctx.stroke();
   }
 
   for (const m of marks) {

@@ -13,6 +13,7 @@ import { applySurgeEvt, nextStripSeg, setNextWave, surgeClockNow, surgeEndMsg, s
 import type { SurgeEvt } from './boatNet';
 import { TOP_STACK_ID, syncTopStackVars } from './topStack';
 import { surgeStockCoveredByFishBig } from './fishNoticeDedupe';
+import { skyHudNow } from './skyDropView';
 
 type View = { scene: THREE.Scene; root: HTMLElement; hud: HTMLDivElement; marks: Map<number, THREE.Group>; hudT: number; text: string };
 let V: View | null = null;
@@ -111,9 +112,12 @@ function sync(now = Date.now()) {
   if (!V) return;
   syncMarkers(now);
   const live = liveList(now);
-  const segs = live.length ? surgeHudManySegs(live, now) : (() => { const p = nextStripSeg(next, surgeClockNow(now)); return p ? [p] : []; })();
+  const sky = skyHudNow(now);
+  const segs = live.length ? surgeHudManySegs(live, now) : sky ? [] : (() => { const p = nextStripSeg(next, surgeClockNow(now)); return p ? [p] : []; })();
+  // 巨物天降跟魚群湧現共用這一條（排在湧現後面）；有天降時不顯示「下一波」
+  if (sky) segs.push(sky);
   const s = segs.map(p => p.time ? `${p.desc}　${p.time}` : p.desc).join(' ｜ ');
-  const isNext = !live.length && !!s;
+  const isNext = !live.length && !sky && !!s;
   if (s !== V.text) {
     const wasOn = !!V.text;
     V.text = s;
@@ -121,7 +125,7 @@ function sync(now = Date.now()) {
     V.hud.classList.toggle('on', !!s);
     if (wasOn !== !!s) syncTopStackVars();
   }
-  const warnOnly = live.length === 1 && surgePhaseAt(live[0], now) === 'warn';
+  const warnOnly = (live.length === 1 && !sky && surgePhaseAt(live[0], now) === 'warn') || (!live.length && !!sky && sky.desc === '巨物快掉下來了');
   V.hud.classList.toggle('warn', warnOnly && !isNext);
   V.hud.classList.toggle('nx', isNext);
 }

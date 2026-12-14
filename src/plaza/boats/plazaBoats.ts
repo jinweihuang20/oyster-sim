@@ -46,6 +46,7 @@ import { decodeTackleTn } from './fishTackleSync';
 import { openFishTrophy, closeFishTrophy } from './fishTrophy';
 import { openWeighHoist, closeWeighHoist } from './weighHoist';
 import { openSurgeView, closeSurgeView, onSurgeState, onSurgeEvt, onSurgeNext, tickSurgeView, surgeRadars } from './surgeView';
+import { openSkyDropView, closeSkyDropView, onSkyDropState, onSkyDropEvt, tickSkyDropView, skyRadarNow } from './skyDropView';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
 import { clampBoatLook, tiltLook, newBoatYaw, stepBoatYaw, wrapYaw } from './boatLook';
@@ -370,10 +371,11 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
       seats: onSeats, poses: onPoses, ram: onRam, swimStart: s => upsertSwim(s, true), swimEnd: endSwim, rescued: onRescued, state: onState,
       drift: onDrift, driftClaimed: onDriftClaimed, driftShare: onDriftShare, driftTide: onDriftTide, driftPull: onDriftPull,
       racks: onRackSnap, rackUpd: onRackUpd, rackGone: onRackGone, rackStolen: onRackStolen, cargo: onCargo, load: onLoad,
-      fishBig: onFishBig, fishPose: onFishPose, fishSync: onFishSync, surgeState: onSurgeState, surge: onSurgeEvt, surgeNext: onSurgeNext, rejoined: () => { fishRejoined(); fishSyncRejoined(); },
+      fishBig: onFishBig, fishPose: onFishPose, fishSync: onFishSync, surgeState: onSurgeState, surge: onSurgeEvt, surgeNext: onSurgeNext, skyDropState: onSkyDropState, skyDrop: onSkyDropEvt, rejoined: () => { fishRejoined(); fishSyncRejoined(); },
     });
   } else localOnly = true;
   openSurgeView(deps.scene, ui!.root);
+  openSkyDropView({ scene: deps.scene, net: () => net, myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), splash: (x, z, k) => splash(x, z, k) });
   openRacks({
     net: () => net, sea: () => sea, fogFar: () => D?.fog()?.far ?? 0,
     myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), mySeat: () => mySeat, localOnly: () => localOnly || !net,
@@ -383,6 +385,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     players: () => D?.view()?.remoteList() ?? EMPTY_RADAR_PLAYERS,
     boats: () => boats,
     surge: () => surgeRadars(),
+    skyDrops: () => skyRadarNow(),
   }, ui!.root);
   openFish({
     net: () => net, scene: deps.scene, mode: () => mode,
@@ -429,6 +432,7 @@ export function closePlazaBoats() {
   fakeRigs.clear();
   closeRacks();
   closeSurgeView();
+  closeSkyDropView();
   clearTopStackVars();
   closeFish();
   closeFishTrophy();
@@ -1004,6 +1008,7 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
   lastCam = cam;
   dt = Math.min(dt, 0.1); t += dt; frameDt = dt;
   tickSurgeView(dt);
+  tickSkyDropView(dt);
   for (let i = timers.length - 1; i >= 0; i--) { timers[i].t -= dt; if (timers[i].t <= 0) { const f = timers[i].f; timers.splice(i, 1); f(); } }
   ramCd = Math.max(0, ramCd - dt); throwCd = Math.max(0, throwCd - dt); throwAnim = Math.max(0, throwAnim - dt); mySway = Math.max(0, mySway - dt / PB.swayT);
   const me = myId();

@@ -373,6 +373,11 @@ function ensurePick(): HTMLElement {
     + `<div class="fwSurgeDesc">測試用：5 秒後開始、持續 8 分鐘或釣完為止；正在進行的那一場會先結束。</div>`
     + `<button type="button" class="fwSurgeGo" data-key="primary"><span>叫出魚群</span></button>`
     + `<button type="button" class="fwSurgeStop">${fwIcon('stop')}<span>結束目前的湧現</span></button>`
+    + `<div class="fwLbl fwSkyLbl">巨物天降</div>`
+    + `<label class="fwSkyRow"><span>時長</span><input type="number" class="fwSkyMin" min="${SKY_MIN}" max="${SKY_MAX}" step="1" value="${skyMin}" inputmode="numeric" aria-label="巨物天降時長（分鐘）"><span>分鐘（${SKY_MIN}～${SKY_MAX}）</span></label>`
+    + `<div class="fwSurgeDesc">1 分鐘預告後開始，整段時間每 10～15 秒從天上掉一條巨物，坐船的人開進落點圈就接得到；時間到或按結束才停。</div>`
+    + `<button type="button" class="fwSurgeGo fwSkyGo"><span>叫出巨物天降</span></button>`
+    + `<button type="button" class="fwSurgeStop fwSkyStop">${fwIcon('stop')}<span>結束巨物天降</span></button>`
     + `</div>`
     + `<div class="fwNote">全廣場的人都看得到</div>`;
   el.addEventListener('pointerdown', e => e.stopPropagation());
@@ -386,6 +391,8 @@ function ensurePick(): HTMLElement {
     if (t.classList.contains('fwStop')) { void stopBigShow(); return; }
     if (t.classList.contains('fwDroneGo')) { void startDroneShowAct(); return; }
     if (t.classList.contains('fwDroneStop')) { void stopDroneShowAct(); return; }
+    if (t.classList.contains('fwSkyGo')) { void skyAct(false); return; }
+    if (t.classList.contains('fwSkyStop')) { void skyAct(true); return; }
     if (t.classList.contains('fwSurgeGo')) { void surgeAct(false); return; }
     if (t.classList.contains('fwSurgeStop')) { void surgeAct(true); return; }
     const sk = t.getAttribute('data-sk'); if (sk != null) { surgePick.kind = Number(sk); syncPick(); return; }
@@ -427,6 +434,33 @@ async function surgeAct(stop: boolean) {
   } finally { surgeBusy = false; syncPick(); }
 }
 
+// ---- 巨物天降（只有 #5636；伺服器 SkyDropTrigger／Stop 會再檢查權限與時長） ----
+const SKY_MIN = 1, SKY_MAX = 30;
+let skyMin = 8;
+/** 輸入框的分鐘數：不是 1～30 的整數＝null */
+export function skyMinutesOf(v: unknown): number | null {
+  if (v === '' || v == null) return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= SKY_MIN && n <= SKY_MAX ? n : null;
+}
+async function skyAct(stop: boolean) {
+  if (!allowed || !surgeAllowed() || surgeBusy) return;
+  let min = skyMin;
+  if (!stop) {
+    const inp = document.querySelector('#fwPick .fwSkyMin') as HTMLInputElement | null;
+    const m = skyMinutesOf(inp?.value ?? skyMin);
+    if (m == null) { toast('時長要 ' + SKY_MIN + '～' + SKY_MAX + ' 分鐘', '#ffb08a', 2.4, 'top'); return; }
+    min = skyMin = m;
+  }
+  surgeBusy = true; syncPick();
+  try {
+    const r = stop ? await call('SkyDropStop') : await call('SkyDropTrigger', min);
+    if (r?.ok) { if (stop && !r.had) toast('目前沒有巨物天降', '#ffd27a', 2, 'top'); return; }
+    const err = String(r?.err ?? '');
+    toast(err === 'old_server' ? '伺服器還沒更新，沒有巨物天降' : err === 'forbidden' ? '沒有權限' : err === 'bad_minutes' ? '時長要 ' + SKY_MIN + '～' + SKY_MAX + ' 分鐘' : err === 'slow' ? '按太快了，等幾秒再試' : '連線不穩，等一下再試', '#ffb08a', 2.4, 'top');
+  } finally { surgeBusy = false; syncPick(); }
+}
+
 function syncPick() {
   const el = document.getElementById('fwPick');
   if (!el) return;
@@ -450,6 +484,7 @@ function syncPick() {
   const sgo = el.querySelector('.fwSurgeGo') as HTMLButtonElement | null, sst = el.querySelector('.fwSurgeStop') as HTMLButtonElement | null;
   if (sgo) sgo.disabled = surgeBusy;
   if (sst) sst.disabled = surgeBusy;
+  el.querySelectorAll<HTMLButtonElement>('.fwSkyGo,.fwSkyStop').forEach(b => { b.disabled = surgeBusy; });
   const desc = el.querySelector('.fwDesc');
   if (desc) desc.textContent = MODE_DESC[pick.mode];
   const ddesc = el.querySelector('.fwDroneDesc');

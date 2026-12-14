@@ -5,6 +5,7 @@ import type { PlazaClient } from '../hubClient';
 import { normRack, normRackSnap, type RackDto, type RackSnap } from './rackLogic';
 import { normFishSync, fishSyncInvoke, type FishSyncMsg } from './fishSync';
 import { normNext, normSurge, normSurges, type SurgeNext, type SurgeState } from './fishSurge';
+import { normSkyDrop, type SkyDropEvtType, type SkyDropState } from './skyDrop';
 
 export type BoatDto = { id: number; x: number; z: number; h: number; v: number; seats: string[] };
 export type SwimDto = { connId: string; x: number; z: number; h: number };
@@ -95,9 +96,15 @@ export type BoatNetEvents = {
   surgeNext?: (n: SurgeNext | null) => void;
   /** 魚群湧現事件：預告／開始／有人釣到（剩餘數量）／結束 */
   surge?: (e: SurgeEvt) => void;
+  /** 巨物天降（skyDrop.ts）：進場／重連的狀態（null＝沒有）；舊伺服器不會呼叫 */
+  skyDropState?: (d: SkyDropState | null, allowed: boolean) => void;
+  /** 巨物天降事件：warn／start／caught／end；舊伺服器不會送 */
+  skyDrop?: (e: SkyDropEvt) => void;
 };
 /** next：事件順便帶的下一波（undefined＝舊伺服器沒帶） */
 export type SurgeEvt = { type: 'warn' | 'start' | 'stock' | 'end'; surge: SurgeState; by: string; fish: string; kg: number; tier: number; reason: string; next?: SurgeNext | null };
+export type SkyDropEvt = { type: SkyDropEvtType; drop: SkyDropState | null; fishId: number; by: string; connId: string; sp: string; name: string; kg: number; gold: boolean; reason: string };
+export type SkyClaimRes = { ok: boolean; err?: string; raw?: any };
 export type HaulRes = { ok: boolean; err?: string; cargo?: number; cargoVal?: number; rack?: RackDto | null; fine?: number };
 export type SellRes = { ok: boolean; err?: string; pay?: number; strings?: number; kg?: number; cargo?: number; bonus?: number };
 export type RackUpRes = { ok: boolean; err?: string; rack?: RackDto | null; line?: number; lv?: number; cost?: number };
@@ -166,6 +173,13 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     conn.on('SurgeStock', surgeEv('stock'));
     conn.on('SurgeEnd', surgeEv('end'));
     conn.on('SurgeNext', safe(x => { const n = normNext(g(x, 'nextAt'), g(x, 'nextKind')); if (n !== undefined) ev.surgeNext?.(n); }));
+    const skyEv = (type: SkyDropEvtType) => safe(x => {
+      ev.skyDrop?.({ type, drop: normSkyDrop(g(x, 'drop'), Date.now()), fishId: num(g(x, 'fishId')), by: String(g(x, 'by') ?? ''), connId: String(g(x, 'connId') ?? ''), sp: String(g(x, 'sp') ?? ''), name: String(g(x, 'name') ?? ''), kg: num(g(x, 'kg')), gold: g(x, 'gold') === true, reason: String(g(x, 'reason') ?? '') });
+    });
+    conn.on('SkyDropWarn', skyEv('warn'));
+    conn.on('SkyDropStart', skyEv('start'));
+    conn.on('SkyDropCaught', skyEv('caught'));
+    conn.on('SkyDropEnd', skyEv('end'));
     conn.on('BoatRescued', safe(x => ev.rescued({ boatId: num(g(x, 'boatId'), -1), seat: num(g(x, 'seat'), -1), by: String(g(x, 'by') ?? '') })));
   });
   let fetchGen = 0;
@@ -183,7 +197,7 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
       try { r = await client.conn!.invoke('BoatState'); } catch (e: any) { r = { ok: false, err: String(e?.message ?? 'fail').includes('does not exist') ? 'old_server' : 'fail' }; }
       if (closed || gen !== fetchGen) return;
       if (r?.err === 'old_server') { supported = false; ev.state(null); return; }
-      if (r?.ok) { supported = true; ev.state(normSnap(r.state)); void fetchDrift(); void fetchRacks(); void fetchSurge(); return; }
+      if (r?.ok) { supported = true; ev.state(normSnap(r.state)); void fetchDrift(); void fetchRacks(); void fetchSurge(); void fetchSkyDrop(); return; }
     }
   };
   /** 魚群湧現：舊伺服器沒有這個方法就當沒有（不提示） */
@@ -193,6 +207,11 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
       const all = Array.isArray(r.surges) ? normSurges(r.surges) : undefined;
       ev.surgeState?.(normSurge(r.surge) ?? all?.[0] ?? null, !!r.allowed, normNext(r.nextAt, r.nextKind), all);
     }
+  };
+  /** 巨物天降：舊伺服器沒有這個方法就當沒有（不提示） */
+  const fetchSkyDrop = async () => {
+    const r = await call('SkyDropState');
+    if (r?.ok) ev.skyDropState?.(normSkyDrop(r.drop, Date.now()), !!r.allowed);
   };
   /** 蚵棚：舊伺服器沒有就沒有蚵棚 */
   const fetchRacks = async () => {
@@ -249,6 +268,12 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     /** 手動叫出魚群湧現（白名單測試用）：kind 0 隨機／1～3；spot -1 隨機；near 1 靠岸、0 外海、-1 不限 */
     surgeTrigger: async (kind: number, spot = -1, near = -1): Promise<{ ok: boolean; err?: string }> => { const r = await call('FishSurgeTrigger', kind, spot, near); return { ok: !!r?.ok, err: r?.err }; },
     surgeStop: async (): Promise<{ ok: boolean; err?: string }> => { const r = await call('FishSurgeStop'); return { ok: !!r?.ok, err: r?.err }; },
+    fetchSkyDrop,
+    /** 巨物天降（只有 #5636）：minutes 1～30（伺服器再驗）；stop＝提前結束 */
+    skyDropTrigger: async (minutes: number): Promise<{ ok: boolean; err?: string }> => { const r = await call('SkyDropTrigger', Math.round(minutes)); return { ok: !!r?.ok, err: r?.err }; },
+    skyDropStop: async (): Promise<{ ok: boolean; err?: string; had?: boolean }> => { const r = await call('SkyDropStop'); return { ok: !!r?.ok, err: r?.err, had: !!r?.had }; },
+    /** 接天降巨物：落地那一刻自己的船位、釣魚版本；成功回傳跟 FishLand 一樣的欄位（raw） */
+    skyDropClaim: async (fishId: number, x: number, z: number, v: number): Promise<SkyClaimRes> => { const r = await call('SkyDropClaim', fishId, x, z, v); return { ok: !!r?.ok, err: r?.err, raw: r }; },
     rackHaul: async (id: number, steal: boolean): Promise<HaulRes> => { const r = await call('RackHaul', id, steal); return { ok: !!r?.ok, err: r?.err, cargo: r?.cargo != null ? num(r.cargo) : undefined, cargoVal: r?.cargoVal != null ? num(r.cargoVal) : undefined, rack: normRack(r?.rack), fine: num(r?.fine) }; },
     rackSell: async (): Promise<SellRes> => { const r = await call('RackSell'); return { ok: !!r?.ok, err: r?.err, pay: num(r?.pay), strings: num(r?.strings), kg: num(r?.kg), cargo: num(r?.cargo), bonus: num(r?.bonus) }; },
     rackPlace: async (): Promise<{ ok: boolean; err?: string; rack?: RackDto | null }> => { const r = await call('RackPlace'); return { ok: !!r?.ok, err: r?.err, rack: normRack(r?.rack) }; },

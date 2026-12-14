@@ -712,6 +712,28 @@ async function endFight(kind: 'landed' | 'snap' | 'unhook') {
     promptKeep(fish);
   }, Math.round(HOIST_S * HOIST_CARD_U * 1000));
 }
+/**
+ * 巨物天降接到魚（skyDropView 呼叫；r＝伺服器 SkyDropClaim 的回傳，欄位同 FishLand）：
+ * 跟拉上來一樣放進魚獲、記圖鑑、跳一般的釣獲提示、問要不要留下來養。沒有吊魚動畫（魚是從天上掉進船裡）。
+ */
+export function fishSkyCatch(r: any): HoldFish | null {
+  if (!r?.ok) return null;
+  const fish = normFish(r.fish);
+  if (!fish || !fish.sp) return null;
+  holdN = num(r.holdN, holdN + 1); holdVal = num(r.holdVal, holdVal + fish.val);
+  hold.push(fish);
+  const d = dex.get(fish.sp);
+  dex.set(fish.sp, { kg: Math.max(d?.kg ?? 0, fish.kg), n: (d?.n ?? 0) + 1 });
+  fishDexMerge([{ sp: fish.sp, ...dex.get(fish.sp)! }]);
+  const gr = fish.gold ? goldRecord(fish.sp, fish.kg) : '';
+  const tag = gr === 'first' ? '・首條金色' : r.first ? '・新魚種' : r.record ? '・最大紀錄' : '';
+  C?.sfx('dock');
+  rewardToast(`接到${TIER[fish.tier] === '普通' ? '' : TIER[fish.tier] ?? ''} ${goldNamePrefix(fish.gold)}${fish.name}${tag}`, `${fish.kg.toFixed(fish.kg < 10 ? 2 : 1)} kg・約 ${money(fish.val)}`, 'mine', `fish:${Date.now()}`, 6, fish.gold);
+  if (holdN >= FISH.holdMax) toast('魚獲滿了！回碼頭賣魚', '#ffd76a', 2);
+  promptKeep(fish);
+  if (panelOn) renderPanel();
+  return fish;
+}
 // ---------------- 我的水族箱：留下來養 ----------------
 let aquaAt = -1e9;
 /** 跟廣場 hub 問自己的魚缸（判斷滿不滿）；舊伺服器沒有 AquaGet＝不能養 */

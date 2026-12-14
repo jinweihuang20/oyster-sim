@@ -2,6 +2,7 @@
  * 巡蚵棚收成（客戶端）：畫蚵棚、拉蚵串、船貨、回碼頭賣、私人蚵棚（放置／偷拉警告／升級）。
  * 所有判定在伺服器（PlazaWorld.Racks.cs）；這裡只負責畫面、按鈕、提示。駕駛、乘客都能拉／放／升級／賣（船貨算拉的人）。
  */
+import type { SkyRadarDrop } from './skyDrop';
 import * as THREE from 'three';
 import { toast, toastTop } from '../../ui/dom';
 import { rewardToast } from '../../ui/rewardToast';
@@ -30,6 +31,8 @@ export type RackCtx = {
   boats?: () => readonly { id: number; x: number; z: number; h: number }[];
   /** 魚群湧現（surgeView.ts）：雷達上畫範圍；沒有＝null */
   surge?: () => { x: number; z: number; r: number; warn: boolean } | { x: number; z: number; r: number; warn: boolean }[] | null;
+  /** 巨物天降（skyDropView.ts）：雷達上標接下來的落點；沒有＝空陣列 */
+  skyDrops?: () => readonly SkyRadarDrop[];
   splash: (x: number, z: number, k: number) => void;
   sfx: (k: 'splash' | 'bump' | 'hit' | 'dock' | 'launch' | 'warn') => void;
   grantMoney?: (n: number, via: string) => void;
@@ -467,7 +470,7 @@ function syncRadar(dt: number, b: RackBoat | null, now: number) {
   const ctx = ui.radarCv.getContext('2d'); if (!ctx) return;
   const rawSg = C?.surge?.() ?? null;
   const surgeList = Array.isArray(rawSg) ? rawSg : rawSg ? [rawSg] : [];
-  const marks = buildRadarMarks({ boat: b, racks, me, now, pier: pierNearest(b.x, b.z), players: C?.players?.(), surges: surgeList });
+  const marks = buildRadarMarks({ boat: b, racks, me, now, pier: pierNearest(b.x, b.z), players: C?.players?.(), surges: surgeList, skyDrops: C?.skyDrops?.() });
   paintRackRadar(ctx, px, marks, RACK_RADAR.range);
 }
 

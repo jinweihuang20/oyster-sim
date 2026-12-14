@@ -5408,6 +5408,9 @@ body.poseOpen #fwBtn.on:active{background:rgba(28,32,38,.88)!important}
 #fwPick .fwShowGo,#fwPick .fwStop,#fwPick .fwDroneGo,#fwPick .fwDroneStop,#fwPick .fwSurgeGo,#fwPick .fwSurgeStop{appearance:none;width:100%;margin-top:10px;height:46px;border-radius:12px;border:0;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
 #fwPick .fwShowGo,#fwPick .fwDroneGo,#fwPick .fwSurgeGo{color:#2a1d05;background:#ffd27a}
 #fwPick .fwShowGo:disabled,#fwPick .fwDroneGo:disabled,#fwPick .fwSurgeGo:disabled,#fwPick .fwSurgeStop:disabled{background:rgba(255,255,255,.14);color:rgba(255,255,255,.6);cursor:default}
+#fwPick .fwSkyLbl{margin-top:14px}
+#fwPick .fwSkyRow{display:flex;align-items:center;gap:8px;font-size:14px}
+#fwPick .fwSkyMin{width:64px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:inherit;font:inherit;font-size:16px;text-align:center}
 #fwPick .fwSurgeGo .ic,#fwPick .fwSurgeStop .ic,#fwPick .fwShowGo .ic,#fwPick .fwStop .ic,#fwPick .fwDroneGo .ic,#fwPick .fwDroneStop .ic{width:20px;height:20px}
 #fwPick .fwStop,#fwPick .fwDroneStop,#fwPick .fwSurgeStop{color:#fff;background:#b8432f}
 #fwPick .fwShowGo[hidden],#fwPick .fwStop[hidden],#fwPick .fwDroneGo[hidden],#fwPick .fwDroneStop[hidden]{display:none}
