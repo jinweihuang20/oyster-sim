@@ -19,6 +19,7 @@ import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
 import { makeFishMesh, fishMaterial, FISH_TIER } from './fishModel';
 import { goldRecord, goldNamePrefix, fishBigText, GOLD_LABEL } from './fishGold';
+import { fishBigIsMine, fishBigSeenAgain } from './fishNoticeDedupe';
 import { tackleGeometry } from '../../shop/tackleModel';
 import { hangLineEnd, hangTackleKey, hangTackleScale, lineTackleKey, lineTackleScale, tackleTieLocal } from './lineTackle';
 import { encodeTackleTn } from './fishTackleSync';
@@ -58,6 +59,8 @@ export type FishCtx = {
   /** 收線棘輪音接到遊戲 sfx 總線（跟著音量／靜音）；沒給就安靜） */
   sfxBus?: () => ReelSfxOut | null;
   grantMoney?: (n: number, via: string) => void;
+  /** 自己的廣場連線 id：全服大物公告是自己釣的就不重複跳（自己的釣獲提示已經有了） */
+  myConn?: () => string;
   /** 釣具存檔：gear(id) 有幾個、addGear(id, ±n) */
   gear?: (id: string) => number;
   addGear?: (id: string, d: number) => void;
@@ -445,6 +448,9 @@ async function fetchState() {
 }
 export function onFishBig(e: { connId: string; nick: string; name: string; kg: number; tier?: number; gold?: boolean }) {
   if (!C) return;
+  // 自己釣到的傳說魚／巨物：釣獲提示（含公斤、約值、新魚種／最大紀錄）已經講了，不再跳全服公告那一條
+  if (fishBigIsMine(e.connId, C.myConn?.() ?? '')) return;
+  if (fishBigSeenAgain(e, performance.now())) return;
   const giant = num(e.tier) >= 3;
   // 金色：「XXX 釣到了金色的 絲鯊 123.4 公斤」；一般傳說魚／巨物照舊
   const tx = fishBigText(e);
@@ -699,7 +705,7 @@ async function endFight(kind: 'landed' | 'snap' | 'unhook') {
   cardTimer = setTimeout(() => {
     cardTimer = 0;
     C?.sfx('dock');
-    if (giant) toastTop(`釣到${fish.gold ? `${GOLD_LABEL}的` : ''}巨物：${fish.name}！`, 3);
+    // 巨物不再另外跳「釣到巨物：○○！」上方提示：下面的釣獲提示已經寫「釣到巨物 ○○」＋公斤，兩條會疊在一起
     rewardToast(`釣到${TIER[fish.tier] === '普通' ? '' : TIER[fish.tier] ?? ''} ${goldNamePrefix(fish.gold)}${fish.name}${tag}`, `${fish.kg.toFixed(fish.kg < 10 ? 2 : 1)} kg・約 ${money(fish.val)}`, 'mine', `fish:${Date.now()}`, giant ? 6 : undefined, fish.gold);
     if (full) toast('魚獲滿了！回碼頭賣魚', '#ffd76a', 2);
     showCatchCard(fish);

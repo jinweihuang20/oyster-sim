@@ -12,6 +12,7 @@ import { PB } from './boatLogic';
 import { applySurgeEvt, nextStripSeg, setNextWave, surgeClockNow, surgeEndMsg, surgeHudManySegs, surgeListFromState, surgePhaseAt, surgeStartMsg, surgeStockMsg, surgeWarnMsg, type SurgeHudSeg, type SurgeNext, type SurgeState } from './fishSurge';
 import type { SurgeEvt } from './boatNet';
 import { TOP_STACK_ID, syncTopStackVars } from './topStack';
+import { surgeStockCoveredByFishBig } from './fishNoticeDedupe';
 
 type View = { scene: THREE.Scene; root: HTMLElement; hud: HTMLDivElement; marks: Map<number, THREE.Group>; hudT: number; text: string };
 let V: View | null = null;
@@ -199,7 +200,8 @@ export function onSurgeEvt(e: SurgeEvt) {
   if (e.type === 'end') toastTop(surgeEndMsg(e.surge, e.reason), 3);
   else if (e.type === 'warn') toastTop(surgeWarnMsg(e.surge), 5);
   else if (e.type === 'start') toastTop(surgeStartMsg(e.surge), 4);
-  else if (e.type === 'stock') { const m = surgeStockMsg(e); if (m) toastTop(m, 4); }
+  // 湧現裡釣到巨物：全服 FishBig 公告（「○○ 釣到巨物：○○ 215.2 kg」）同一時間也會到，只留那一條，不再跳這條上方提示
+  else if (e.type === 'stock') { const m = surgeStockMsg(e); if (m && !surgeStockCoveredByFishBig(e.tier)) toastTop(m, 4); }
 }
 /** 每幀：倒數文字 4 Hz 更新；時間到就收掉（伺服器的結束事件晚到也一樣） */
 export function tickSurgeView(dt: number) {

@@ -390,7 +390,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     splash: (x, z, k) => splash(x, z, k), sfx: k => D?.sfx(k), sfxBus: () => D?.sfxBus?.() ?? null, grantMoney: (n, via) => D?.grantMoney?.(n, via),
     gear: id => D?.fishGear?.(id) ?? 0, addGear: (id, d) => D?.addFishGear?.(id, d), oyster: () => D?.fishOyster?.() ?? 0, useOyster: () => D?.useFishOyster?.(),
     replayStage: setReplayStage, replayBoat, lo: () => !!D?.coarse, boatApOn: () => ap.on && mode === 'boat' && mySeat === 0,
-    boatApStop: msg => stopAutopilot(msg), topStackSync: refreshTopStackPos,
+    boatApStop: msg => stopAutopilot(msg), topStackSync: refreshTopStackPos, myConn: () => D?.myConn() ?? '',
   }, ui!.root);
   try { openFishTrophy(deps.scene); } catch { /* 展示架失敗不影響海面玩法 */ }
   try { openWeighHoist(deps.scene); } catch { /* 過磅吊架失敗不影響海面玩法 */ }
