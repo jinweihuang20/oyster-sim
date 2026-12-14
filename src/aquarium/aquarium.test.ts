@@ -446,6 +446,11 @@ describe('水族箱畫面：魚缸＋狀態＋分區名冊（防止名冊被擠�
     expect(ui).toMatch(/點魚或清單會跟拍，選一尾可以自己開價。/);
     expect(rule('#aquaPanel .aqFocus')).not.toMatch(/position:absolute/);
   });
+  it('成交價畫面不放進會捲的名冊，手機上才蓋得住水族箱', () => {
+    const roster = ui.slice(ui.indexOf('class="aqRoster"'), ui.indexOf('class="aqTip"'));
+    expect(roster).not.toContain('aqDeals');
+    expect(ui.indexOf('class="aqDeals"')).toBeGreaterThan(ui.indexOf('class="aqTip"'));
+  });
   it('餵食、擴充的按鈕與說明還在', () => {
     for (const c of ['aqFeed', 'aqExpand', 'aqFeedHint', 'aqExpAsk']) expect(ui).toContain(`class="${c}"`);
   });

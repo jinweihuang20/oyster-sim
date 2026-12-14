@@ -116,11 +116,11 @@ export function openAquarium() {
     <div class="aqFocus" hidden aria-live="polite"></div>
     <div class="aqRoster">
       <div class="aqList" role="list" aria-label="魚缸裡的魚"></div>
-      <div class="aqDeals" hidden></div>
       <p class="aqTip">點魚或清單會跟拍，選一尾可以自己開價。</p>
     </div>
     </div>
-    </div>`;
+    </div>
+    <div class="aqDeals" hidden></div>`;
   document.body.appendChild(box);
   const q = <T extends HTMLElement>(s: string) => box!.querySelector<T>(s)!;
   box.querySelectorAll<HTMLButtonElement>('.aqClose').forEach(b => b.onclick = () => { if (!closeAquariumDeals()) closeAquarium(); });

@@ -5729,7 +5729,7 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
   #hallSee .hsStage{flex:1 1 52%!important;max-height:none!important;min-height:220px!important}
   #hallSee .hsSide{flex:1 1 48%!important;max-width:440px!important}
 }
-/* 成交價改成蓋住面板的大畫面，最近成交用較大的字和整段可捲清單 */
+/* 成交價改成蓋住面板的大畫面。畫面掛在面板上，不放進會捲的名冊，手機才不會被裁掉。 */
 #hallSee .hsDeals:not([hidden]),#aquaPanel .aqDeals:not([hidden]){position:absolute!important;left:10px!important;right:10px!important;top:58px!important;bottom:calc(10px + var(--sa-bottom))!important;z-index:6!important;display:flex!important;flex-direction:column!important;margin:0!important;max-height:none!important;padding:14px 14px 12px!important;background:#f6efdf!important;border:1.5px solid #d6c49c!important;border-radius:14px!important;box-shadow:0 8px 24px rgba(20,28,36,.16)!important;overflow:hidden!important;color:#1d2b3a!important}
 #hallSee .hsDeals .aqDealHead,#aquaPanel .aqDeals .aqDealHead{flex:0 0 auto!important;margin:0 0 10px!important;padding-bottom:8px!important;border-bottom:1px solid rgba(22,25,29,.12)!important}
 #hallSee .hsDeals .aqDealHead b,#aquaPanel .aqDeals .aqDealHead b{font-size:18px!important;line-height:1.3!important;color:#1d2b3a!important}
