@@ -34,6 +34,7 @@ import type { RadarPlayer } from './rackRadar';
 import { openFish, closeFish, tickFish, fishKey, fishHoldsInput, fishActive, fishApNeedsTrollSpeed, fishInviteBusy, onFishBig, fishDbg, fishFaceYaw, fishCanWalk, fishPostPose, fishRejoined, fishSyncFill, fishBodyVerts, fishFpOn, fishFpVm, fishPoseNow, fishPhaseNow, fishLureOut } from './plazaFish';
 import { TOP_STACK_ID, syncTopStackVars, clearTopStackVars, plazaTopStackKind, applyPlazaTopStackKind, plazaTopHudFlags } from './topStack';
 import { DECK, deckOf, FISH, chargePower, castFlyPoint, castFlyDur, deckStart, deckClamp, stepDeck, yawOf, standCam, standWantYaw, applyBoatSpdHud, BOAT_SPD_UNIT, isLure, keyboardTrollThr, lureWaitSt, anyPassengerLureWait, TROLL_DRIVE_TIP, trollChipVisible, apPanelCat, apPanelShown, type ApPanelCat, type ItemKey } from './fishLogic';
+import { ramNotice } from './ramNotice';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { CAST_RELEASE_S } from './castArc';
 import { newFishPose, stepFishPose, applyFishPose, fishPoseDecodeInto, rodTipWorld, jerkFromSync, fishingBusySt, type FishPoseSt, type FishPoseIn } from './fishPose';
@@ -657,11 +658,12 @@ function onRam(r: RamDto) {
   for (const k of r.knocked) {
     if (k.connId === me) {
       becomeSwimmer(k.x, k.z, k.h);
-      toast(r.by === me ? '撞太猛，自己也掉下去了！' : `被 ${r.byNick || '別人'} 撞下水了！游回岸邊或等人救`, '#9fe0ff', 2.4);
     } else upsertSwim(k, true);
   }
   tb.seats = tb.seats.map(c => (r.knocked.some(k => k.connId === c) ? '' : c));
-  if (r.by === me && r.knocked.length) toast(`撞翻了！${r.knocked.length} 人落水`, '#ffd23a', 1.6);
+  // 同一次撞船只跳一則（自己撞人又掉下水時，原本兩則會互相蓋掉）
+  const rn = ramNotice(r.by, r.byNick || '', r.knocked.map(k => k.connId), me);
+  if (rn) toast(rn.text, rn.color, rn.sec);
 }
 function onRescued(e: { boatId: number; seat: number; by: string }) {
   const b = boats[e.boatId]; if (!b || !D) return;

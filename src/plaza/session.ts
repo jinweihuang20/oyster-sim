@@ -44,7 +44,8 @@ import { apoLine } from '../shop/apoTalk';
 import { clipFlagText, flagErrText, flagPlantPos, flagSlowText, type PlazaFlagState } from './flags';
 import { flagSpotErr } from './flagSpot';
 import { pileDiffOf, pileDiffName, parsePileDiffs, weightsFor, PILE_DIFF_MIXED } from './pileDiff';
-import { rejoinOkNotice, type RejoinSeatResult } from './reconnectNotice';
+import { rejoinOkNotice, rejoinNoticeRepeat, type RejoinSeatResult } from './reconnectNotice';
+import { netReconnectingText, netClosedText, netRejoinFailText, netManualFailText, netBootFailText, NET_BOOT_ERROR_TEXT } from './netNotice';
 
 export type PlazaDeps = {
   id: string;
@@ -991,12 +992,12 @@ async function boot(D: PlazaDeps) {
     netDown = true;
     const why = (r.err || '').trim();
     // preview／本機常見：CORS（請用 localhost 勿用 127.0.0.1）或正式 hub 被擋
-    D.toast(why ? `廣場連不上（${why}），先離線逛` : '廣場暫時連不上，先離線逛，連上會自動同步', '#ffb08a', 3, 'top');
+    // 連線狀態只寫在狀態條（不再另外跳上方提示）
     D.enterWalk();
     showRoamUi();
     setHud('離線中　可以先坐下自己剝、自己烤');
     syncPlazaPeopleHud();
-    setNetBanner(why ? `連線失敗：${why}` : '連線失敗，正在重連…');
+    setNetBanner(netBootFailText(why));
     scheduleManualReconnect(3000);
     return;
   }
@@ -1071,9 +1072,8 @@ async function boot(D: PlazaDeps) {
     }
     // 進場例外：仍放行離線逛，避免卡在「正在入場」
     netDown = true;
-    D.toast('廣場入場異常，先離線逛', '#ffb08a', 3, 'top');
     try { setHud('離線中　可以先坐下自己剝、自己烤'); } catch { /* */ }
-    try { D.enterWalk(); showRoamUi(); syncPlazaPeopleHud(); setNetBanner('連線異常，正在重連…'); } catch { void abortEnter(D, 'boot_fail'); return; }
+    try { D.enterWalk(); showRoamUi(); syncPlazaPeopleHud(); setNetBanner(NET_BOOT_ERROR_TEXT); } catch { void abortEnter(D, 'boot_fail'); return; }
     scheduleManualReconnect(3000);
   }
 }
@@ -1184,7 +1184,7 @@ function scheduleManualReconnect(delayMs = 3000) {
 async function doManualReconnect() {
   reconnectTimer = null;
   if (!active || !client || !deps) return;
-  setNetBanner(`連線中斷，正在重連…`);
+  setNetBanner(netClosedText(raceMode));
   const r = await client.tryManualReconnect();
   if (!active) return;
   if (r.ok) {
@@ -1192,17 +1192,22 @@ async function doManualReconnect() {
     applyJoinFlags((r as any).flags);
   }
   if (!r.ok) {
-    setNetBanner(`重連失敗，稍後再試…`);
-    deps.toast('廣場重連失敗，持續嘗試中', '#ffb08a', 3, 'top');
+    // 狀態條一則就好（原因也寫在同一則裡，不再另外跳上方提示）
+    setNetBanner(netManualFailText(zhErr((r as { err?: string }).err)));
     scheduleManualReconnect(Math.min(20000, 4000 + Math.random() * 2000));
   }
 }
 
 /** 重連成功：收掉狀態條上的「正在重連…」，只跳一則上方提示（以前狀態條和上方提示各顯示一次，會重複） */
+let lastRejoinToast = { text: '', at: 0 };
 function showRejoinOk(seat: RejoinSeatResult) {
   if (!deps) return;
   const n = rejoinOkNotice(seat);
   setNetBanner(n.banner);
+  // 同一次重連被處理兩次（自動重連和手動重連同時成功）：第二次不再跳
+  const now = performance.now();
+  if (rejoinNoticeRepeat(lastRejoinToast.text, lastRejoinToast.at, n.toast, now)) return;
+  lastRejoinToast = { text: n.toast, at: now };
   deps.toast(n.toast, n.color, n.sec, 'top');
 }
 
@@ -1382,8 +1387,7 @@ function wireClient(D: PlazaDeps) {
     onReconnecting: (attempt) => {
       if (!active) return;
       netDown = true;
-      setNetBanner(`連線不穩，正在重連（第 ${attempt} 次）…`);
-      if (attempt === 1) D.toast('廣場連線中斷，正在重連…', '#ffb08a', 3, 'top');
+      setNetBanner(netReconnectingText(attempt, raceMode));
     },
     onSocketReconnected: () => {
       if (!active) return;
@@ -1414,14 +1418,12 @@ function wireClient(D: PlazaDeps) {
     onRejoinFail: (err, attempt) => {
       if (!active) return;
       netDown = true;
-      setNetBanner(`重連中（第 ${attempt ?? '?'} 次）…`);
-      D.toast(zhErr(err) || '重連失敗，繼續嘗試', '#ffb08a', 3, 'top');
+      setNetBanner(netRejoinFailText(attempt, zhErr(err) || '重連失敗，繼續嘗試'));
     },
     onClose: () => {
       if (!active) return;
       netDown = true;
-      setNetBanner('連線中斷，正在重連…');
-      D.toast(raceMode ? '對戰連線中斷，正在重連…' : '廣場連線中斷，正在重連…', '#ffb08a', 3, 'top');
+      setNetBanner(netClosedText(raceMode));
       scheduleManualReconnect(1500);
     },
     onRaceState: (raw) => {

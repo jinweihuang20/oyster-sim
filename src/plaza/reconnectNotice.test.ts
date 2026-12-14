@@ -28,7 +28,7 @@ describe('廣場重連成功只跳一則提示', () => {
     const restore = src.slice(src.indexOf('async function restoreAfterRejoin'), src.indexOf('function wireClient'));
     expect(restore.match(/deps\.toast\(/g) ?? []).toHaveLength(0);
     expect(restore.match(/showRejoinOk\(/g) ?? []).toHaveLength(3);
-    expect(src).toContain("D.toast(raceMode ? '對戰連線中斷，正在重連…' : '廣場連線中斷，正在重連…', '#ffb08a', 3, 'top')");
-    expect(src).toContain("if (attempt === 1) D.toast('廣場連線中斷，正在重連…', '#ffb08a', 3, 'top')");
+    // 斷線／重連中的提示改寫在狀態條（見 netNotice.test.ts），不再另外跳上方提示
+    expect(src).not.toContain("D.toast(raceMode ? '對戰連線中斷");
   });
 });

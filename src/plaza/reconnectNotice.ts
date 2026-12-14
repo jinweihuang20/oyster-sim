@@ -13,3 +13,9 @@ export function rejoinOkNotice(seat: RejoinSeatResult): RejoinNotice {
   if (seat === 'lost') return { banner: null, toast: '已重連，請重新找位子坐下', color: '#ffd76a', sec: 3 };
   return { banner: null, toast: '廣場已重新連線', color: '#9be37a', sec: 2.5 };
 }
+
+/** 同一句重連成功提示在 gapMs 內又要跳（同一次重連被處理兩次）＝重複，不跳 */
+export const REJOIN_DUP_MS = 3000;
+export function rejoinNoticeRepeat(lastText: string, lastAt: number, text: string, now: number, gapMs = REJOIN_DUP_MS): boolean {
+  return !!lastText && lastText === text && now - lastAt < gapMs;
+}
