@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { makeWater, makeRaft, makeFx, type Raft } from '../../sea/seaModels';
 import { PB, dockSlot, BOAT_MAX, BIG } from './boatLogic';
 import { makeBigBoat, bigFarParts } from './bigBoatGeo';
+import { coneAlpha, coneRowD } from './headlightCone';
 import { RACK_DRAW } from './rackLogic';
 import { RACK_BEACON } from './rackRadar';
 import { promenadeParts } from './promenadeGeo';
@@ -182,13 +183,14 @@ function glowTex(soft = 1) {
   c.fillStyle = g; c.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-/** 光錐貼圖（船頭燈打在水面：前寬後窄、往前淡出） */
+/** 光錐貼圖（船頭燈打在水面：船頭附近窄而亮，越往前越寬、越淡） */
 function coneTex() {
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const c = cv.getContext('2d')!;
   const img = c.createImageData(64, 128);
   for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) {
-    const v = y / 127, half = 0.12 + 0.38 * v, u = Math.abs(x / 63 - 0.5);
-    const a = Math.max(0, 1 - u / half) * Math.pow(1 - v, 1.3) * Math.min(1, v * 6);
+    // 畫布最上列貼到光錐最遠端（flipY 預設 true），最下列貼到船頭：以前窄亮端跑到最遠，看起來像從遠處照回來
+    const v = coneRowD(y), u = x / 63 - 0.5;
+    const a = coneAlpha(v, u);
     const i = (y * 64 + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = Math.round(a * 255);
   }
   c.putImageData(img, 0, 0);
