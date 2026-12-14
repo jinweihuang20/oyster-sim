@@ -2249,10 +2249,10 @@ function hashPid(pid: string) {
         r.oyster.rotation.set(0.15, 0.2, 0);
         r.headWorkX = 0.18;
       } else if (ph === 'aim' || ph === 'toss') {
-        // 左手托肉／蚵往前，右手刀收一點
-        placeArmChain(r.rig.upperL, r.rig.lowerL, -0.22, 0.33, 0, -0.16, 0.28, -0.28, -0.1, 0.22, -0.44);
+        // 左手托肉／蚵往前：手腕往下收到腰前（舊值腕 0.22 幾乎與肩同高，左臂看起來水平僵直伸出）
+        placeArmChain(r.rig.upperL, r.rig.lowerL, -0.22, 0.33, 0, -0.18, 0.22, -0.24, -0.12, 0.12, -0.4);
         placeArmChain(r.rig.upperR, r.rig.lowerR, 0.22, 0.33, 0, 0.2, 0.28, -0.12, 0.18, 0.18, -0.28);
-        placeHold(r, 0.18, 0.12, -0.28, -0.1, 0.16, -0.44, true);
+        placeHold(r, 0.18, 0.12, -0.28, -0.12, 0.06, -0.4, true);
         r.headWorkX = -0.05;
       } else if (ph === 'throwaim') {
         // 準星瞄到人：左手高舉拿殼，全場可見要丟
