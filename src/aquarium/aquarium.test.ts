@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, expandOffer, expandConfirmText, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaGroups, aquaErrText, plateText, OYSTER_DAY, FEED_COOL_S, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, type Aqua, type AquaFish } from './aquaLogic';
+import { normAqua, hungerLook, keepWaitS, keepBtnText, keepGate, feedPick, feedHint, expandOffer, expandConfirmText, swimBox, swimTarget, TANK, CAM, aquaOrder, aquaGroups, aquaErrText, plateText, OYSTER_DAY, FEED_COOL_S, followDist, followCamDist, clampPitch, clampDist, clampFollowZoom, orbitOffset, orbitCam, sandFloorY, tankScaleForLv, tankForLv, fitFullDist, type Aqua, type AquaFish } from './aquaLogic';
 import { habitOf, isBenthic, habitYRange, clampInTank, pushOutRocks, steerOffGlass, TANK_ROCKS, WATER_TOP, sandShadow, stepFood, foodTarget, foodEaten } from './aquaHabit';
 import { aquaGet, aquaFeed, aquaRelease, aquaExpand, aquaList, aquaUnlist, aquaDeals, aquaPayouts } from './aquaNet';
 import { dealRowsHtml } from './aquaDeals';
@@ -327,6 +327,61 @@ describe('水族箱擴充價錢（伺服器 upCost 是剩餘價錢，不是依�
     expect(o).toMatchObject({ kind: 'max', disabled: true });
     expect(o.btn).toBe('已達上限');
     expect(expandOffer({ ...base, lv: 2, cap: 16, upCost: [20000] }, 99999).kind).toBe('max');
+  });
+});
+
+describe('水族箱擴充到 32、48 尾', () => {
+  const caps = [8, 12, 16, 32, 48];
+  it('lv 2 錢夠：可以擴充到 32 尾', () => {
+    const o = expandOffer({ lv: 2, cap: 16, caps, upCost: [50000, 120000] }, 50000);
+    expect(o).toMatchObject({ kind: 'ok', cost: 50000, toLv: 3, toCap: 32 });
+    expect(o.btn).toBe('擴充到 32 尾（$50,000）');
+  });
+  it('lv 3 錢夠：可以擴充到 48 尾', () => {
+    const o = expandOffer({ lv: 3, cap: 32, caps, upCost: [120000] }, 120000);
+    expect(o).toMatchObject({ kind: 'ok', cost: 120000, toLv: 4, toCap: 48 });
+    expect(o.btn).toBe('擴充到 48 尾（$120,000）');
+  });
+  it('lv 4：已達上限', () => {
+    const o = expandOffer({ lv: 4, cap: 48, caps, upCost: [] }, 9e9);
+    expect(o).toMatchObject({ kind: 'max', disabled: true });
+    expect(o.btn).toBe('已達上限');
+  });
+  it('伺服器沒回 caps：預設五級', () => {
+    expect(normAqua({ lv: 0, cap: 8, fish: [] })!.caps).toEqual([8, 12, 16, 32, 48]);
+  });
+  it('舊伺服器回三級 caps：照舊只有三級，lv 2 就是已達上限', () => {
+    const a = normAqua({ lv: 2, cap: 16, caps: [8, 12, 16], upCost: [], fish: [] })!;
+    expect(a.caps).toEqual([8, 12, 16]);
+    expect(expandOffer(a, 9e9).btn).toBe('已達上限');
+  });
+});
+
+describe('3D 缸依等級變大', () => {
+  it('lv 0～2、沒有等級、壞值：原本大小；lv 3 ×1.4；lv 4 以上 ×1.8', () => {
+    for (const lv of [0, 1, 2, null, undefined, 'x', -1]) expect(tankScaleForLv(lv)).toBe(1);
+    expect(tankScaleForLv(3)).toBe(1.4);
+    expect(tankScaleForLv(4)).toBe(1.8);
+    expect(tankScaleForLv(9)).toBe(1.8);
+  });
+  it('只有寬與深變大，高度、沙厚、底座不變', () => {
+    expect(tankForLv(2)).toEqual(TANK);
+    const t3 = tankForLv(3), t4 = tankForLv(4);
+    expect(t3.w).toBeCloseTo(TANK.w * 1.4); expect(t3.d).toBeCloseTo(TANK.d * 1.4);
+    expect(t4.w).toBeCloseTo(TANK.w * 1.8); expect(t4.d).toBeCloseTo(TANK.d * 1.8);
+    for (const t of [t3, t4]) { expect(t.h).toBe(TANK.h); expect(t.sand).toBe(TANK.sand); expect(t.wall).toBe(TANK.wall); }
+  });
+  it('游動範圍跟著缸的大小', () => {
+    const b0 = swimBox(0.5), b4 = swimBox(0.5, tankForLv(4));
+    expect(b4.hx).toBeCloseTo(TANK.w * 1.8 / 2 - (TANK.w / 2 - b0.hx));
+    expect(b4.hz).toBeCloseTo(TANK.d * 1.8 / 2 - (TANK.d / 2 - b0.hz));
+    expect(b4.y1).toBe(b0.y1);
+  });
+  it('大缸的全景距離比較遠，整個缸裝得下', () => {
+    for (const asp of [0.6, 1.2, 2.2]) {
+      expect(fitFullDist(asp, 48, 0.94, tankForLv(3))).toBeGreaterThan(fitFullDist(asp));
+      expect(fitFullDist(asp, 48, 0.94, tankForLv(4))).toBeGreaterThan(fitFullDist(asp, 48, 0.94, tankForLv(3)));
+    }
   });
 });
 

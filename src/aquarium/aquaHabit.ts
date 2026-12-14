@@ -2,7 +2,7 @@
  * 水族箱魚的習性與空間限制（純邏輯，可在測試裡跑）。
  * 底棲貼沙、小魚成群、巨物慢轉大彎；所有魚避開玻璃、不穿出缸外，大魚不穿過岩石。
  */
-import { TANK, swimBox, swimSpeed, type AquaFish } from './aquaLogic';
+import { TANK, swimBox, swimSpeed, type AquaFish, type TankDims } from './aquaLogic';
 
 /** 水面略低於缸頂（跟 3D 水體同一高度） */
 export const WATER_TOP = TANK.h - 0.16;
@@ -33,11 +33,11 @@ export function habitOf(f: Pick<AquaFish, 'sp' | 'tier' | 'kg'>): Habit {
   return 'cruise';
 }
 
-export function habitYRange(habit: Habit, len: number) {
-  const b = swimBox(len);
-  const top = Math.min(b.y1, WATER_TOP - Math.max(0.12, len * 0.15));
+export function habitYRange(habit: Habit, len: number, t: TankDims = TANK) {
+  const b = swimBox(len, t);
+  const top = Math.min(b.y1, t.h - 0.16 - Math.max(0.12, len * 0.15));
   if (habit === 'benthic') {
-    const y0 = TANK.sand + Math.max(0.05, len * 0.14);
+    const y0 = t.sand + Math.max(0.05, len * 0.14);
     return { y0, y1: y0 + Math.max(0.1, len * 0.22) };
   }
   if (habit === 'giant') return { y0: b.y0, y1: top };
@@ -48,8 +48,8 @@ export function habitYRange(habit: Habit, len: number) {
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 
 /** 把位置夾在缸內（含身長邊距）；底棲限制在沙地附近 */
-export function clampInTank(p: { x: number; y: number; z: number }, len: number, habit: Habit) {
-  const b = swimBox(len), y = habitYRange(habit, len);
+export function clampInTank(p: { x: number; y: number; z: number }, len: number, habit: Habit, t: TankDims = TANK) {
+  const b = swimBox(len, t), y = habitYRange(habit, len, t);
   return { x: clamp(p.x, -b.hx, b.hx), y: clamp(p.y, y.y0, y.y1), z: clamp(p.z, -b.hz, b.hz) };
 }
 
@@ -57,7 +57,7 @@ export function clampInTank(p: { x: number; y: number; z: number }, len: number,
  * 大魚（身長 ≥ 0.55 m）被岩石推開；小魚可從縫鑽過。
  * 只在水平面推（不把底棲魚抬離沙地）。
  */
-export function pushOutRocks(p: { x: number; y: number; z: number }, len: number, rocks: typeof TANK_ROCKS = TANK_ROCKS) {
+export function pushOutRocks(p: { x: number; y: number; z: number }, len: number, rocks: ReadonlyArray<{ x: number; z: number; r: number }> = TANK_ROCKS) {
   if (len < 0.55) return p;
   let { x, y, z } = p;
   const need = len * 0.35;
@@ -74,8 +74,8 @@ export function pushOutRocks(p: { x: number; y: number; z: number }, len: number
 }
 
 /** 靠近玻璃時把朝牆的速度削掉，避免撞上再彈 */
-export function steerOffGlass(p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, len: number, habit: Habit) {
-  const b = swimBox(len), y = habitYRange(habit, len);
+export function steerOffGlass(p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, len: number, habit: Habit, t: TankDims = TANK) {
+  const b = swimBox(len, t), y = habitYRange(habit, len, t);
   const margin = Math.max(0.25, len * 0.35);
   const out = { ...v };
   const soft = (pos: number, lim: number, vel: number) => {

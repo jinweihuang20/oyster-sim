@@ -333,6 +333,7 @@ function paint(note = '') {
     if (off.kind !== 'ok') expandAsk = false;
     ask.hidden = true;
   }
+  view?.setLevel(a.lv);
   view?.setFish(a.fish, a.hungry);
   view?.setPlatesAll(platesOn);
   setCap(n, a.cap);

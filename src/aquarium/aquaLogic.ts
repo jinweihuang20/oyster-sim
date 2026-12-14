@@ -6,6 +6,8 @@
 export type AquaFish = { id: number; sp: string; name: string; tier: number; kg: number; gold: boolean; val: number; at: number; price: number };
 export type AquaDeal = { id: number; sp: string; name: string; kg: number; gold: boolean; price: number; pricePerKg: number; at: number };
 export type AquaPayout = { id: number; pay: number; at: number };
+/** 伺服器沒回 caps 時的預設：8 → 12 → 16 → 32 → 48 尾（舊伺服器會回自己的 [8, 12, 16]，照舊只有三級） */
+export const DEFAULT_CAPS = [8, 12, 16, 32, 48] as const;
 export type Aqua = { lv: number; cap: number; caps: number[]; upCost: number[]; fed: string; today: string; hungry: number; wait: number; fish: AquaFish[] };
 
 const g = (o: any, k: string) => o?.[k] ?? o?.[k[0].toUpperCase() + k.slice(1)];
@@ -25,7 +27,7 @@ export function normAqua(x: unknown): Aqua | null {
   }
   const caps = nums(g(x, 'caps'));
   return {
-    lv: Math.max(0, num(g(x, 'lv'))), cap: Math.max(0, num(g(x, 'cap'), caps[0] ?? 8)), caps: caps.length ? caps : [8, 12, 16],
+    lv: Math.max(0, num(g(x, 'lv'))), cap: Math.max(0, num(g(x, 'cap'), caps[0] ?? 8)), caps: caps.length ? caps : [...DEFAULT_CAPS],
     upCost: nums(g(x, 'upCost')), fed: String(g(x, 'fed') ?? ''), today: String(g(x, 'today') ?? ''), hungry: Math.max(0, num(g(x, 'hungry'))), wait: Math.max(0, num(g(x, 'wait'))), fish,
   };
 }
@@ -139,14 +141,29 @@ export function savePlatesOn(on: boolean) {
  * 所有魚照真實比例（fishLenM），不另外縮小。
  */
 export const TANK = { w: 12, h: 5, d: 6, sand: 0.4, wall: 0.15 } as const;
+export type TankDims = { readonly w: number; readonly h: number; readonly d: number; readonly sand: number; readonly wall: number };
+/**
+ * 3D 缸依擴充等級變大：lv 0～2（含舊伺服器、沒有等級）維持原本大小；lv 3 寬與深 ×1.4；lv 4 寬與深 ×1.8。高度不變。
+ * 只影響自己的水族箱 3D 與看別人的缸（hallSee）用的 3D；廣場水族館的展示缸模型不變。
+ */
+export const TANK_SCALE_LV3 = 1.4, TANK_SCALE_LV4 = 1.8;
+export function tankScaleForLv(lv: unknown): number {
+  const n = Number(lv);
+  if (!Number.isFinite(n)) return 1;
+  return n >= 4 ? TANK_SCALE_LV4 : n >= 3 ? TANK_SCALE_LV3 : 1;
+}
+export function tankForLv(lv: unknown): TankDims {
+  const k = tankScaleForLv(lv);
+  return k === 1 ? TANK : { w: TANK.w * k, h: TANK.h, d: TANK.d * k, sand: TANK.sand, wall: TANK.wall };
+}
 /** 這麼長的魚，身體中心可以去的範圍（半寬；y 從缸底起算的最低／最高） */
-export function swimBox(len: number) {
+export function swimBox(len: number, t: TankDims = TANK) {
   const m = Math.max(0.12, len * 0.55);
-  return { hx: TANK.w / 2 - m, hz: TANK.d / 2 - Math.max(0.12, len * 0.3), y0: TANK.sand + Math.max(0.1, len * 0.18), y1: TANK.h - Math.max(0.15, len * 0.2) };
+  return { hx: t.w / 2 - m, hz: t.d / 2 - Math.max(0.12, len * 0.3), y0: t.sand + Math.max(0.1, len * 0.18), y1: t.h - Math.max(0.15, len * 0.2) };
 }
 /** 隨機下一個游動目標（rng 0～1）；hide＝躲到缸底後面 */
-export function swimTarget(len: number, rng: () => number, hide: boolean) {
-  const b = swimBox(len);
+export function swimTarget(len: number, rng: () => number, hide: boolean, t: TankDims = TANK) {
+  const b = swimBox(len, t);
   if (hide) return { x: (rng() * 2 - 1) * b.hx * 0.85, y: b.y0 + (b.y1 - b.y0) * 0.08 * rng(), z: -b.hz * (0.75 + 0.25 * rng()) };
   return { x: (rng() * 2 - 1) * b.hx, y: b.y0 + (b.y1 - b.y0) * rng(), z: (rng() * 2 - 1) * b.hz };
 }
@@ -176,12 +193,12 @@ export const followCamDist = (len: number, zoom = 1) => Math.max(CAM.followMin, 
  * aspect＝畫布寬／高；直向手機以前固定 13.5 m，缸左右被裁掉、上下卻空一大片深色。
  * 依預設角度（yaw 0、pitch 0.12）算缸 8 個角投影後的範圍，取剛好不超出 margin 的最近距離。
  */
-export function fitFullDist(aspect: number, fovDeg = 48, margin = 0.94): number {
+export function fitFullDist(aspect: number, fovDeg = 48, margin = 0.94, t: TankDims = TANK): number {
   const a = aspect > 0 && Number.isFinite(aspect) ? aspect : 1;
   const th = Math.tan(fovDeg * Math.PI / 360);
-  const pitch = 0.12, cy = TANK.h / 2;
+  const pitch = 0.12, cy = t.h / 2;
   const corners: CamVec[] = [];
-  for (const x of [-TANK.w / 2, TANK.w / 2]) for (const y of [-TANK.wall, TANK.h]) for (const z of [-TANK.d / 2, TANK.d / 2]) corners.push({ x, y, z });
+  for (const x of [-t.w / 2, t.w / 2]) for (const y of [-t.wall, t.h]) for (const z of [-t.d / 2, t.d / 2]) corners.push({ x, y, z });
   const fits = (dist: number) => {
     // 鏡頭座標：往前 f、往上 u；yaw 0 時 right = +x
     const py = Math.max(sandFloorY(), cy + Math.sin(pitch) * dist), pz = Math.cos(pitch) * dist;
@@ -239,7 +256,8 @@ export const plateText = (f: AquaFish) => `${f.gold ? '金色 ' : ''}${f.name}�
 
 /**
  * 伺服器 UpCost 是「還沒買的下一級起」的價錢，不是依 lv 對位的完整表。
- * 例：lv=0 容量 8 → [8000, 20000]；lv=1 容量 12 → [20000]；lv=2 已滿 → []。
+ * 例：lv=0 容量 8 → [8000, 20000, 50000, 120000]；lv=1 容量 12 → [20000, 50000, 120000]；lv=2 容量 16 → [50000, 120000]；
+ * lv=3 容量 32 → [120000]；lv=4 已滿（48 尾）→ []。舊伺服器最多到 lv=2，回的 caps 只有三級，lv=2 就是已滿。
  * 取下一級價錢要用 upCost[0]，不能用 upCost[lv]（第二段會拿到空的，按鈕失效）。
  */
 export type ExpandOffer =

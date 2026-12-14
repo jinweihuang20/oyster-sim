@@ -179,7 +179,7 @@ export function openHallSee(nick: string, next: Aqua | null, why = '', sale: Hal
       keepPick: true,
       onPick: id => selectFish(id),
     });
-    if (view) view.setFish(aqua.fish, aqua.hungry);
+    if (view) { view.setLevel(aqua.lv); view.setFish(aqua.fish, aqua.hungry); }
     else box.querySelector('.hsNo3d')?.removeAttribute('hidden');
   } else {
     box.querySelector('.hsNo3d')?.removeAttribute('hidden');

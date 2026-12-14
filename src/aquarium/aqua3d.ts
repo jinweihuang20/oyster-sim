@@ -1,5 +1,5 @@
 /**
- * 我的水族箱 3D：固定的超大型展示缸（TANK），每尾魚照真實比例（fishLenM，最大 2.2 m）。
+ * 我的水族箱 3D：超大型展示缸（TANK；擴充到 lv 3／4 時寬與深變大，看別人的缸也照缸主的等級），每尾魚照真實比例（fishLenM，最大 2.2 m）。
  * 缸外是展廳深灰色、缸內是半透明水色；全景可拖曳旋轉縮放，點魚跟拍。
  * 光線、魚影、習性、餵食搶食、氣泡、水草擺動、玻璃反光只在面板開著時跑；關掉就釋放。
  * 魚的幾何與材質是共用快取，只移除 Mesh。
@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { makeFishMesh } from '../plaza/boats/fishModel';
 import { fishLenM } from '../plaza/boats/fishHoist';
-import { TANK, CAM, hungerLook, orbitCam, clampPitch, clampDist, clampFollowZoom, followCamDist, fitFullDist, type AquaFish } from './aquaLogic';
+import { TANK, CAM, tankForLv, tankScaleForLv, hungerLook, orbitCam, clampPitch, clampFollowZoom, followCamDist, fitFullDist, type AquaFish } from './aquaLogic';
 import {
   AIR_STONE, WATER_TOP, TANK_ROCKS, habitOf, habitSpeed, habitTurn, habitYRange, clampInTank, pushOutRocks,
   steerOffGlass, schoolSteer, sandShadow, stepFood, foodTarget, foodEaten, type Habit, type FoodBit,
@@ -21,6 +21,8 @@ type Swim = {
 
 export type AquaView = {
   setFish(fish: AquaFish[], hungry: number): void;
+  /** 依擴充等級調整缸的大小（lv 0～2 或沒有等級＝原本大小；3、4 變大）。大小沒變就不做事 */
+  setLevel(lv: number | null | undefined): void;
   follow(id: number | null): void;
   following(): number | null;
   setPlatesAll(on: boolean): void;
@@ -47,7 +49,13 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
   down.target.position.set(0, TANK.sand, 0);
   scene.add(hemi, sun, down, down.target);
   const own: Array<{ dispose(): void }> = [];
-  const add = <T extends THREE.Object3D>(o: T) => { scene.add(o); return o; };
+  // 缸體（沙、玻璃、水、底座、石頭、水草、反光、打氣石、氣泡）都放在 tankRoot：變大時只把這個群組在 x、z 放大
+  const tankRoot = new THREE.Group(); scene.add(tankRoot);
+  const add = <T extends THREE.Object3D>(o: T) => { tankRoot.add(o); return o; };
+  let TK = tankForLv(null), k = 1;
+  // 缸變大時可以拉得更遠（原本最遠 22 m）
+  const clampDistK = (d: number) => Math.max(CAM.min, Math.min(CAM.max * k, d));
+  let rocks: ReadonlyArray<{ x: number; z: number; r: number }> = TANK_ROCKS;
   const noHit = <T extends THREE.Object3D>(o: T): T => { o.traverse(x => { if ((x as THREE.Mesh).isMesh || (x as THREE.Line).isLine) (x as THREE.Mesh).raycast = () => {}; }); return o; };
 
   const sandGeo = new THREE.BoxGeometry(TANK.w, TANK.sand, TANK.d), sandMat = new THREE.MeshLambertMaterial({ color: 0xc8b48a });
@@ -174,11 +182,11 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3().copy(center);
 
   const habitTgt = (len: number, habit: Habit, hide: boolean) => {
-    const y = habitYRange(habit, len), b = { hx: (TANK.w / 2) - Math.max(0.12, len * 0.55), hz: (TANK.d / 2) - Math.max(0.12, len * 0.3) };
+    const y = habitYRange(habit, len, TK), b = { hx: (TK.w / 2) - Math.max(0.12, len * 0.55), hz: (TK.d / 2) - Math.max(0.12, len * 0.3) };
     const p = hide
       ? { x: (rand() * 2 - 1) * b.hx * 0.85, y: y.y0 + (y.y1 - y.y0) * 0.15 * rand(), z: -b.hz * (0.7 + 0.25 * rand()) }
       : { x: (rand() * 2 - 1) * b.hx, y: y.y0 + (y.y1 - y.y0) * rand(), z: (rand() * 2 - 1) * b.hz };
-    return clampInTank(pushOutRocks(p, len), len, habit);
+    return clampInTank(pushOutRocks(p, len, rocks), len, habit, TK);
   };
 
   const clearFish = () => {
@@ -214,7 +222,7 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
     clearFood();
     const n = opt.lo ? 6 : 10;
     for (let i = 0; i < n; i++) {
-      const bit: FoodBit = { x: (rand() * 2 - 1) * 3.2, y: WATER_TOP - 0.05, z: (rand() * 2 - 1) * 1.6, vy: -(0.22 + rand() * 0.18), eaten: false };
+      const bit: FoodBit = { x: (rand() * 2 - 1) * 3.2 * k, y: WATER_TOP - 0.05, z: (rand() * 2 - 1) * 1.6 * k, vy: -(0.22 + rand() * 0.18), eaten: false };
       const mesh = new THREE.Mesh(foodGeo, foodMat);
       mesh.position.set(bit.x, bit.y, bit.z); mesh.raycast = () => {}; scene.add(mesh);
       foods.push({ bit, mesh });
@@ -226,7 +234,9 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
   let fitBase: number = CAM.full;
   const refit = () => {
     // 只拉近、不拉遠：直向手機扁缸會拉近讓缸填滿；電腦直長的缸維持原本距離（拉遠反而上下更空）
-    const next = Math.min(CAM.full, fitFullDist(cam.aspect));
+    // 缸變大（lv 3／4）時整個缸要完整入鏡：至少拉遠到剛好裝下整個缸的距離
+    const fit = fitFullDist(cam.aspect, 48, 0.94, TK);
+    const next = k > 1 ? fit : Math.min(CAM.full, fit);
     if (!(next > 0)) return;
     orbit.dist = orbit.dist * next / fitBase;
     fitBase = next;
@@ -250,7 +260,7 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
   const moveEv = (e: PointerEvent) => {
     const p = pts.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-    if (pts.size >= 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 0) { if (followId != null) followZoom = clampFollowZoom(zoom0 * pinch0 / Math.max(1, d)); else orbit.dist = clampDist(dist0 * pinch0 / Math.max(1, d)); } moved += 99; return; }
+    if (pts.size >= 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 0) { if (followId != null) followZoom = clampFollowZoom(zoom0 * pinch0 / Math.max(1, d)); else orbit.dist = clampDistK(dist0 * pinch0 / Math.max(1, d)); } moved += 99; return; }
     moved += Math.abs(dx) + Math.abs(dy);
     orbit.yaw -= dx * CAM.sens; orbit.pitch = clampPitch(orbit.pitch + dy * CAM.sens);
   };
@@ -262,7 +272,7 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
     e.preventDefault();
     const k = Math.exp(e.deltaY * 0.0012);
     if (followId != null) followZoom = clampFollowZoom(followZoom * k);
-    else orbit.dist = clampDist(orbit.dist * k);
+    else orbit.dist = clampDistK(orbit.dist * k);
   };
   canvas.addEventListener('pointerdown', downEv); canvas.addEventListener('pointermove', moveEv);
   canvas.addEventListener('pointerup', upEv); canvas.addEventListener('pointercancel', upEv);
@@ -319,10 +329,10 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
       }
       const turn = habitTurn(s.habit);
       s.vel.lerp(want, Math.min(1, dt * (s.habit === 'giant' ? 0.35 : 0.8)));
-      const off = steerOffGlass(s.pos, s.vel, s.len, s.habit);
+      const off = steerOffGlass(s.pos, s.vel, s.len, s.habit, TK);
       s.vel.set(off.x, off.y, off.z);
       s.pos.addScaledVector(s.vel, dt);
-      const held = clampInTank(pushOutRocks({ x: s.pos.x, y: s.pos.y, z: s.pos.z }, s.len), s.len, s.habit);
+      const held = clampInTank(pushOutRocks({ x: s.pos.x, y: s.pos.y, z: s.pos.z }, s.len, rocks), s.len, s.habit, TK);
       s.pos.set(held.x, held.y, held.z);
       const hv = Math.hypot(s.vel.x, s.vel.z);
       if (hv > 0.02) {
@@ -397,6 +407,19 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
   { const at = orbitCam(center, orbit.yaw, orbit.pitch, orbit.dist); camPos.set(at.x, at.y, at.z); }
   const view: AquaView = {
     setFish,
+    setLevel(lv) {
+      const kk = tankScaleForLv(lv);
+      if (kk === k) return;
+      k = kk; TK = tankForLv(lv);
+      tankRoot.scale.set(k, 1, k);
+      rocks = k === 1 ? TANK_ROCKS : TANK_ROCKS.map(r => ({ x: r.x * k, z: r.z * k, r: r.r * k }));
+      // 變大的缸鏡頭要拉得更遠才裝得下；霧也跟著往後推，缸不會被霧蓋掉
+      cam.far = Math.max(80, 80 * k); cam.updateProjectionMatrix();
+      scene.fog = new THREE.Fog(hall.getHex(), 24 * k, 56 * k);
+      for (const s of fish) { const h = clampInTank(s.pos, s.len, s.habit, TK); s.pos.set(h.x, h.y, h.z); }
+      refit();
+      orbit.dist = clampDistK(orbit.dist);
+    },
     follow(id) {
       const next = id != null && fish.some(s => s.f.id === id) ? id : null;
       if (followId == null && next != null) followZoom = 1;
