@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { makeFishMesh } from '../plaza/boats/fishModel';
 import { fishLenM } from '../plaza/boats/fishHoist';
-import { TANK, CAM, hungerLook, orbitCam, clampPitch, clampDist, clampFollowZoom, followCamDist, type AquaFish } from './aquaLogic';
+import { TANK, CAM, hungerLook, orbitCam, clampPitch, clampDist, clampFollowZoom, followCamDist, fitFullDist, type AquaFish } from './aquaLogic';
 import {
   AIR_STONE, WATER_TOP, TANK_ROCKS, habitOf, habitSpeed, habitTurn, habitYRange, clampInTank, pushOutRocks,
   steerOffGlass, schoolSteer, sandShadow, stepFood, foodTarget, foodEaten, type Habit, type FoodBit,
@@ -222,9 +222,19 @@ export function mountAqua3d(canvas: HTMLCanvasElement, plates: HTMLElement, opt:
     feedLeft = 5.5;
   };
 
+  // 全景預設距離依畫布比例調整，整個缸完整入鏡；玩家自己縮放過就保留「相對預設距離」的倍率
+  let fitBase: number = CAM.full;
+  const refit = () => {
+    // 只拉近、不拉遠：直向手機扁缸會拉近讓缸填滿；電腦直長的缸維持原本距離（拉遠反而上下更空）
+    const next = Math.min(CAM.full, fitFullDist(cam.aspect));
+    if (!(next > 0)) return;
+    orbit.dist = orbit.dist * next / fitBase;
+    fitBase = next;
+  };
   const fit = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
     renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+    refit();
   };
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null; ro?.observe(canvas);
   fit();

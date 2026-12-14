@@ -402,9 +402,10 @@ describe('水族箱畫面：魚缸＋狀態＋分區名冊（防止名冊被擠�
     const side = rule('#aquaPanel .aqSide');
     expect(px(side, 'min-height')).toBeGreaterThanOrEqual(180);
     const stage = rule('#aquaPanel .aqStage');
-    expect(stage).toMatch(/flex:0 1 min\(44vh,340px\)/);
-    expect(px(stage, 'min-height')).toBeGreaterThanOrEqual(150);
-    expect(stage).not.toMatch(/(^|;)height:min\(/);
+    // 直向手機缸改扁（約寬的 46%、最多 32dvh），仍然可以縮，矮螢幕名冊不會被擠掉
+    expect(stage).toMatch(/flex:0 1 auto/);
+    expect(stage).toMatch(/height:min\(46vw,32dvh,280px\)/);
+    expect(px(stage, 'min-height')).toBeGreaterThanOrEqual(140);
   });
   it('面板高度固定（不是只有 max-height），flex 分配才有依據', () => {
     expect(rule('#aquaPanel.panel.sheet.show')).toMatch(/(^|;)height:calc\(100dvh/);

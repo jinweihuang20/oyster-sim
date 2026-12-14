@@ -107,10 +107,13 @@ export function openAquarium() {
       <p class="aqNo3d" hidden>這台裝置看不到 3D，清單照常可以用</p></div>
     <div class="aqSide">
     <div class="aqTop">
+      <div class="aqBar">
       <div class="aqCapRow"><p class="aqStat">讀取中…</p><div class="aqCap" aria-hidden="true"><i></i></div></div>
-      <p class="aqHunger" hidden></p>
       <div class="aqActs"><button type="button" class="aqFeed">餵食</button><button type="button" class="aqExpand">擴充</button></div>
-      <p class="aqFeedHint"></p>
+      </div>
+      <p class="aqHunger" hidden></p>
+      <div class="aqStockRow"><p class="aqStock"></p><span class="aqFull" hidden>已達上限</span><button type="button" class="aqInfoBtn" aria-expanded="false" aria-controls="aqFeedHint" aria-label="餵食說明">i</button></div>
+      <p class="aqFeedHint" id="aqFeedHint" hidden></p>
       <div class="aqExpAsk" hidden><p class="aqExpAskT"></p><button type="button" class="aqExpYes">確定擴充</button><button type="button" class="aqExpNo">取消</button></div>
     </div>
     <div class="aqFocus" hidden aria-live="polite"></div>
@@ -129,6 +132,10 @@ export function openAquarium() {
   q<HTMLButtonElement>('.aqExpYes').onclick = () => void doExpand();
   q<HTMLButtonElement>('.aqExpNo').onclick = () => { expandAsk = false; paint(); };
   q<HTMLButtonElement>('.aqBack').onclick = () => { selId = null; confirmId = null; view?.follow(null); syncFollow(); };
+  q<HTMLButtonElement>('.aqInfoBtn').onclick = () => {
+    const hint = q<HTMLElement>('.aqFeedHint'), btn = q<HTMLButtonElement>('.aqInfoBtn');
+    const open = hint.hidden; hint.hidden = !open; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); btn.classList.toggle('on', open);
+  };
   q<HTMLButtonElement>('.aqPlatesBtn').onclick = () => {
     platesOn = !platesOn; savePlatesOn(platesOn); view?.setPlatesAll(platesOn); syncPlatesBtn();
   };
@@ -160,7 +167,6 @@ export function openAquarium() {
       }
       return;
     }
-    if (t.closest('.aqFocusX')) { selId = null; confirmId = null; view?.follow(null); syncFollow(); }
   });
   view = mountAqua3d(q<HTMLCanvasElement>('.aqCv'), q<HTMLElement>('.aqPlates'), { lo: D.lo(), onPick: () => { selId = view?.following() ?? null; confirmId = null; syncFollow(); } });
   if (!view) q<HTMLElement>('.aqNo3d').hidden = false;
@@ -215,9 +221,10 @@ function paintFeedBtn() {
   if (!aqua) { feedB.disabled = true; return; }
   const h = feedHint({ oyster: D.oysterLeft(), shrimp: D.shrimp(), hasFish: aqua.fish.length > 0, waitS: coolLeft() });
   feedB.disabled = busy || h.disabled;
-  feedB.textContent = h.btn;
-  hint.hidden = false;
+  feedB.textContent = feedLabel(h.btn);
+  feedB.setAttribute('aria-label', h.btn);
   hint.textContent = h.note;
+  paintStock();
 }
 
 async function load() {
@@ -257,15 +264,27 @@ function focusHtml(f: AquaFish) {
     : `<div class="aqSaleRow"><label class="aqPriceLab">售價 <input class="aqPrice" type="number" inputmode="numeric" min="1" max="99999999" step="1" value="${listed ? f.price : ''}" placeholder="自己填"></label>
       <button type="button" class="aqListBtn">${listed ? '改價' : '上架'}</button>
       <button type="button" class="aqDealBtn">成交價</button></div>
-      <div class="aqMoreRow">${listed ? '<button type="button" class="aqUnlist">下架</button>' : ''}<button type="button" class="aqRel">放生</button><button type="button" class="aqFocusX">回全景</button></div>`;
-  const hallNote = D?.hasHall && !D.hasHall() ? '・上架後要先有展示缸，別人才買得到' : '';
-  return `<div class="aqFocusMain"><span class="aqTier">${TIER_NAME[f.tier] ?? ''}</span><b class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</b>
-    <small>${fmtKg(f.kg)} kg${f.val > 0 ? `・市價約 ${fmtMoney(f.val)}` : ''}${listed ? `・售價 ${fmtMoney(f.price)}` : '・還沒上架'}${hallNote}</small></div><div class="aqFocusActs">${acts}</div>`;
+      <div class="aqMoreRow">${listed ? '<button type="button" class="aqUnlist">下架</button>' : ''}<button type="button" class="aqRel">放生</button></div>`;
+  const hallNote = D?.hasHall && !D.hasHall() ? '<small class="aqHallNote">還沒有展示缸，上架後要擺出來別人才買得到</small>' : '';
+  return `<div class="aqFocusMain"><div class="aqFocusHead"><span class="aqTier">${TIER_NAME[f.tier] ?? ''}</span><b class="aqName">${f.gold ? '<i class="aqGd">金</i>' : ''}${esc(f.name)}</b></div>
+    <small>${fmtKg(f.kg)} kg${f.val > 0 ? `・市價約 ${fmtMoney(f.val)}` : ''}${listed ? `・售價 ${fmtMoney(f.price)}` : '・還沒上架'}</small>${hallNote}</div><div class="aqFocusActs">${acts}</div>`;
 }
 
 function setCap(n: number, cap: number) {
   const bar = box?.querySelector<HTMLElement>('.aqCap i'); if (!bar) return;
   bar.style.width = `${cap > 0 ? Math.min(100, Math.round(n / cap * 100)) : 0}%`;
+}
+
+/** 直向手機狀態列很窄：餵食鈕只寫「餵食」（用哪種餌、剩幾個寫在下面一行與 i 說明裡）；其他尺寸與冷卻倒數照原文 */
+const phonePortrait = () => typeof matchMedia === 'function' && matchMedia('(max-width:699px), (orientation:portrait) and (max-width:899px)').matches;
+function feedLabel(btn: string) {
+  return btn.startsWith('餵食') && phonePortrait() ? '餵食' : btn;
+}
+
+/** 餵食說明收在 i 裡，外面只留一行庫存 */
+function paintStock() {
+  const el = box?.querySelector<HTMLElement>('.aqStock'); if (!el || !D) return;
+  el.textContent = `蚵仔肉 ${Math.max(0, D.oysterLeft())}・蝦仔餌 ${Math.max(0, D.shrimp())}`;
 }
 
 function paint(note = '') {
@@ -278,9 +297,11 @@ function paint(note = '') {
     stat.textContent = note ? '讀不到魚缸資料' : '讀取中…'; hun.hidden = true; feedB.disabled = expB.disabled = true;
     list.innerHTML = `<p class="aqEmpty${note ? ' err' : ''}">${esc(note || '讀取中…')}</p>`;
     setCap(0, 0);
-    hint.hidden = true;
+    const stock = box.querySelector<HTMLElement>('.aqStockRow'); if (stock) stock.hidden = true;
+    const full0 = box.querySelector<HTMLElement>('.aqFull'); if (full0) full0.hidden = true;
     const ask = box.querySelector<HTMLElement>('.aqExpAsk'); if (ask) ask.hidden = true;
     expB.hidden = false; expB.textContent = '擴充';
+    box.querySelector<HTMLElement>('.aqTop')?.classList.remove('aqCanExpand');
     view?.setFish([], 0); return;
   }
   const a = aqua, n = a.fish.length;
@@ -290,14 +311,19 @@ function paint(note = '') {
   hun.hidden = !look.text; hun.textContent = look.text;
   const h = feedHint({ oyster: D.oysterLeft(), shrimp: D.shrimp(), hasFish: n > 0, waitS: coolLeft() });
   feedB.disabled = busy || h.disabled;
-  feedB.textContent = h.btn;
-  hint.hidden = false;
+  feedB.textContent = feedLabel(h.btn);
+  feedB.setAttribute('aria-label', h.btn);
   hint.textContent = h.note;
+  paintStock();
+  const stockRow = box.querySelector<HTMLElement>('.aqStockRow'); if (stockRow) stockRow.hidden = false;
   armCoolTick();
   const off = expandOffer(a, D.money());
-  expB.hidden = false;
+  // 已擴到最大：不再放一顆灰色「已達上限」大按鈕，改在容量列旁一個小標籤
+  expB.hidden = off.kind === 'max';
+  box.querySelector<HTMLElement>('.aqTop')!.classList.toggle('aqCanExpand', off.kind !== 'max');
   expB.textContent = off.btn;
   expB.disabled = busy || off.disabled;
+  const full = box.querySelector<HTMLElement>('.aqFull'); if (full) full.hidden = off.kind !== 'max';
   const ask = box.querySelector<HTMLElement>('.aqExpAsk')!;
   if (expandAsk && off.kind === 'ok') {
     ask.hidden = false;

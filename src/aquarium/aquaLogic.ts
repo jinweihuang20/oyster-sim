@@ -171,6 +171,38 @@ export const clampDist = (d: number) => Math.max(CAM.min, Math.min(CAM.max, d));
 export const clampFollowZoom = (z: number) => Math.max(CAM.followZoomMin, Math.min(CAM.followZoomMax, z));
 /** 跟拍實際距離：以 followDist 為預設，再乘縮放倍率 */
 export const followCamDist = (len: number, zoom = 1) => Math.max(CAM.followMin, followDist(len) * clampFollowZoom(zoom));
+/**
+ * 全景預設距離：讓整個缸（含底座）剛好完整入鏡，四周只留一點邊。
+ * aspect＝畫布寬／高；直向手機以前固定 13.5 m，缸左右被裁掉、上下卻空一大片深色。
+ * 依預設角度（yaw 0、pitch 0.12）算缸 8 個角投影後的範圍，取剛好不超出 margin 的最近距離。
+ */
+export function fitFullDist(aspect: number, fovDeg = 48, margin = 0.94): number {
+  const a = aspect > 0 && Number.isFinite(aspect) ? aspect : 1;
+  const th = Math.tan(fovDeg * Math.PI / 360);
+  const pitch = 0.12, cy = TANK.h / 2;
+  const corners: CamVec[] = [];
+  for (const x of [-TANK.w / 2, TANK.w / 2]) for (const y of [-TANK.wall, TANK.h]) for (const z of [-TANK.d / 2, TANK.d / 2]) corners.push({ x, y, z });
+  const fits = (dist: number) => {
+    // 鏡頭座標：往前 f、往上 u；yaw 0 時 right = +x
+    const py = Math.max(sandFloorY(), cy + Math.sin(pitch) * dist), pz = Math.cos(pitch) * dist;
+    let fl = -Math.sin(pitch) * dist, ff = -Math.cos(pitch) * dist;
+    const n = Math.hypot(fl, ff) || 1; fl /= n; ff /= n;
+    // up = right × forward 的相反方向整理：u = (0, -ff, fl)
+    const uy = -ff, uz = fl;
+    for (const c of corners) {
+      const vx = c.x, vy = c.y - py, vz = c.z - pz;
+      const depth = vy * fl + vz * ff;
+      if (depth <= 0.01) return false;
+      const sx = vx / (depth * th * a), sy = (vy * uy + vz * uz) / (depth * th);
+      if (Math.abs(sx) > margin || Math.abs(sy) > margin) return false;
+    }
+    return true;
+  };
+  let lo = 1, hi = 80;
+  if (fits(lo)) return lo;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
+  return hi;
+}
 /** 沙面高度＋一點空隙：鏡頭 y 不得低於此 */
 export const sandFloorY = (clear = CAM.sandClear) => TANK.sand + clear;
 
