@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SKY_DROP, applySkyEvt, normSkyDrop, skyClaimErrText, skyClaimPick, skyClaimPicks, skyCountdown, skyExpire, skyFallU, skyHudText, skyPhaseAt,
-  skyRadarDrops, skyRadarStyle, skyRingHit, skyRingOn, type SkyDropState,
+  SKY_DROP, applySkyEvt, normSkyDrop, skyClaimErrText, skyClaimPick, skyClaimPicks, skyExpire, skyFallPose, skyFishAirborne, skyFishScale, skyHeightAt,
+  skyHudText, skyIsFar, skyPhaseAt, skyPrune, skyRadarDrops, skyRadarStyle, skyRingHit, skyShadow, skyShadowInView, type SkyDropState,
 } from './skyDrop';
 import { buildRadarMarks } from './rackRadar';
 import { PB } from './boatLogic';
@@ -63,31 +63,82 @@ describe('巨物天降：頂端細條文字', () => {
   });
 });
 
-describe('巨物天降：落點圈與倒數', () => {
-  it('圈在落地前 5 秒才出現，落地後收掉', () => {
-    const f = st().fish[0];
-    expect(SKY_DROP.ringShowMs).toBe(5_000);
-    expect(skyRingOn(f, f.landAt - 5_001)).toBe(false);
-    expect(skyRingOn(f, f.landAt - 5_000)).toBe(true);
-    expect(skyRingOn(f, f.landAt)).toBe(true);
-    expect(skyRingOn(f, f.landAt + 1)).toBe(false);
-    expect(skyCountdown(f, f.landAt - 4_200)).toBe(5);
-    expect(skyCountdown(f, f.landAt - 1)).toBe(1);
-    expect(skyCountdown(f, f.landAt + 500)).toBe(0);
+describe('巨物天降：水面陰影（只靠高度算出）與掉落', () => {
+  const fish = () => st().fish[0];
+  it('高度：落地前 3 秒 60 公尺，落地 0；更早的往上推', () => {
+    const f = fish();
+    expect(skyHeightAt(f, f.landAt)).toBe(0);
+    expect(skyHeightAt(f, f.landAt - 3_000)).toBeCloseTo(60);
+    expect(skyHeightAt(f, f.landAt - 1_500)).toBeCloseTo(15);
+    expect(skyHeightAt(f, f.landAt - 5_000)).toBeGreaterThan(60);
+    expect(skyHeightAt(f, f.landAt + 800)).toBe(0);
   });
-  it('被接走的那條圈立刻不見', () => {
-    const f = st().fish[0];
+  it('魚在空中只有落地前 3 秒到落地；被接走就沒有', () => {
+    const f = fish();
+    expect(skyFishAirborne(f, f.landAt - 3_001)).toBe(false);
+    expect(skyFishAirborne(f, f.landAt - 3_000)).toBe(true);
+    expect(skyFishAirborne(f, f.landAt)).toBe(true);
+    expect(skyFishAirborne(f, f.landAt + 1)).toBe(false);
     f.state = 'caught';
-    expect(skyRingOn(f, f.landAt - 1000)).toBe(false);
+    expect(skyFishAirborne(f, f.landAt - 1_000)).toBe(false);
   });
-  it('掉落動畫只在落地前 1.2 秒', () => {
-    const f = st().fish[0];
-    expect(skyFallU(f, f.landAt - 1_300)).toBe(-1);
-    expect(skyFallU(f, f.landAt - 1_200)).toBe(0);
-    expect(skyFallU(f, f.landAt)).toBe(1);
-    expect(skyFallU(f, f.landAt + 10)).toBe(-1);
+  it('陰影：落地前 5 秒才出現，落地後收掉，被接走立刻不見', () => {
+    const f = fish();
+    expect(skyShadow(f, f.landAt - 5_001, 4).on).toBe(false);
+    expect(skyShadow(f, f.landAt - 5_000, 4).on).toBe(true);
+    expect(skyShadow(f, f.landAt, 4).on).toBe(true);
+    expect(skyShadow(f, f.landAt + 1, 4).on).toBe(false);
+    f.state = 'caught';
+    expect(skyShadow(f, f.landAt - 1_000, 4).on).toBe(false);
+  });
+  it('陰影：越高越大越淡、越低越小越深；落地那一刻半徑＝落點圈半徑；全程單調，沒有循環', () => {
+    const f = fish();
+    const far = skyShadow(f, f.landAt - 5_000, 4), land = skyShadow(f, f.landAt, 4);
+    expect(land.radius).toBeCloseTo(4);
+    expect(far.radius).toBeCloseTo(4 * (1 + SKY_DROP.shadowGrow));
+    expect(far.alpha).toBeCloseTo(SKY_DROP.shadowAlphaFar);
+    expect(land.alpha).toBeCloseTo(SKY_DROP.shadowAlphaNear);
+    let pr = Infinity, pa = -1;
+    for (let ms = 5_000; ms >= 0; ms -= 100) {
+      const s = skyShadow(f, f.landAt - ms, 4);
+      expect(s.radius).toBeLessThanOrEqual(pr + 1e-9); expect(s.alpha).toBeGreaterThanOrEqual(pa - 1e-9);
+      pr = s.radius; pa = s.alpha;
+    }
+    // 同一時刻重複算結果一樣（沒有隱藏狀態／計時器）
+    expect(skyShadow(f, f.landAt - 2_345, 4)).toEqual(skyShadow(f, f.landAt - 2_345, 4));
+  });
+  it('只畫離自己 120 公尺內的陰影；沒有自己的位置就畫', () => {
+    const f = fish();
+    expect(skyShadowInView(f, { x: f.x + 119, z: f.z })).toBe(true);
+    expect(skyShadowInView(f, { x: f.x + 121, z: f.z })).toBe(false);
+    expect(skyShadowInView(f, null)).toBe(true);
+  });
+  it('翻滾姿勢：高度同 skyHeightAt（水面高度＋），尾跡越接近落地越長，同一時刻結果相同', () => {
+    const f = fish();
+    const p0 = skyFallPose(f, f.landAt - 3_000), p1 = skyFallPose(f, f.landAt - 100);
+    expect(p0.y).toBeCloseTo(PB.waterY + 60);
+    expect(p1.y).toBeLessThan(p0.y);
+    expect(p1.trail).toBeGreaterThan(p0.trail);
+    expect(skyFallPose(f, f.landAt - 1_000)).toEqual(skyFallPose(f, f.landAt - 1_000));
+  });
+  it('遠的魚放大、近的不放大；超過 90 公尺算遠', () => {
+    expect(skyFishScale(10)).toBeCloseTo(2.2);
+    expect(skyFishScale(160)).toBeGreaterThan(skyFishScale(60));
+    expect(skyFishScale(1000)).toBeCloseTo(2.2 * 2.5);
+    expect(skyIsFar(91)).toBe(true); expect(skyIsFar(90)).toBe(false);
+  });
+  it('清單清理：結束超過 6 秒的清掉，等待中的留著', () => {
+    const d = st();
+    d.fish[0].state = 'miss';
+    expect(skyPrune(d, d.fish[0].landAt + 5_999)).toBe(0);
+    expect(skyPrune(d, d.fish[0].landAt + 6_001)).toBe(1);
+    expect(d.fish.every(f => f.state === 'wait')).toBe(true);
+  });
+  it('數量上限：一般 20、省電 8', () => {
+    expect(SKY_DROP.maxFalls).toBe(20); expect(SKY_DROP.maxFallsLo).toBe(8);
   });
 });
+
 
 describe('巨物天降：船身碰圈（同伺服器）', () => {
   // 膠筏船頭朝北（h=0）：前後圓心在 z∓1.3；碰圈門檻＝圈 4 m＋船身 1.1 m
@@ -145,30 +196,39 @@ describe('巨物天降：事件', () => {
 });
 
 describe('巨物天降：雷達落點', () => {
-  it('預告中也至少標下一條（就算還有 70 秒）', () => {
-    const r = skyRadarDrops(st(), NOW);
-    expect(r.map(x => x.id)).toEqual([11]);
-    expect(r[0].next).toBe(true);
-    expect(r[0].secs).toBe(70);
-  });
-  it('15 秒內的全部標，超過 15 秒的（下一條除外）不標', () => {
-    const d = st();
+  it('只標落地前 15 秒內的；預告中還有 70 秒就不標', () => {
+    expect(skyRadarDrops(st(), NOW)).toEqual([]);
     // NOW+68s：11 剩 2 秒、12 剩 14 秒、13 剩 27 秒
-    const r = skyRadarDrops(d, NOW + 68_000);
+    const r = skyRadarDrops(st(), NOW + 68_000);
     expect(r.map(x => [x.id, x.secs, x.next])).toEqual([[11, 2, true], [12, 14, false]]);
   });
-  it('被接走或落海的立刻移除，下一條補上', () => {
+  it('被接走或落海的立刻移除', () => {
     const d = st();
     d.fish[0].state = 'caught';
     expect(skyRadarDrops(d, NOW + 68_000).map(x => x.id)).toEqual([12]);
     d.fish[1].state = 'miss';
-    expect(skyRadarDrops(d, NOW + 68_000).map(x => x.id)).toEqual([13]);
+    expect(skyRadarDrops(d, NOW + 68_000)).toEqual([]);
   });
   it('已落地的不標；整場結束後不標', () => {
     const d = st();
     expect(skyRadarDrops(d, d.fish[0].landAt + 1).map(x => x.id)).toEqual([12]);
     expect(skyRadarDrops(d, d.endAt)).toEqual([]);
     expect(skyRadarDrops(null, NOW)).toEqual([]);
+  });
+  it('只標雷達範圍內的；範圍外不標', () => {
+    const d = st();
+    const t = NOW + 68_000;
+    expect(skyRadarDrops(d, t, { x: -85, z: 8 }, 100).map(x => x.id)).toEqual([11, 12]);
+    expect(skyRadarDrops(d, t, { x: 500, z: 8 }, 100)).toEqual([]);
+    expect(skyRadarDrops(d, t, { x: -85 + 40, z: 8 }, 30).map(x => x.id)).toEqual([]);
+  });
+  it('一次最多 8 個，只留最快落地的', () => {
+    const mk = (i: number) => ({ id: i, landAt: NOW + 1_000 + i * 500, x: i, z: 0, sp: 'kajiki', state: 'wait' as const });
+    const d = { ...st(), fish: Array.from({ length: 20 }, (_, i) => mk(i + 1)) } as SkyDropState;
+    const r = skyRadarDrops(d, NOW);
+    expect(r).toHaveLength(8);
+    expect(r.map(x => x.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(r.filter(x => x.next)).toHaveLength(1);
   });
   it('樣式：越接近落地越大、越不透明；只看整數秒（同一秒內不變，不閃爍）', () => {
     const far = skyRadarStyle(15), mid = skyRadarStyle(7), near = skyRadarStyle(1), land = skyRadarStyle(0);
@@ -177,94 +237,63 @@ describe('巨物天降：雷達落點', () => {
     expect(near.alpha).toBeLessThan(land.alpha);
     expect(far.size).toBeLessThan(near.size);
     expect(skyRadarStyle(40)).toEqual(far);
-    // 同一秒內（6.1 秒與 6.9 秒都算 7）樣式一樣
     expect(skyRadarStyle(6.1)).toEqual(skyRadarStyle(6.9));
     let prev = -1;
     for (let s = 15; s >= 0; s--) { const a = skyRadarStyle(s).alpha; expect(a).toBeGreaterThan(prev); prev = a; }
   });
-  it('buildRadarMarks：落點換成船頭朝上座標，太遠貼邊', () => {
+  it('buildRadarMarks：落點換成船頭朝上座標；範圍外不標、不貼邊', () => {
     const boat = { x: 0, z: 0, h: 0 };
     const marks = buildRadarMarks({ boat, racks: [], me: '', now: 0, pier: { x: 0, z: 0 }, skyDrops: [
       { id: 1, x: 0, z: -20, secs: 3, next: true },
       { id: 2, x: 0, z: -300, secs: 12, next: false },
     ] });
     const sky = marks.filter(m => m.kind === 'skyDrop');
-    expect(sky).toHaveLength(2);
-    // 正前方 20 m：雷達 y=-20
+    expect(sky).toHaveLength(1);
     expect(sky[0].x).toBeCloseTo(0); expect(sky[0].y).toBeCloseTo(-20);
     expect(sky[0].secs).toBe(3); expect(sky[0].next).toBe(true); expect(sky[0].clamped).toBe(false);
-    expect(sky[1].clamped).toBe(true);
     expect(buildRadarMarks({ boat, racks: [], me: '', now: 0, pier: { x: 0, z: 0 } }).some(m => m.kind === 'skyDrop')).toBe(false);
   });
 });
 
-describe('巨物天降：同一批多條', () => {
-  /** 三批：第一批 3 條同時（NOW+70s）、第二批 2 條（NOW+75s）、第三批 3 條（NOW+81s）、第四批 2 條（NOW+86s） */
-  function batched(): SkyDropState {
-    const mk = (id: number, landIn: number, x: number, z: number, state = 'wait') => ({ id, landIn, x, z, sp: 'kajiki', state });
-    return normSkyDrop(wire({
-      drops: [
-        mk(1, 70_000, -85, 8), mk(2, 70_000, -70, 8), mk(3, 70_000, -78, 22),
-        mk(4, 75_000, -84, 4), mk(5, 75_000, -68, 16),
-        mk(6, 81_000, -86, 12), mk(7, 81_000, -71, 2), mk(8, 81_000, -76, 20),
-        mk(9, 86_000, -82, 6), mk(10, 86_000, -66, 10),
-      ],
-    }), NOW)!;
+
+describe('巨物天降：連續掉落（滾動排程）', () => {
+  /** 每 1.5 秒一條，從開始後 70 秒起，共 10 條 */
+  function rain(): SkyDropState {
+    const mk = (id: number, landIn: number, x: number, z: number) => ({ id, landIn, x, z, sp: 'kajiki', state: 'wait' });
+    return normSkyDrop(wire({ drops: Array.from({ length: 10 }, (_, i) => mk(i + 1, 70_000 + i * 1_500, -120 + i * 8, -40 + i * 9)) }), NOW)!;
   }
-  it('雷達：預告中下一批的 3 條都標（都算 next）', () => {
-    const r = skyRadarDrops(batched(), NOW);
-    expect(r.map(x => x.id)).toEqual([1, 2, 3]);
-    expect(r.every(x => x.next)).toBe(true);
+  it('add 事件：把新排的魚加進來、依落地時間排序、同 id 不重複', () => {
+    let d: SkyDropState | null = rain();
+    const extra = normSkyDrop(wire({ drops: [{ id: 11, landIn: 86_000, x: -60, z: 0, sp: 'maguro', state: 'wait' }, { id: 3, landIn: 71_500, x: 1, z: 1, sp: 'kajiki', state: 'wait' }] }), NOW)!;
+    d = applySkyEvt(d, 'add', extra, 0, '');
+    expect(d!.fish).toHaveLength(11);
+    expect(d!.fish.map(f => f.landAt)).toEqual([...d!.fish.map(f => f.landAt)].sort((a, b) => a - b));
+    expect(d!.fish.find(f => f.id === 3)!.x).not.toBe(1);
   });
-  it('雷達：15 秒內的全部標，超過 8 個只留最快落地的 8 個', () => {
-    const d = batched();
-    // 全部 10 條都在 15 秒外？ NOW+70s 才第一批：在 NOW+69s 看，第一批剩 1 秒、第四批剩 17 秒
-    const all = skyRadarDrops(d, NOW + 69_000, 15_000, 99);
-    expect(all.map(x => x.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    const capped = skyRadarDrops(d, NOW + 69_000);
-    expect(SKY_DROP.radarMax).toBe(8);
-    expect(capped).toHaveLength(8);
-    expect(capped.map(x => x.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  it('add 事件：不同場次的不加；沒有進行中的場次就直接採用', () => {
+    const cur = rain();
+    const other = normSkyDrop(wire({ id: 99, drops: [{ id: 50, landIn: 80_000, x: 0, z: 0, sp: 'kajiki', state: 'wait' }] }), NOW)!;
+    expect(applySkyEvt(cur, 'add', other, 0, '')!.fish).toHaveLength(10);
   });
-  it('雷達：下一批超過 15 秒時，整批都標（不受 15 秒限制）', () => {
-    const r = skyRadarDrops(batched(), NOW + 10_000);
-    expect(r.map(x => x.id)).toEqual([1, 2, 3]);
+  it('同一時刻有好幾個陰影：每條各自算', () => {
+    const d = rain();
+    // 第 1 條落地前 3 秒：第 1 條剩 3 秒、第 2 條剩 4.5 秒在 5 秒內，第 3 條剩 6 秒還沒出現
+    const t = d.fish[0].landAt - 3_000;
+    expect(d.fish.filter(f => skyShadow(f, t).on).map(f => f.id)).toEqual([1, 2]);
   });
-  it('雷達：同一批被接走的那條立刻移除，其他條留著', () => {
-    const d = batched();
-    d.fish[1].state = 'caught';
-    expect(skyRadarDrops(d, NOW).map(x => x.id)).toEqual([1, 3]);
-    d.fish[0].state = 'miss'; d.fish[2].state = 'caught';
-    // 第一批都沒了：下一批（4、5）變成 next
-    const r = skyRadarDrops(d, NOW);
-    expect(r.map(x => x.id)).toEqual([4, 5]);
-    expect(r.every(x => x.next)).toBe(true);
-  });
-  it('水面圈：同一批 3 條同時出現各自的圈與倒數', () => {
-    const d = batched();
-    const t = NOW + 70_000 - 3_000;
-    expect(d.fish.filter(f => skyRingOn(f, t)).map(f => f.id)).toEqual([1, 2, 3]);
-    // 第二批在第一批落地前 0 秒不會出現？第二批 75s，落地前 5 秒＝70s，跟第一批落地同時
-    expect(d.fish.filter(f => skyRingOn(f, NOW + 70_000)).map(f => f.id)).toEqual([1, 2, 3, 4, 5]);
-  });
-  it('接魚：同一批船身碰到的每一條各送一次（各自 id），送過的不再送', () => {
-    const d = batched();
-    const t = NOW + 70_000;
-    // 船在第 1 條上
-    const boat = { id: 0, x: -85, z: 8, h: 0 };
+  it('接魚：船身碰到的每一條各送一次，送過的不再送', () => {
+    const d = rain();
+    const t = d.fish[0].landAt;
+    const boat = { id: 0, x: d.fish[0].x, z: d.fish[0].z, h: 0 };
     expect(skyClaimPicks(d, t, boat, new Set()).map(f => f.id)).toEqual([1]);
     expect(skyClaimPicks(d, t, boat, new Set([1]))).toEqual([]);
-    // 同時碰到兩條（把第 2 條搬到第 1 條旁邊 3 m，模擬真的碰到兩個圈）
-    d.fish[1].x = -82; d.fish[1].z = 8;
-    expect(skyClaimPicks(d, t, boat, new Set()).map(f => f.id)).toEqual([1, 2]);
-    expect(skyClaimPicks(d, t, boat, new Set([1])).map(f => f.id)).toEqual([2]);
-    // 15 m 外的第 3 條碰不到
-    expect(skyClaimPicks(d, t, boat, new Set()).some(f => f.id === 3)).toBe(false);
+    d.fish[1].x = d.fish[0].x + 3; d.fish[1].z = d.fish[0].z;
+    // 第 2 條要等它自己落地才能送
+    expect(skyClaimPicks(d, d.fish[1].landAt, boat, new Set([1])).map(f => f.id)).toEqual([2]);
   });
-  it('接魚：同一批裡被別人接走的那條不再送，其他條照送', () => {
-    const d = batched();
+  it('接魚：被別人接走的那條不再送', () => {
+    const d = rain();
     d.fish[0].state = 'caught';
-    d.fish[1].x = -82; d.fish[1].z = 8;
-    expect(skyClaimPicks(d, NOW + 70_000, { id: 0, x: -85, z: 8, h: 0 }, new Set()).map(f => f.id)).toEqual([2]);
+    expect(skyClaimPicks(d, d.fish[0].landAt, { id: 0, x: d.fish[0].x, z: d.fish[0].z, h: 0 }, new Set())).toEqual([]);
   });
 });

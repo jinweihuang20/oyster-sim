@@ -375,7 +375,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     });
   } else localOnly = true;
   openSurgeView(deps.scene, ui!.root);
-  openSkyDropView({ scene: deps.scene, net: () => net, myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), splash: (x, z, k) => splash(x, z, k), lo: () => !!D?.coarse });
+  openSkyDropView({ scene: deps.scene, net: () => net, myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), splash: (x, z, k) => splash(x, z, k), lo: () => !!D?.coarse, pos: () => (mode === 'boat' ? boats[myBoat] ?? null : null) ?? D?.walkPos ?? null });
   openRacks({
     net: () => net, sea: () => sea, fogFar: () => D?.fog()?.far ?? 0,
     myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), mySeat: () => mySeat, localOnly: () => localOnly || !net,
@@ -385,7 +385,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     players: () => D?.view()?.remoteList() ?? EMPTY_RADAR_PLAYERS,
     boats: () => boats,
     surge: () => surgeRadars(),
-    skyDrops: () => skyRadarNow(),
+    skyDrops: (b, range) => skyRadarNow(b, range),
   }, ui!.root);
   openFish({
     net: () => net, scene: deps.scene, mode: () => mode,

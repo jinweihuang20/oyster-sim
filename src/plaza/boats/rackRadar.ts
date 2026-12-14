@@ -95,7 +95,7 @@ export function buildRadarMarks(o: {
   /** 魚群湧現（範圍外也貼邊顯示方向）；surges＝可並存的多場，沒有就看單一 surge */
   surge?: { x: number; z: number; r: number; warn: boolean } | null;
   surges?: { x: number; z: number; r: number; warn: boolean }[] | null;
-  /** 巨物天降接下來的落點（skyRadarDrops）；太遠也貼邊顯示方向 */
+  /** 巨物天降接下來的落點（skyRadarDrops）；只畫雷達範圍內的 */
   skyDrops?: readonly SkyRadarDrop[] | null;
 }): RadarMark[] {
   const range = o.range ?? RACK_RADAR.range, clampR = o.clampR ?? RACK_RADAR.clampR;
@@ -121,7 +121,10 @@ export function buildRadarMarks(o: {
   }
   for (const d of o.skyDrops ?? []) {
     const loc = rackWorldToRadar(d.x - boat.x, d.z - boat.z, boat.h);
-    marks.push({ kind: 'skyDrop', ...radarClamp(loc.x, loc.y, clampR), secs: d.secs, next: d.next });
+    const dist = Math.hypot(loc.x, loc.y);
+    // 巨物天降落點只標雷達範圍內的（不貼邊）
+    if (dist > range) continue;
+    marks.push({ kind: 'skyDrop', x: loc.x, y: loc.y, dist, clamped: false, secs: d.secs, next: d.next });
   }
   if (o.players) {
     for (const p of o.players) {

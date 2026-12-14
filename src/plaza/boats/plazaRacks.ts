@@ -32,7 +32,7 @@ export type RackCtx = {
   /** 魚群湧現（surgeView.ts）：雷達上畫範圍；沒有＝null */
   surge?: () => { x: number; z: number; r: number; warn: boolean } | { x: number; z: number; r: number; warn: boolean }[] | null;
   /** 巨物天降（skyDropView.ts）：雷達上標接下來的落點；沒有＝空陣列 */
-  skyDrops?: () => readonly SkyRadarDrop[];
+  skyDrops?: (boat: { x: number; z: number }, range: number) => readonly SkyRadarDrop[];
   splash: (x: number, z: number, k: number) => void;
   sfx: (k: 'splash' | 'bump' | 'hit' | 'dock' | 'launch' | 'warn') => void;
   grantMoney?: (n: number, via: string) => void;
@@ -470,7 +470,7 @@ function syncRadar(dt: number, b: RackBoat | null, now: number) {
   const ctx = ui.radarCv.getContext('2d'); if (!ctx) return;
   const rawSg = C?.surge?.() ?? null;
   const surgeList = Array.isArray(rawSg) ? rawSg : rawSg ? [rawSg] : [];
-  const marks = buildRadarMarks({ boat: b, racks, me, now, pier: pierNearest(b.x, b.z), players: C?.players?.(), surges: surgeList, skyDrops: C?.skyDrops?.() });
+  const marks = buildRadarMarks({ boat: b, racks, me, now, pier: pierNearest(b.x, b.z), players: C?.players?.(), surges: surgeList, skyDrops: C?.skyDrops?.(b, RACK_RADAR.range) });
   paintRackRadar(ctx, px, marks, RACK_RADAR.range);
 }
 

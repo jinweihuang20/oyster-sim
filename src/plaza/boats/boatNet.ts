@@ -178,6 +178,7 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     });
     conn.on('SkyDropWarn', skyEv('warn'));
     conn.on('SkyDropStart', skyEv('start'));
+    conn.on('SkyDropAdd', skyEv('add'));
     conn.on('SkyDropCaught', skyEv('caught'));
     conn.on('SkyDropEnd', skyEv('end'));
     conn.on('BoatRescued', safe(x => ev.rescued({ boatId: num(g(x, 'boatId'), -1), seat: num(g(x, 'seat'), -1), by: String(g(x, 'by') ?? '') })));
