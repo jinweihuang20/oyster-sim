@@ -375,7 +375,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     });
   } else localOnly = true;
   openSurgeView(deps.scene, ui!.root);
-  openSkyDropView({ scene: deps.scene, net: () => net, myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), splash: (x, z, k) => splash(x, z, k) });
+  openSkyDropView({ scene: deps.scene, net: () => net, myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), splash: (x, z, k) => splash(x, z, k), lo: () => !!D?.coarse });
   openRacks({
     net: () => net, sea: () => sea, fogFar: () => D?.fog()?.far ?? 0,
     myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), mySeat: () => mySeat, localOnly: () => localOnly || !net,

@@ -375,7 +375,7 @@ function ensurePick(): HTMLElement {
     + `<button type="button" class="fwSurgeStop">${fwIcon('stop')}<span>結束目前的湧現</span></button>`
     + `<div class="fwLbl fwSkyLbl">巨物天降</div>`
     + `<label class="fwSkyRow"><span>時長</span><input type="number" class="fwSkyMin" min="${SKY_MIN}" max="${SKY_MAX}" step="1" value="${skyMin}" inputmode="numeric" aria-label="巨物天降時長（分鐘）"><span>分鐘（${SKY_MIN}～${SKY_MAX}）</span></label>`
-    + `<div class="fwSurgeDesc">1 分鐘預告後開始，整段時間每 10～15 秒從天上掉一條巨物，坐船的人開進落點圈就接得到；時間到或按結束才停。</div>`
+    + `<div class="fwSurgeDesc">1 分鐘預告後開始，整段時間每 4～7 秒同時從天上掉 1～3 條巨物，坐船的人開進落點圈就接得到；時間到或按結束才停。</div>`
     + `<button type="button" class="fwSurgeGo fwSkyGo"><span>叫出巨物天降</span></button>`
     + `<button type="button" class="fwSurgeStop fwSkyStop">${fwIcon('stop')}<span>結束巨物天降</span></button>`
     + `</div>`

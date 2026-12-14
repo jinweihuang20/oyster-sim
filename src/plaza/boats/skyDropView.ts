@@ -14,7 +14,7 @@ import type { BoatNet, SkyDropEvt } from './boatNet';
 import { makeFishMesh } from './fishModel';
 import { fishSkyCatch, FISH_CLIENT_V } from './plazaFish';
 import {
-  SKY_DROP, SKY_SHORE_HINT, applySkyEvt, skyClaimErrText, skyClaimPick, skyCountdown, skyEndMsg, skyExpire, skyFallU, skyFallY,
+  SKY_DROP, SKY_SHORE_HINT, applySkyEvt, skyClaimErrText, skyClaimPicks, skyCountdown, skyEndMsg, skyExpire, skyFallU, skyFallY,
   skyHudSeg, skyPhaseAt, skyRadarDrops, skyRingOn, skyStartMsg, skyWarnMsg, type SkyDropState, type SkyRadarDrop,
 } from './skyDrop';
 
@@ -25,7 +25,28 @@ type Ctx = {
   /** 自己坐的船（沒坐船＝null） */
   myBoat: () => SkyBoat | null;
   splash?: (x: number, z: number, k: number) => void;
+  /** 手機／省電：圈少段數；不畫空中掉下來的魚（只在落地時濺水花） */
+  lo?: () => boolean;
 };
+/**
+ * 物件池：陰影圈、倒數貼圖、掉下來的魚（依魚種）用完收回池子重複用，不每次新建／丟掉，
+ * 30 分鐘的活動（約 570 條）也不會一直累積。池子大小只跟同時出現的數量有關（同時最多約 6 個圈、3 條魚）。
+ */
+const ringPool: Ring[] = [];
+const fishPool = new Map<string, THREE.Object3D[]>();
+const POOL_MAX = 12;
+let ringGeo: { shadow: THREE.BufferGeometry; edge: THREE.BufferGeometry; lo: boolean; r: number } | null = null;
+const ringMats: THREE.Material[] = [];
+function ringGeos(lo: boolean, r: number) {
+  if (ringGeo && ringGeo.lo === lo && ringGeo.r === r) return ringGeo;
+  ringGeo?.shadow.dispose(); ringGeo?.edge.dispose();
+  ringGeo = {
+    shadow: new THREE.CircleGeometry(r, lo ? 20 : 40),
+    edge: new THREE.RingGeometry(Math.max(0.1, r - 0.2), r, lo ? 24 : 48),
+    lo, r,
+  };
+  return ringGeo;
+}
 type Ring = { g: THREE.Group; cv: HTMLCanvasElement | null; tex: THREE.CanvasTexture | null; n: number };
 
 let C: Ctx | null = null;
@@ -33,20 +54,30 @@ let cur: SkyDropState | null = null;
 let allowed = false;
 const rings = new Map<number, Ring>();
 const falls = new Map<number, THREE.Object3D>();
+/** 空中那條魚的魚種（收回池子時用） */
+const fallSp = new Map<number, string>();
 /** 已經送過接魚的那幾條（一條只送一次） */
 const sent = new Set<number>();
 
-function disposeObj(o: THREE.Object3D) {
-  o.removeFromParent();
-  o.traverse(x => {
-    const m = x as THREE.Mesh;
-    // 魚的幾何／材質是共用快取，不能丟；只丟圈自己建的
-    if (m.userData?.own) {
-      m.geometry?.dispose();
-      const mat = m.material as THREE.Material & { map?: THREE.Texture | null };
-      mat?.map?.dispose(); mat?.dispose();
-    }
-  });
+function detach(o: THREE.Object3D) { o.removeFromParent(); }
+function releaseRing(r: Ring) {
+  detach(r.g);
+  if (ringPool.length < POOL_MAX) ringPool.push(r);
+  else { r.tex?.dispose(); (r.g.children.find(c => (c as THREE.Sprite).isSprite) as THREE.Sprite | undefined)?.material.dispose(); }
+}
+function releaseFish(sp: string, o: THREE.Object3D) {
+  detach(o);
+  const pool = fishPool.get(sp) ?? [];
+  if (pool.length < POOL_MAX) { pool.push(o); fishPool.set(sp, pool); }
+}
+/** 離開廣場：池子裡的東西才真的丟掉（魚的幾何／材質是共用快取，不能丟；Sprite 的幾何是 three 共用的，也不能丟） */
+function dropPools() {
+  for (const r of ringPool) { r.tex?.dispose(); (r.g.children.find(c => (c as THREE.Sprite).isSprite) as THREE.Sprite | undefined)?.material.dispose(); }
+  ringPool.length = 0;
+  fishPool.clear();
+  ringGeo?.shadow.dispose(); ringGeo?.edge.dispose(); ringGeo = null;
+  for (const m of ringMats) m.dispose();
+  ringMats.length = 0;
 }
 
 function paintCount(r: Ring, n: number) {
@@ -62,10 +93,17 @@ function paintCount(r: Ring, n: number) {
 }
 
 function buildRing(x: number, z: number, ringR: number): Ring {
+  const lo = !!C?.lo?.();
+  const pooled = ringPool.pop();
+  if (pooled) { pooled.g.position.set(x, 0, z); pooled.n = -1; return pooled; }
+  const geo = ringGeos(lo, ringR);
   const g = new THREE.Group(); g.name = 'skyDropRing';
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(ringR, 40), new THREE.MeshBasicMaterial({ color: 0x0b1620, transparent: true, opacity: 0.32, depthWrite: false }));
+  const sm = new THREE.MeshBasicMaterial({ color: 0x0b1620, transparent: true, opacity: 0.32, depthWrite: false });
+  const em = new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  ringMats.push(sm, em);
+  const shadow = new THREE.Mesh(geo.shadow, sm);
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = PB.waterY + 0.05; shadow.renderOrder = 3; shadow.userData.own = true;
-  const edge = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.1, ringR - 0.2), ringR, 48), new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+  const edge = new THREE.Mesh(geo.edge, em);
   edge.rotation.x = -Math.PI / 2; edge.position.y = PB.waterY + 0.06; edge.renderOrder = 4; edge.userData.own = true;
   g.add(shadow, edge);
   let cv: HTMLCanvasElement | null = null, tex: THREE.CanvasTexture | null = null;
@@ -73,7 +111,7 @@ function buildRing(x: number, z: number, ringR: number): Ring {
     cv = document.createElement('canvas'); cv.width = cv.height = 64;
     tex = new THREE.CanvasTexture(cv);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-    sp.scale.set(2.4, 2.4, 1); sp.position.y = PB.waterY + 2.6; sp.userData.own = true;
+    sp.scale.set(2.4, 2.4, 1); sp.position.y = PB.waterY + 2.6;
     g.add(sp);
   }
   g.position.set(x, 0, z);
@@ -81,39 +119,40 @@ function buildRing(x: number, z: number, ringR: number): Ring {
 }
 
 function clearAll() {
-  for (const r of rings.values()) disposeObj(r.g);
+  for (const r of rings.values()) releaseRing(r);
   rings.clear();
-  for (const f of falls.values()) disposeObj(f);
-  falls.clear();
+  for (const [id, f] of falls) releaseFish(fallSp.get(id) ?? '', f);
+  falls.clear(); fallSp.clear();
 }
 
 export function openSkyDropView(ctx: Ctx) {
   closeSkyDropView();
-  C = ctx; cur = null; allowed = false; sent.clear();
+  C = ctx; cur = null; allowed = false; sent.clear(); splashed.clear();
 }
 export function closeSkyDropView() {
   clearAll();
+  dropPools();
   C = null; cur = null; allowed = false; sent.clear();
 }
 
 /** 進場／重連：只更新畫面，不放公告 */
 export function onSkyDropState(d: SkyDropState | null, ok: boolean) {
   allowed = ok;
-  if (!d || cur?.id !== d.id) { clearAll(); sent.clear(); }
+  if (!d || cur?.id !== d.id) { clearAll(); sent.clear(); splashed.clear(); }
   cur = d;
 }
 export function onSkyDropEvt(e: SkyDropEvt) {
   if (!C) return;
   const before = cur?.id;
   cur = applySkyEvt(cur, e.type, e.drop, e.fishId, e.by);
-  if (cur?.id !== before) { clearAll(); sent.clear(); }
+  if (cur?.id !== before) { clearAll(); sent.clear(); splashed.clear(); }
   if (e.type === 'warn' && e.drop) toastTop(skyWarnMsg(e.drop), 5);
   else if (e.type === 'start' && e.drop) toastTop(skyStartMsg(e.drop, !!C.myBoat()), 4);
   else if (e.type === 'end') { clearAll(); toastTop(skyEndMsg(e.reason), 3); }
   else if (e.type === 'caught') {
     // 被接走：圈和空中的魚立刻收掉
-    const r = rings.get(e.fishId); if (r) { disposeObj(r.g); rings.delete(e.fishId); }
-    const f = falls.get(e.fishId); if (f) { disposeObj(f); falls.delete(e.fishId); }
+    const r = rings.get(e.fishId); if (r) { releaseRing(r); rings.delete(e.fishId); }
+    const f = falls.get(e.fishId); if (f) { releaseFish(fallSp.get(e.fishId) ?? '', f); falls.delete(e.fishId); fallSp.delete(e.fishId); }
   }
 }
 
@@ -130,6 +169,8 @@ async function claim(fishId: number, b: SkyBoat) {
 }
 
 let shoreHintAt = 0;
+/** 省電模式：已經濺過水花的那幾條（不畫空中的魚，落地時補一下水花） */
+const splashed = new Set<number>();
 /** 每幀：圈／倒數／掉落／接魚；時間到就全部收掉（結束事件晚到也一樣） */
 export function tickSkyDropView(_dt: number, now = Date.now()) {
   if (!C) return;
@@ -143,42 +184,49 @@ export function tickSkyDropView(_dt: number, now = Date.now()) {
     let r = rings.get(f.id);
     if (on && !r) { r = buildRing(f.x, f.z, d.ringR); C.scene.add(r.g); rings.set(f.id, r); }
     if (r) {
-      if (!on) { disposeObj(r.g); rings.delete(f.id); }
+      if (!on) { releaseRing(r); rings.delete(f.id); }
       else paintCount(r, Math.max(1, skyCountdown(f, now)));
     }
     // 空中掉下來的魚
-    const u = f.state === 'wait' ? skyFallU(f, now) : -1;
+    const u = f.state === 'wait' && !C.lo?.() ? skyFallU(f, now) : -1;
     let m = falls.get(f.id);
     if (u >= 0 && !m) {
-      const mesh = makeFishMesh(f.sp);
-      if (mesh) {
-        const holder = new THREE.Group(); holder.name = 'skyDropFish';
-        mesh.scale.setScalar(2.2); mesh.rotation.z = Math.PI / 2;
-        holder.add(mesh); holder.position.set(f.x, skyFallY(0), f.z);
-        C.scene.add(holder); falls.set(f.id, holder); m = holder;
+      const pooled = fishPool.get(f.sp)?.pop();
+      if (pooled) m = pooled;
+      else {
+        const mesh = makeFishMesh(f.sp);
+        if (mesh) {
+          const holder = new THREE.Group(); holder.name = 'skyDropFish';
+          mesh.scale.setScalar(2.2); mesh.rotation.z = Math.PI / 2;
+          holder.add(mesh); m = holder;
+        }
       }
+      if (m) { m.position.set(f.x, skyFallY(0), f.z); C.scene.add(m); falls.set(f.id, m); fallSp.set(f.id, f.sp); }
     }
     if (m) {
       if (u < 0) {
-        disposeObj(m); falls.delete(f.id);
+        releaseFish(f.sp, m); falls.delete(f.id); fallSp.delete(f.id);
         if (f.state !== 'caught') C.splash?.(f.x, f.z, 1.2);
       } else m.position.y = skyFallY(u);
+    } else if (C.lo?.() && u < 0 && f.state === 'wait' && now > f.landAt && now <= f.landAt + 250 && !splashed.has(f.id)) {
+      splashed.add(f.id); C.splash?.(f.x, f.z, 1.2);
     }
   }
   // 接魚：船身碰到圈就送一次
-  const pick = skyClaimPick(d, now, b, sent);
-  if (pick && b) { sent.add(pick.id); void claim(pick.id, b); }
+  if (b) for (const pick of skyClaimPicks(d, now, b, sent)) { sent.add(pick.id); void claim(pick.id, b); }
   // 岸上的人：圈出現時提示開船（30 秒最多一次）
   if (!b && rings.size && now - shoreHintAt > 30_000) { shoreHintAt = now; toast(SKY_SHORE_HINT, '#ffd27a', 2); }
 }
 
 /** 頂端細條那一段（給 surgeView）；沒有＝null */
 export function skyHudNow(now = Date.now()) { return skyHudSeg(cur, now); }
-/** 雷達要標的落點（給 plazaRacks）：下一條一定標，15 秒內的全部標；被接走／落海的立刻不見 */
+/** 雷達要標的落點（給 plazaRacks）：下一批一定標，15 秒內的全部標，最多 8 個；被接走／落海的立刻不見 */
 export function skyRadarNow(now = Date.now()): SkyRadarDrop[] {
   if (cur) skyExpire(cur, now);
   return skyRadarDrops(cur, now);
 }
 export const skyDropAllowed = () => allowed;
 export const skyDropNow = () => cur;
+/** 除錯／測試：目前畫面上的圈、空中的魚、池子裡的數量 */
+export const skyDropDbg = () => ({ rings: rings.size, falls: falls.size, ringPool: ringPool.length, fishPool: [...fishPool.values()].reduce((n, a) => n + a.length, 0) });
 export const SKY_DROP_RING_MS = SKY_DROP.ringShowMs;

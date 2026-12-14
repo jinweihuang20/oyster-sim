@@ -19,6 +19,8 @@ export const SKY_DROP = {
   ringR: 4,
   /** 魚從多高掉下來 */
   fallH: 26,
+  /** 雷達最多標幾個落點（多的時候只留最快落地的這幾個） */
+  radarMax: 8,
 } as const;
 
 export type SkyFishState = 'wait' | 'caught' | 'miss';
@@ -138,35 +140,43 @@ export function skyRingHit(boat: { id?: number; x: number; z: number; h: number 
   return false;
 }
 /**
- * 這一幀要送接魚的那一條：落地後 claimLateMs 內、還沒送過、船身碰得到圈。
- * 沒坐船、都沒碰到＝null。一條只送一次（sent 記住已送過的 id）。
+ * 這一幀要送接魚的那幾條：落地後 claimLateMs 內、還沒送過、船身碰得到圈。每一條（各自的 id）各送一次接魚，
+ * 同一批同時落地的幾條也各自判斷。沒坐船＝空陣列。一條只送一次（sent 記住已送過的 id）。
  */
-export function skyClaimPick(d: SkyDropState | null, now: number, boat: { id?: number; x: number; z: number; h: number } | null, sent: ReadonlySet<number>): SkyFish | null {
-  if (!d || !boat) return null;
+export function skyClaimPicks(d: SkyDropState | null, now: number, boat: { id?: number; x: number; z: number; h: number } | null, sent: ReadonlySet<number>): SkyFish[] {
+  if (!d || !boat) return [];
+  const out: SkyFish[] = [];
   for (const f of d.fish) {
     if (f.state !== 'wait' || sent.has(f.id)) continue;
     if (now < f.landAt || now > f.landAt + SKY_DROP.claimLateMs) continue;
-    if (skyRingHit(boat, f.x, f.z, d.ringR)) return f;
+    if (skyRingHit(boat, f.x, f.z, d.ringR)) out.push(f);
   }
-  return null;
+  return out;
+}
+/** 舊介面：只拿第一條（沒有＝null） */
+export function skyClaimPick(d: SkyDropState | null, now: number, boat: { id?: number; x: number; z: number; h: number } | null, sent: ReadonlySet<number>): SkyFish | null {
+  return skyClaimPicks(d, now, boat, sent)[0] ?? null;
 }
 
 /** 雷達上的落點：x／z＝世界座標；secs＝離落地幾秒（無條件進位）；next＝最近的那一條 */
 export type SkyRadarDrop = { id: number; x: number; z: number; secs: number; next: boolean };
 /**
  * 要標在雷達上的落點：還沒落地、還沒被接走的，落地前 radarLeadMs（15 秒）內的全部；
- * 最近的那一條不管多久都標（至少看得到下一個落點）。預告中（還沒開始）也一樣標。
+ * 最近的那一批不管多久都標（至少看得到下一批落點；同一批同時落地的都算「下一批」）。預告中（還沒開始）也一樣標。
+ * 最多 maxN 個：超過就只留最快落地的 maxN 個（同一批不會被切開太多，照落地時間排序）。
  */
-export function skyRadarDrops(d: SkyDropState | null, now: number, leadMs: number = SKY_DROP.radarLeadMs): SkyRadarDrop[] {
+export function skyRadarDrops(d: SkyDropState | null, now: number, leadMs: number = SKY_DROP.radarLeadMs, maxN: number = SKY_DROP.radarMax): SkyRadarDrop[] {
   if (!d || now >= d.endAt) return [];
   const out: SkyRadarDrop[] = [];
+  let firstAt = -1;
   for (const f of d.fish) {
     if (f.state !== 'wait' || f.landAt < now) continue;
-    const first = out.length === 0;
-    if (!first && f.landAt - now > leadMs) break;
-    out.push({ id: f.id, x: f.x, z: f.z, secs: Math.max(0, Math.ceil((f.landAt - now) / 1000)), next: first });
+    if (firstAt < 0) firstAt = f.landAt;
+    const next = f.landAt === firstAt;
+    if (!next && f.landAt - now > leadMs) break;
+    out.push({ id: f.id, x: f.x, z: f.z, secs: Math.max(0, Math.ceil((f.landAt - now) / 1000)), next });
   }
-  return out;
+  return maxN > 0 && out.length > maxN ? out.slice(0, maxN) : out;
 }
 /**
  * 雷達標記樣式：只看剩幾秒（整數秒才變，不閃爍、不循環）。
