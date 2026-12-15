@@ -104,7 +104,7 @@ import { FISH, oysterLeft, taipeiDay } from './plaza/boats/fishLogic';
 import { surgeClockNow } from './plaza/boats/fishSurge';
 import { refreshSurgeNote, surgeNoteRefreshTimes } from './plaza/boats/surgeNote';
 import { openPlazaFireworks, closePlazaFireworks, tickPlazaFireworks } from './plaza/fireworks/plazaFireworks';
-import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, fishInviteBusy, plazaBoatsLook, plazaBoatsLookYaw, plazaBoatsChaseCam, plazaBoatsFpCam, plazaFishFp, plazaFishFpVm } from './plaza/boats/plazaBoats';
+import { plazaSwimBack, openPlazaBoats, closePlazaBoats, tickPlazaBoats, plazaBoatsActive, plazaFishBlocksWalk, plazaBoatsMode, plazaBoatsKey, plazaBoatsKeyUp, plazaBoatsCam, plazaBoatsSway, plazaBoatsNight, plazaBoatsFog, plazaBoatsChop, plazaBoatsDbg, plazaBoatsOpen, plazaFishPostPose, plazaFishing, fishInviteBusy, plazaBoatsLook, plazaBoatsLookYaw, plazaBoatsChaseCam, plazaBoatsFpCam, plazaFishFp, plazaFishFpVm } from './plaza/boats/plazaBoats';
 import { FP_PITCH, FP_VM_LAYER, fpPitchFromTp, fpPitchFromBoat } from './plaza/boats/fishFp';
 import { boatLookDrag, BOAT_LOOK, tiltLook, boatYawDrag, BOAT_YAW } from './plaza/boats/boatLook';
 import { PLAZA_LOOK, clampTpPitch, plazaTpOrbit, plazaCamFloorY } from './world/plazaLook';
@@ -4367,6 +4367,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => {
   walkKeys.delete(e.code);
+  if (e.code === 'KeyB') plazaBoatsKeyUp(e.code);
   if (e.code === 'Space') release();
   if (/Key[AD]|Arrow(Left|Right)/.test(e.code)) rotKey = 0;
   if (e.code === 'KeyE') stopSteal();

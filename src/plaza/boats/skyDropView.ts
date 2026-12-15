@@ -1,58 +1,71 @@
 /**
- * 巨物天降的畫面（skyDrop.ts 是純邏輯）：
- * - 空中：落地前 3 秒，巨物從約 60 公尺高的地方掉下來（緩慢翻滾、一小條尾跡），看得到真正的魚模型；
- *   離自己遠的用便宜材質、模型放大一點才看得清；碰到水面就收掉（沒被接走就濺水花）。一次性，不是持續動畫。
- * - 水面：落地前 5 秒起一個深色陰影，大小與深淺只靠魚的高度算出（越低越小越深，落地那一刻＝落點圈半徑）；只畫離自己 120 公尺內的。沒有倒數數字。
- * - 接魚：坐在船上、落地那一刻船身碰到陰影範圍，就送 SkyDropClaim；成功走一般釣獲提示（plazaFish.fishSkyCatch），被別人先接到顯示「被搶走了」
- * - 頂端細條：跟魚群湧現同一條（surgeView 取 skyHudNow）；雷達：plazaRacks 透過 skyRadarNow() 拿接下來的落點
- * 物件池：陰影、掉落的魚（依魚種）用完收回池子重複用；離開廣場才釋放。舊伺服器沒有這些事件就什麼都不會出現。
+ * 搶巨物的畫面（skyDrop.ts 是純邏輯）：
+ * - 落下：沿用原本的落下畫面（約 60 m 高、3 秒、翻滾、柔邊橢圓陰影）
+ * - 浮在海面：魚浮在水面；掙扎預兆時魚身變亮、水花變大（一次性提示，不做循環動畫）
+ * - 護送：魚放在載魚船的甲板上
+ * - 交貨圈：海面上的靜態圈
+ * - HUD：自己的進度條、「拉」按鈕（按住；鍵盤 B 也可以）；附近其他拉魚的人的進度條在他們船上方
+ * 物件都重複使用；離開廣場才釋放。
  */
 import * as THREE from 'three';
 import { toast, toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
 import type { BoatNet, SkyDropEvt } from './boatNet';
 import { fishGeometry, isPhotoFish, makeFishMesh } from './fishModel';
-import { fishSkyCatch, FISH_CLIENT_V } from './plazaFish';
+import { fishSkyCatch } from './plazaFish';
 import {
-  SKY_DROP, SKY_SHORE_HINT, applySkyEvt, skyClaimErrText, skyClaimPicks, skyEndMsg, skyExpire, skyFallPose, skyFishAirborne, skyFishScale,
-  skyHudSeg, skyIsFar, skyPhaseAt, skyPrune, skyRadarDrops, skyShadow, skyShadowInView, skyShadowSize, skyStartMsg, skyWarnMsg, type SkyDropState, type SkyFish, type SkyRadarDrop,
+  SKY_DROP, SKY_SHORE_HINT, applySkyEvt, skyCanPull, skyDeliveredMsg, skyEndMsg, skyFallFishOf, skyFallPose, skyFishAirborne, skyFishScale,
+  skyHudSeg, skyIsFar, skyMyProgress, skyOtherPulls, skyPhaseAt, skyPullBtnVisible, skyPullErrText, skyRadarMarks, skyShadow, skyShadowInView, skyShadowSize,
+  skyStartMsg, skyStruggleText, skyUpdMsg, skyWarnMsg, type SkyDropState, type SkyFallFish, type SkyRadarMark,
 } from './skyDrop';
 
-export type SkyBoat = { id: number; x: number; z: number; h: number };
+export type SkyBoat = { id: number; x: number; z: number; h: number; v?: number };
 type Ctx = {
   scene: THREE.Scene;
   net: () => BoatNet | null;
-  /** 自己坐的船（沒坐船＝null） */
   myBoat: () => SkyBoat | null;
   splash?: (x: number, z: number, k: number) => void;
-  /** 手機／省電：空中的魚最多 8 條、一律用便宜材質、沒有尾跡（仍然畫出來） */
   lo?: () => boolean;
-  /** 自己現在的位置（船上＝船、岸上＝人）；用來決定畫不畫陰影、魚用哪種材質 */
   pos?: () => { x: number; z: number } | null;
+  root?: () => HTMLElement | null;
+  myConn?: () => string;
+  boats?: () => readonly { id: number; x: number; z: number; h: number; y?: number }[];
+  camera?: () => THREE.Camera | null;
+  /** 撞到時震一下 */
+  shake?: () => void;
 };
-type Shadow = { m: THREE.Mesh; mat: THREE.MeshBasicMaterial };
-/** 每種魚的模型身長（公尺）＝模型全長 1 × 畫面放大倍率；量過就記著 */
-const lenCache = new Map<string, number>();
 type Fall = { holder: THREE.Group; tumble: THREE.Group; mesh: THREE.Mesh; trail: THREE.Mesh; sp: string; far: boolean; photo: boolean; mat0: THREE.Material | THREE.Material[] };
 
 let C: Ctx | null = null;
 let cur: SkyDropState | null = null;
 let allowed = false;
-const shadows = new Map<number, Shadow>();
-const falls = new Map<number, Fall>();
-/** 已經送過接魚的那幾條（一條只送一次） */
-const sent = new Set<number>();
-
-/**
- * 物件池：陰影、掉下來的魚（依魚種）用完收回池子重複用，不每次新建／丟掉，
- * 30 分鐘的活動（約 1200 條）也不會一直累積。池子大小只跟同時出現的數量有關。
- */
-const shadowPool: Shadow[] = [];
-const fishPool = new Map<string, Fall[]>();
-const POOL_MAX = 24;
+let shadow: { m: THREE.Mesh; mat: THREE.MeshBasicMaterial } | null = null;
+let fall: Fall | null = null;
+let floatFish: { holder: THREE.Group; mesh: THREE.Mesh; sp: string } | null = null;
+let deckFish: { holder: THREE.Group; mesh: THREE.Mesh; sp: string } | null = null;
+let goal: THREE.Mesh | null = null;
+let splashedLand = -1;
 let shadowGeo: THREE.PlaneGeometry | null = null;
 let shadowTex: THREE.DataTexture | null = null;
-/** 陰影貼圖：中心最深、往外柔和淡出到透明，沒有硬邊 */
+let goalGeo: THREE.RingGeometry | null = null;
+let farMat: THREE.MeshBasicMaterial | null = null;
+let trailGeo: THREE.BoxGeometry | null = null;
+let trailMat: THREE.MeshBasicMaterial | null = null;
+const lenCache = new Map<string, number>();
+
+// HUD
+let hud: HTMLDivElement | null = null;
+let barWrap: HTMLDivElement | null = null;
+let barFill: HTMLDivElement | null = null;
+let hintEl: HTMLDivElement | null = null;
+let pullBtn: HTMLButtonElement | null = null;
+let held = false;
+let lastHoldSend = 0;
+const otherBars = new Map<number, HTMLDivElement>();
+
+const lo = () => !!C?.lo?.();
+const me = () => C?.myConn?.() ?? '';
+
 function softShadowTex(): THREE.DataTexture {
   if (shadowTex) return shadowTex;
   const N = 64, data = new Uint8Array(N * N * 4);
@@ -68,7 +81,6 @@ function softShadowTex(): THREE.DataTexture {
   shadowTex.needsUpdate = true;
   return shadowTex;
 }
-/** 這種魚畫出來的身長（公尺）：模型全長（正規化成 1）× 掉落時的放大倍率 */
 function fishLenOf(sp: string, scale: number): number {
   let l = lenCache.get(sp);
   if (l === undefined) {
@@ -81,35 +93,7 @@ function fishLenOf(sp: string, scale: number): number {
   }
   return l * scale;
 }
-let farMat: THREE.MeshBasicMaterial | null = null;
-let trailGeo: THREE.BoxGeometry | null = null;
-let trailMat: THREE.MeshBasicMaterial | null = null;
-
-function detach(o: THREE.Object3D) { o.removeFromParent(); }
-const lo = () => !!C?.lo?.();
-const maxFalls = () => (lo() ? SKY_DROP.maxFallsLo : SKY_DROP.maxFalls);
-
-function takeShadow(x: number, z: number): Shadow {
-  const p = shadowPool.pop();
-  const sh = p ?? (() => {
-    // 平面在 XY，長軸沿 X；rotation.x＝-90° 後貼平水面，rotation.z 轉方向
-    shadowGeo ??= new THREE.PlaneGeometry(2, 2);
-    const mat = new THREE.MeshBasicMaterial({ map: softShadowTex(), transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const m = new THREE.Mesh(shadowGeo, mat);
-    m.rotation.x = -Math.PI / 2; m.position.y = PB.waterY + 0.04; m.renderOrder = 3;
-    return { m, mat };
-  })();
-  sh.m.position.x = x; sh.m.position.z = z;
-  return sh;
-}
-function releaseShadow(sh: Shadow) {
-  detach(sh.m);
-  if (shadowPool.length < POOL_MAX) shadowPool.push(sh);
-  else sh.mat.dispose();
-}
-function takeFall(sp: string): Fall | null {
-  const p = fishPool.get(sp)?.pop();
-  if (p) return p;
+function makeFall(sp: string): Fall | null {
   const mesh = makeFishMesh(sp);
   if (!mesh) return null;
   trailGeo ??= new THREE.BoxGeometry(0.35, 1, 0.35);
@@ -121,166 +105,281 @@ function takeFall(sp: string): Fall | null {
   holder.add(tumble, trail);
   return { holder, tumble, mesh, trail, sp, far: false, photo: isPhotoFish(sp), mat0: mesh.material };
 }
-function releaseFall(id: number, f: Fall) {
-  detach(f.holder);
-  falls.delete(id);
-  // 收回池子前還原成原本的材質
-  if (f.far) { f.mesh.material = f.mat0; f.far = false; }
-  const pool = fishPool.get(f.sp) ?? [];
-  if (pool.length < POOL_MAX) { pool.push(f); fishPool.set(f.sp, pool); }
+function makeFlat(sp: string): { holder: THREE.Group; mesh: THREE.Mesh; sp: string } | null {
+  const mesh = makeFishMesh(sp);
+  if (!mesh) return null;
+  // 材質是共用的：複製一份，掙扎時變亮才不會影響其他魚
+  if (!Array.isArray(mesh.material)) mesh.material = mesh.material.clone();
+  const holder = new THREE.Group(); holder.add(mesh); holder.name = 'skyCtfFish';
+  return { holder, mesh, sp };
 }
-function releaseAll() {
-  for (const sh of shadows.values()) releaseShadow(sh);
-  shadows.clear();
-  for (const [id, f] of [...falls]) releaseFall(id, f);
+function clearObjs() {
+  shadow?.m.removeFromParent();
+  fall?.holder.removeFromParent(); fall = null;
+  floatFish?.holder.removeFromParent(); floatFish = null;
+  deckFish?.holder.removeFromParent(); deckFish = null;
+  goal?.removeFromParent();
 }
-/** 離開廣場：池子裡的東西才真的丟掉（魚的幾何／原材質是共用快取，不能丟） */
-function dropPools() {
-  for (const sh of shadowPool) sh.mat.dispose();
-  shadowPool.length = 0;
-  fishPool.clear();
-  shadowGeo?.dispose(); shadowGeo = null;
-  shadowTex?.dispose(); shadowTex = null; lenCache.clear();
-  farMat?.dispose(); farMat = null;
-  trailGeo?.dispose(); trailGeo = null;
-  trailMat?.dispose(); trailMat = null;
+function ensureShadow(): { m: THREE.Mesh; mat: THREE.MeshBasicMaterial } {
+  if (shadow) return shadow;
+  shadowGeo ??= new THREE.PlaneGeometry(2, 2);
+  const mat = new THREE.MeshBasicMaterial({ map: softShadowTex(), transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const m = new THREE.Mesh(shadowGeo, mat);
+  m.rotation.x = -Math.PI / 2; m.position.y = PB.waterY + 0.04; m.renderOrder = 3;
+  shadow = { m, mat };
+  return shadow;
+}
+function ensureGoal(d: SkyDropState) {
+  if (!goal) {
+    goalGeo ??= new THREE.RingGeometry(0.9, 1, 48);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x4fe0a0, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    goal = new THREE.Mesh(goalGeo, mat);
+    goal.rotation.x = -Math.PI / 2; goal.position.y = PB.waterY + 0.05; goal.renderOrder = 3;
+  }
+  goal.position.x = d.goalX; goal.position.z = d.goalZ; goal.scale.set(d.goalR, d.goalR, 1);
+}
+
+// ---- HUD ----
+function ensureHud() {
+  if (hud || typeof document === 'undefined') return;
+  const root = C?.root?.() ?? document.body;
+  hud = document.createElement('div'); hud.id = 'skyCtfHud';
+  hud.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sa-bottom,0px) + 150px);display:none;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:6;font:600 14px sans-serif;color:#fff';
+  hintEl = document.createElement('div'); hintEl.style.cssText = 'padding:3px 10px;border-radius:10px;background:rgba(12,22,36,.72);display:none';
+  barWrap = document.createElement('div'); barWrap.style.cssText = 'width:180px;height:14px;border-radius:7px;background:rgba(12,22,36,.72);border:2px solid rgba(255,255,255,.8);overflow:hidden;display:none';
+  barFill = document.createElement('div'); barFill.style.cssText = 'height:100%;width:0%;background:#ffb13b';
+  barWrap.appendChild(barFill);
+  pullBtn = document.createElement('button'); pullBtn.type = 'button'; pullBtn.id = 'skyPullBtn';
+  pullBtn.innerHTML = '<span>拉</span><span class="key"> (B)</span>';
+  pullBtn.style.cssText = 'pointer-events:auto;min-width:var(--pz-act-w,102px);height:var(--pz-act-h,50px);border-radius:16px;border:2px solid #fff;background:#e8832a;color:#fff;font:700 20px sans-serif;display:none;touch-action:none';
+  pullBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); setHeld(true); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) pullBtn.addEventListener(ev, () => setHeld(false));
+  pullBtn.addEventListener('contextmenu', e => e.preventDefault());
+  hud.append(hintEl, barWrap, pullBtn);
+  root.appendChild(hud);
+}
+function removeHud() {
+  hud?.remove(); hud = null; barWrap = null; barFill = null; hintEl = null; pullBtn = null;
+  for (const b of otherBars.values()) b.remove();
+  otherBars.clear();
+}
+function sendPull(on: boolean) {
+  const n = C?.net(); if (!n) return;
+  void n.skyDropPull(on, SKY_DROP.ver).then(r => { if (!r.ok && on) { const m = skyPullErrText(r.err); if (m) toast(m, '#ffb08a', 1.8); held = false; } });
+}
+function setHeld(on: boolean) {
+  if (on === held) return;
+  if (on) {
+    const b = C?.myBoat() ?? null;
+    if (!skyCanPull(cur, b)) { if (cur?.stage === 'float' && !b) toast(SKY_SHORE_HINT, '#ffd27a', 1.8); return; }
+  }
+  held = on; lastHoldSend = Date.now();
+  sendPull(on);
+}
+/** 鍵盤 B 按下／放開（plazaBoats 轉過來） */
+export function skyPullKey(down: boolean): boolean {
+  if (!C || !cur || cur.stage !== 'float') return false;
+  if (!down) { if (held) setHeld(false); return held || true; }
+  if (!skyPullBtnVisible(cur, C.myBoat())) return false;
+  setHeld(true);
+  return true;
+}
+
+const _e = new THREE.Euler(), _v = new THREE.Vector3();
+function shadowDir(f: SkyFallFish, now: number): number {
+  const p = skyFallPose(f, now);
+  _e.set(p.pitch, p.yaw, p.roll, 'XYZ');
+  _v.set(0, 1, 0).applyEuler(_e);
+  if (Math.hypot(_v.x, _v.z) < 0.25) return p.yaw;
+  return Math.atan2(-_v.z, _v.x);
 }
 
 export function openSkyDropView(ctx: Ctx) {
   closeSkyDropView();
-  C = ctx; cur = null; allowed = false; sent.clear();
+  C = ctx; cur = null; allowed = false; held = false;
 }
 export function closeSkyDropView() {
-  releaseAll();
-  dropPools();
-  C = null; cur = null; allowed = false; sent.clear();
+  if (held) sendPull(false);
+  clearObjs();
+  shadow?.mat.dispose(); shadow = null;
+  if (goal) (goal.material as THREE.Material).dispose();
+  goal = null;
+  shadowGeo?.dispose(); shadowGeo = null; shadowTex?.dispose(); shadowTex = null;
+  goalGeo?.dispose(); goalGeo = null;
+  farMat?.dispose(); farMat = null; trailGeo?.dispose(); trailGeo = null; trailMat?.dispose(); trailMat = null;
+  lenCache.clear();
+  removeHud();
+  C = null; cur = null; allowed = false; held = false;
 }
 
-/** 進場／重連：只更新畫面，不放公告 */
 export function onSkyDropState(d: SkyDropState | null, ok: boolean) {
   allowed = ok;
-  if (!d || cur?.id !== d.id) { releaseAll(); sent.clear(); }
+  if (!d || cur?.id !== d.id) clearObjs();
   cur = d;
 }
 export function onSkyDropEvt(e: SkyDropEvt) {
   if (!C) return;
   const before = cur?.id;
-  cur = applySkyEvt(cur, e.type, e.drop, e.fishId, e.by);
-  if (cur?.id !== before) { releaseAll(); sent.clear(); }
-  if (e.type === 'warn' && e.drop) toastTop(skyWarnMsg(e.drop), 5);
-  else if (e.type === 'start' && e.drop) toastTop(skyStartMsg(e.drop, !!C.myBoat()), 4);
-  else if (e.type === 'end') { releaseAll(); toastTop(skyEndMsg(e.reason), 3); }
-  else if (e.type === 'caught') {
-    // 被接走：陰影和空中的魚立刻收掉
-    const sh = shadows.get(e.fishId); if (sh) { releaseShadow(sh); shadows.delete(e.fishId); }
-    const f = falls.get(e.fishId); if (f) releaseFall(e.fishId, f);
+  cur = applySkyEvt(cur, e.type, e.drop);
+  if (cur?.id !== before) clearObjs();
+  const onBoat = !!C.myBoat();
+  if (e.type === 'warn' && e.drop) toastTop(skyWarnMsg(e.drop, onBoat), 5);
+  else if (e.type === 'start' && e.drop) toastTop(skyStartMsg(e.drop, onBoat), 4);
+  else if (e.type === 'end') { clearObjs(); if (held) { held = false; } toastTop(skyEndMsg(e.reason), 3); }
+  else if (e.type === 'upd') {
+    const m = skyUpdMsg(e.kind, e.by, onBoat, !!e.connId && e.connId === me());
+    if (m) toastTop(m, 3);
+    if (e.kind === 'land') { splashedLand = cur?.fishId ?? -1; if (!C.pos || Math.hypot((cur?.x ?? 0) - (C.pos()?.x ?? 0), (cur?.z ?? 0) - (C.pos()?.z ?? 0)) < 200) C.splash?.(cur?.x ?? 0, cur?.z ?? 0, 1.6); }
+    if (e.kind === 'strugglewarn' && cur) C.splash?.(cur.x, cur.z, 1.2);
+    if (e.kind === 'struggle' && cur) C.splash?.(cur.x, cur.z, 2.2);
+    if (e.kind !== 'sync' && held && cur?.stage !== 'float') held = false;
+  } else if (e.type === 'hit') {
+    C.splash?.(e.x, e.z, 1.8);
+    const b = C.myBoat();
+    if (b && (b.id === e.boatA || b.id === e.boatB)) { C.shake?.(); toast(e.kind === 'carrier' ? '被撞了！巨物掉回海裡' : '被撞了！進度歸零', '#ffb08a', 2); }
   }
 }
-
-async function claim(fishId: number, b: SkyBoat) {
-  const n = C?.net(); if (!n) return;
-  const r = await n.skyDropClaim(fishId, b.x, b.z, FISH_CLIENT_V);
-  if (r.ok) {
-    const f = cur?.fish.find(q => q.id === fishId); if (f) f.state = 'caught';
-    fishSkyCatch(r.raw);
-    return;
-  }
-  const m = skyClaimErrText(r.err);
-  if (m) toast(m, '#ffb08a', 1.8);
-}
-
-/**
- * 陰影長軸的方向（繞 Y 轉的角度）：魚的長軸（模型沿 X，掉落時 mesh 轉了 90° 變成沿 tumble 的 Y）經過翻滾後，投影到水面的方向。
- * 幾乎垂直落下、投影太短時，改用 yaw 當方向。
- */
-const _e = new THREE.Euler(), _v = new THREE.Vector3();
-function shadowDir(f: SkyFish, now: number): number {
-  const p = skyFallPose(f, now);
-  _e.set(p.pitch, p.yaw, p.roll, 'XYZ');
-  _v.set(0, 1, 0).applyEuler(_e);
-  if (Math.hypot(_v.x, _v.z) < 0.25) return p.yaw;
-  // 平面 rotation.x=-90° 後，平面的 +X 仍是世界 +X；繞 Y 轉 θ 讓 +X 指向 (cosθ, 0, -sinθ)
-  return Math.atan2(-_v.z, _v.x);
+/** 交貨成功（SkyDropDelivered）：全場公告；自己交貨的話走一般釣獲提示 */
+export function onSkyDelivered(x: { connId: string; by: string; name: string; raw: any }) {
+  if (!C) return;
+  toastTop(skyDeliveredMsg(x.by, x.name), 4);
+  if (x.connId && x.connId === me()) fishSkyCatch(x.raw);
 }
 
 let shoreHintAt = 0;
-/** 每幀：陰影／掉落的魚／接魚；時間到就全部收掉（結束事件晚到也一樣） */
 export function tickSkyDropView(_dt: number, now = Date.now()) {
   if (!C) return;
   const d = cur;
-  if (!d || skyPhaseAt(d, now) === 'over') { if (shadows.size || falls.size) releaseAll(); if (d) cur = null; return; }
-  skyExpire(d, now);
+  ensureHud();
+  if (!d || skyPhaseAt(d, now) === 'over') {
+    if (d) cur = null;
+    clearObjs();
+    if (hud) hud.style.display = 'none';
+    for (const b of otherBars.values()) b.style.display = 'none';
+    return;
+  }
   const b = C.myBoat();
-  const me = C.pos?.() ?? null;
-  const low = lo();
-  const cap = maxFalls();
-  for (const f of d.fish) {
-    // 水面陰影：大小與深淺由高度算出
-    const sd = skyShadow(f, now);
-    let sh = shadows.get(f.id);
-    if (sd.on && skyShadowInView(f, me)) {
-      if (!sh) { sh = takeShadow(f.x, f.z); C.scene.add(sh.m); shadows.set(f.id, sh); }
-      // 大小依這條魚畫出來的身長；方向沿魚的朝向在水面上的投影（還沒出現的魚用牠將要有的翻滾姿勢）
-      const dist = me ? Math.hypot(f.x - me.x, f.z - me.z) : 0;
-      const sz = skyShadowSize(fishLenOf(f.sp, skyFishScale(dist)), sd.size);
+  const pos = C.pos?.() ?? null;
+  const on = skyPhaseAt(d, now) === 'on';
+
+  // 交貨圈
+  if (on && d.stage !== 'idle') { ensureGoal(d); if (goal && !goal.parent) C.scene.add(goal); }
+  else goal?.removeFromParent();
+
+  // 落下
+  const ff = skyFallFishOf(d);
+  if (ff) {
+    const sd = skyShadow(ff, now);
+    if (sd.on && skyShadowInView(ff, pos)) {
+      const sh = ensureShadow();
+      if (!sh.m.parent) C.scene.add(sh.m);
+      sh.m.position.x = ff.x; sh.m.position.z = ff.z;
+      const dist = pos ? Math.hypot(ff.x - pos.x, ff.z - pos.z) : 0;
+      const sz = skyShadowSize(fishLenOf(ff.sp, skyFishScale(dist)), sd.size);
       sh.m.scale.set(sz.halfLong, sz.halfShort, 1);
       sh.mat.opacity = sd.alpha;
-      const dir = shadowDir(f, now);
-      sh.m.rotation.z = dir;
-    } else if (sh) { releaseShadow(sh); shadows.delete(f.id); }
-    // 空中掉下來的魚
-    let fl = falls.get(f.id);
-    if (skyFishAirborne(f, now)) {
-      if (!fl && falls.size < cap) {
-        fl = takeFall(f.sp) ?? undefined;
-        if (fl) { C.scene.add(fl.holder); falls.set(f.id, fl); }
+      sh.m.rotation.z = shadowDir(ff, now);
+    } else shadow?.m.removeFromParent();
+    if (skyFishAirborne(ff, now)) {
+      if (!fall || fall.sp !== ff.sp) { fall?.holder.removeFromParent(); fall = makeFall(ff.sp); if (fall) C.scene.add(fall.holder); }
+      if (fall) {
+        const pose = skyFallPose(ff, now);
+        const dist = pos ? Math.hypot(ff.x - pos.x, ff.z - pos.z) : 0;
+        fall.holder.position.set(ff.x, pose.y, ff.z);
+        fall.tumble.rotation.set(pose.pitch, pose.yaw, pose.roll);
+        fall.tumble.scale.setScalar(skyFishScale(dist));
+        const wantFar = !fall.photo && (lo() || skyIsFar(dist));
+        if (wantFar !== fall.far) { farMat ??= new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); fall.mesh.material = wantFar ? farMat : fall.mat0; fall.far = wantFar; }
+        fall.trail.visible = !lo();
+        if (!lo()) { fall.trail.scale.y = pose.trail; fall.trail.position.y = pose.trail / 2 + 0.8; }
       }
-      if (fl) {
-        const pose = skyFallPose(f, now);
-        const dist = me ? Math.hypot(f.x - me.x, f.z - me.z) : 0;
-        fl.holder.position.set(f.x, pose.y, f.z);
-        fl.tumble.rotation.set(pose.pitch, pose.yaw, pose.roll);
-        fl.tumble.scale.setScalar(skyFishScale(dist));
-        // 離得遠（或省電）改用便宜的不受光材質；照片魚（只有一種）不換
-        const wantFar = !fl.photo && (low || skyIsFar(dist));
-        if (wantFar !== fl.far) {
-          farMat ??= new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-          fl.mesh.material = wantFar ? farMat : fl.mat0; fl.far = wantFar;
-        }
-        fl.trail.visible = !low;
-        if (!low) { fl.trail.scale.y = pose.trail; fl.trail.position.y = pose.trail / 2 + 0.8; }
-      }
-    } else if (fl) {
-      releaseFall(f.id, fl);
-      // 沒被接走：掉進海裡濺水花（離自己太遠的不濺）
-      if (f.state !== 'caught' && (!me || Math.hypot(f.x - me.x, f.z - me.z) <= 150)) C.splash?.(f.x, f.z, 1.4);
+    } else fall?.holder.removeFromParent();
+  } else { shadow?.m.removeFromParent(); fall?.holder.removeFromParent(); }
+
+  // 浮在海面
+  if (d.stage === 'float') {
+    if (!floatFish || floatFish.sp !== d.sp) { floatFish?.holder.removeFromParent(); floatFish = makeFlat(d.sp); if (floatFish) C.scene.add(floatFish.holder); }
+    if (floatFish) {
+      floatFish.holder.position.set(d.x, PB.waterY + 0.25, d.z);
+      floatFish.holder.scale.setScalar(2.2);
+      // 掙扎預兆／掙扎：魚身變亮（換顏色，不做循環動畫）
+      const m = floatFish.mesh.material as THREE.MeshLambertMaterial;
+      if ('emissive' in m && m.emissive) m.emissive.setHex(d.struggle === 'on' ? 0xaa5500 : d.struggle === 'warn' ? 0x553300 : 0x000000);
     }
+  } else floatFish?.holder.removeFromParent();
+
+  // 護送：魚在載魚船甲板上
+  if (d.stage === 'carry') {
+    const cb = C.boats?.().find(q => q.id === d.carryBoat) ?? null;
+    if (cb) {
+      if (!deckFish || deckFish.sp !== d.sp) { deckFish?.holder.removeFromParent(); deckFish = makeFlat(d.sp); if (deckFish) C.scene.add(deckFish.holder); }
+      if (deckFish) { deckFish.holder.position.set(cb.x, PB.waterY + 0.9, cb.z); deckFish.holder.rotation.y = -cb.h; deckFish.holder.scale.setScalar(1.6); }
+    }
+  } else deckFish?.holder.removeFromParent();
+
+  // 按住保持
+  if (held) {
+    if (!skyCanPull(d, b)) { held = false; sendPull(false); }
+    else if (now - lastHoldSend >= SKY_DROP.holdSendMs) { lastHoldSend = now; sendPull(true); }
   }
-  // 結束很久的魚清掉；清單裡沒有的陰影／魚也收掉
-  if (skyPrune(d, now) > 0 || shadows.size + falls.size > d.fish.length) {
-    const ids = new Set(d.fish.map(q => q.id));
-    for (const [id, sh] of [...shadows]) if (!ids.has(id)) { releaseShadow(sh); shadows.delete(id); }
-    for (const [id, fl] of [...falls]) if (!ids.has(id)) releaseFall(id, fl);
+
+  // HUD
+  if (hud && pullBtn && barWrap && barFill && hintEl) {
+    const showBtn = skyPullBtnVisible(d, b);
+    const myP = skyMyProgress(d, me());
+    hud.style.display = on && d.stage === 'float' && (showBtn || myP > 0) ? 'flex' : 'none';
+    pullBtn.style.display = showBtn ? 'block' : 'none';
+    pullBtn.style.opacity = held ? '0.75' : '1';
+    barWrap.style.display = showBtn || myP > 0 ? 'block' : 'none';
+    barFill.style.width = Math.round(myP * 100) + '%';
+    const st = skyStruggleText(d);
+    hintEl.style.display = st && (showBtn || myP > 0) ? 'block' : 'none';
+    hintEl.textContent = st;
+    hintEl.style.background = d.struggle === 'none' ? 'rgba(12,22,36,.72)' : 'rgba(200,60,20,.85)';
   }
-  // 接魚：船身碰到陰影範圍就送一次（每條各自的 id）
-  if (b) for (const pick of skyClaimPicks(d, now, b, sent)) { sent.add(pick.id); void claim(pick.id, b); }
-  // 清掉已送過接魚、早就不在清單的 id
-  if (sent.size > 64) { const ids = new Set(d.fish.map(q => q.id)); for (const id of [...sent]) if (!ids.has(id)) sent.delete(id); }
-  // 岸上的人：陰影出現時提示開船（30 秒最多一次）
-  if (!b && shadows.size && now - shoreHintAt > 30_000) { shoreHintAt = now; toast(SKY_SHORE_HINT, '#ffd27a', 2); }
+  // 附近其他人的進度條
+  updateOtherBars(d, pos);
+  // 岸上的人：提示開船
+  if (on && !b && d.stage !== 'idle' && now - shoreHintAt > 30_000) { shoreHintAt = now; toast(SKY_SHORE_HINT, '#ffd27a', 2); }
 }
 
-/** 頂端細條那一段（給 surgeView）；沒有＝null */
+const _p = new THREE.Vector3();
+function updateOtherBars(d: SkyDropState, pos: { x: number; z: number } | null) {
+  const root = C?.root?.(); const cam = C?.camera?.();
+  const list = root && cam ? skyOtherPulls(d, me(), C?.boats?.() ?? [], pos) : [];
+  const seen = new Set<number>();
+  for (const o of list) {
+    const boat = C!.boats!().find(q => q.id === o.boat); if (!boat || !root || !cam) continue;
+    let el = otherBars.get(o.boat);
+    if (!el) {
+      el = document.createElement('div');
+      el.style.cssText = 'position:absolute;width:56px;height:8px;border-radius:4px;background:rgba(12,22,36,.7);border:1px solid #fff;overflow:hidden;pointer-events:none;z-index:5;transform:translate(-50%,-100%)';
+      el.appendChild(document.createElement('div'));
+      (el.firstChild as HTMLDivElement).style.cssText = 'height:100%;background:#5ad1ff';
+      root.appendChild(el); otherBars.set(o.boat, el);
+    }
+    _p.set(boat.x, PB.waterY + 4.2, boat.z).project(cam);
+    if (_p.z > 1) { el.style.display = 'none'; continue; }
+    const r = root.getBoundingClientRect();
+    el.style.display = 'block';
+    el.style.left = ((_p.x + 1) / 2 * r.width) + 'px';
+    el.style.top = ((1 - _p.y) / 2 * r.height) + 'px';
+    (el.firstChild as HTMLDivElement).style.width = Math.round(o.p * 100) + '%';
+    seen.add(o.boat);
+  }
+  for (const [id, el] of otherBars) if (!seen.has(id)) el.style.display = 'none';
+}
+
 export function skyHudNow(now = Date.now()) { return skyHudSeg(cur, now); }
-/** 雷達要標的落點（給 plazaRacks）：落地前 15 秒內、在雷達範圍內，最多 8 個（最快落地的）；被接走／落海的立刻不見 */
-export function skyRadarNow(boat: { x: number; z: number }, range: number, now = Date.now()): SkyRadarDrop[] {
-  if (cur) skyExpire(cur, now);
-  return skyRadarDrops(cur, now, boat, range);
+export function skyRadarNow(_boat: { x: number; z: number }, _range: number, now = Date.now()): SkyRadarMark[] {
+  const cb = cur && cur.stage === 'carry' ? C?.boats?.().find(q => q.id === cur!.carryBoat) ?? null : null;
+  return skyRadarMarks(cur, now, cb);
+}
+/** 自己載著魚時船速乘 0.8 */
+export function skyCarrySlowK(boatId: number): number {
+  return cur && cur.stage === 'carry' && cur.carryBoat === boatId && cur.carryConn === me() ? 0.8 : 1;
 }
 export const skyDropAllowed = () => allowed;
 export const skyDropNow = () => cur;
-/** 除錯／測試：目前畫面上的陰影、空中的魚、清單裡的魚、池子裡的數量 */
-export const skyDropDbg = () => ({
-  shadows: shadows.size, falls: falls.size, fish: cur?.fish.length ?? 0, shadowPool: shadowPool.length,
-  fishPool: [...fishPool.values()].reduce((n, a) => n + a.length, 0), sent: sent.size,
-});
+export const skyDropDbg = () => ({ stage: cur?.stage ?? '', held, goal: !!goal?.parent, float: !!floatFish?.holder.parent, fall: !!fall?.holder.parent });
+void splashedLand;

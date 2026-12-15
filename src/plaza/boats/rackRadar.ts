@@ -77,6 +77,8 @@ export type RadarMark = {
   /** 巨物天降落點：離落地幾秒、是不是下一條 */
   secs?: number;
   next?: boolean;
+  /** 搶巨物標記種類：drop／fish／carrier／goal */
+  sub?: string;
 };
 
 /** 開船雷達上的其他玩家（用本機已同步的位置，不另向伺服器要資料） */
@@ -121,10 +123,8 @@ export function buildRadarMarks(o: {
   }
   for (const d of o.skyDrops ?? []) {
     const loc = rackWorldToRadar(d.x - boat.x, d.z - boat.z, boat.h);
-    const dist = Math.hypot(loc.x, loc.y);
-    // 巨物天降落點只標雷達範圍內的（不貼邊）
-    if (dist > range) continue;
-    marks.push({ kind: 'skyDrop', x: loc.x, y: loc.y, dist, clamped: false, secs: d.secs, next: d.next });
+    // 搶巨物：不受雷達範圍限制，超出範圍貼在雷達邊緣指方向
+    marks.push({ kind: 'skyDrop', ...radarClamp(loc.x, loc.y, clampR), secs: d.secs, sub: d.kind });
   }
   if (o.players) {
     for (const p of o.players) {
@@ -260,6 +260,18 @@ export function paintRackRadar(
     ctx.lineWidth = Math.max(1, size * 0.012);
     ctx.strokeStyle = m.next ? 'rgba(255,255,255,0.95)' : 'rgba(12,22,36,0.8)';
     ctx.stroke();
+    // 搶巨物：交貨圈＝綠色空心圈、載魚船＝紅色方框、浮著的魚＝橘色點加白框
+    if (m.sub === 'goal') {
+      ctx.beginPath(); ctx.arc(x, y, Math.max(4, size * 0.06), 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1.5, size * 0.018); ctx.strokeStyle = 'rgba(80, 224, 160, 0.95)'; ctx.stroke();
+    } else if (m.sub === 'carrier') {
+      const q = Math.max(3.5, size * 0.045);
+      ctx.lineWidth = Math.max(1.5, size * 0.018); ctx.strokeStyle = 'rgba(255, 70, 70, 0.98)';
+      ctx.strokeRect(x - q, y - q, q * 2, q * 2);
+    } else if (m.sub === 'fish') {
+      ctx.lineWidth = Math.max(1.2, size * 0.014); ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.beginPath(); ctx.arc(x, y, r + 1.5, 0, Math.PI * 2); ctx.stroke();
+    }
   }
 
   for (const m of marks) {

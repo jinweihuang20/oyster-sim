@@ -46,7 +46,7 @@ import { decodeTackleTn } from './fishTackleSync';
 import { openFishTrophy, closeFishTrophy } from './fishTrophy';
 import { openWeighHoist, closeWeighHoist } from './weighHoist';
 import { openSurgeView, closeSurgeView, onSurgeState, onSurgeEvt, onSurgeNext, tickSurgeView, surgeRadars } from './surgeView';
-import { openSkyDropView, closeSkyDropView, onSkyDropState, onSkyDropEvt, tickSkyDropView, skyRadarNow } from './skyDropView';
+import { openSkyDropView, closeSkyDropView, onSkyDropState, onSkyDropEvt, onSkyDelivered, tickSkyDropView, skyRadarNow, skyPullKey, skyCarrySlowK } from './skyDropView';
 import { HOIST_S, HOIST_TIP_DROP, fishLenM, newHoist, startHoist, stopHoist, stepHoist, hoistDone, hoistMouth, hoistPitch, hoistYaw, fishCenterFromMouth, type Hoist } from './fishHoist';
 import { newVisStash, visHide, visRestore } from './fishReplayStage';
 import { clampBoatLook, tiltLook, newBoatYaw, stepBoatYaw, wrapYaw } from './boatLook';
@@ -371,11 +371,11 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
       seats: onSeats, poses: onPoses, ram: onRam, swimStart: s => upsertSwim(s, true), swimEnd: endSwim, rescued: onRescued, state: onState,
       drift: onDrift, driftClaimed: onDriftClaimed, driftShare: onDriftShare, driftTide: onDriftTide, driftPull: onDriftPull,
       racks: onRackSnap, rackUpd: onRackUpd, rackGone: onRackGone, rackStolen: onRackStolen, cargo: onCargo, load: onLoad,
-      fishBig: onFishBig, fishPose: onFishPose, fishSync: onFishSync, surgeState: onSurgeState, surge: onSurgeEvt, surgeNext: onSurgeNext, skyDropState: onSkyDropState, skyDrop: onSkyDropEvt, rejoined: () => { fishRejoined(); fishSyncRejoined(); },
+      fishBig: onFishBig, fishPose: onFishPose, fishSync: onFishSync, surgeState: onSurgeState, surge: onSurgeEvt, surgeNext: onSurgeNext, skyDropState: onSkyDropState, skyDrop: onSkyDropEvt, skyDelivered: onSkyDelivered, rejoined: () => { fishRejoined(); fishSyncRejoined(); },
     });
   } else localOnly = true;
   openSurgeView(deps.scene, ui!.root);
-  openSkyDropView({ scene: deps.scene, net: () => net, myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), splash: (x, z, k) => splash(x, z, k), lo: () => !!D?.coarse, pos: () => (mode === 'boat' ? boats[myBoat] ?? null : null) ?? D?.walkPos ?? null });
+  openSkyDropView({ scene: deps.scene, net: () => net, myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), splash: (x, z, k) => splash(x, z, k), lo: () => !!D?.coarse, pos: () => (mode === 'boat' ? boats[myBoat] ?? null : null) ?? D?.walkPos ?? null, root: () => ui?.root ?? null, myConn: () => D?.myConn() ?? '', boats: () => boats, camera: () => lastCam, shake: () => { const b = boats[myBoat]; if (b) b.sway = Math.max(b.sway, 0.8); } });
   openRacks({
     net: () => net, sea: () => sea, fogFar: () => D?.fog()?.far ?? 0,
     myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), mySeat: () => mySeat, localOnly: () => localOnly || !net,
@@ -857,6 +857,8 @@ function doPrompt() {
 }
 
 /** 鍵盤：回 true＝吃掉這個鍵。E＝上船／下船／救人／上岸、F＝丟殼、X＝跳水；在船上／水裡擋掉跳／蹲／躺 */
+/** 放開按鍵：B 放開＝停止拉巨物 */
+export function plazaBoatsKeyUp(code: string) { if (code === 'KeyB') skyPullKey(false); }
 export function plazaBoatsKey(code: string): boolean {
   if (!D) return false;
   if (fishKey(code)) return true;
@@ -866,6 +868,8 @@ export function plazaBoatsKey(code: string): boolean {
   if (code === 'KeyF' && mode === 'boat') { throwFromBoat(); return true; }
   if (code === 'KeyX' && mode === 'boat') { void jumpIn(); return true; }
   if (code === 'KeyR' && mode === 'boat') { rackKey(code); return true; }
+  // B＝搶巨物按住「拉」（放開由 plazaBoatsKeyUp 處理）
+  if (code === 'KeyB' && mode === 'boat' && skyPullKey(true)) return true;
   // T＝抽一口：在船上交給吸菸模組（游泳時吞掉）
   if (code === 'KeyT') return mode === 'swim';
   return code === 'Space' || code === 'KeyC' || code === 'KeyZ' || code === 'KeyG' || code === 'KeyE' || code === 'KeyR';
@@ -1023,7 +1027,7 @@ export function tickPlazaBoats(dt: number, cam: THREE.Camera) {
     const mine = mode === 'boat' && b.id === myBoat;
     if (mine && mySeat === 0) {
       const v0 = b.v;
-      stepPlazaBoat(b, thr, steer, dt, rackSlow(b.id));
+      stepPlazaBoat(b, thr, steer, dt, rackSlow(b.id) * skyCarrySlowK(b.id));
       b.steer += (steer - b.steer) * Math.min(1, dt * 6);
       if ((pushStatic(b) || rackPush(b)) && Math.abs(v0) > 1.5 && b.bumpT <= 0) { b.bumpT = 0.4; D.sfx('bump'); const [fx, fz] = fwd(b.h); splash(b.x + fx * 2, b.z + fz * 2, 0.6); }
       for (const o of boats) {

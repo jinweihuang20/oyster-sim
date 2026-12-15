@@ -1,254 +1,221 @@
 /**
- * 巨物天降（純邏輯，不碰 three／DOM）：伺服器 SkyDropState／SkyDropWarn／SkyDropStart／SkyDropAdd／SkyDropCaught／SkyDropEnd 的資料正規化、
- * 頂端細條文字、水面陰影（隨魚的高度算出大小與深淺）、掉落高度與翻滾、船身碰陰影判定、該不該送接魚、雷達標記。
- * 時間：伺服器給的是「離現在幾毫秒」（startIn／endIn／landIn），收到時加上本機 Date.now() 換成本機時間，不受兩邊時鐘差影響。
- * 伺服器整片海一直掉（每 1～2 秒一條），排程是滾動的：每條落地前約 15 秒用 SkyDropAdd 送來（雷達用），水面陰影在落地前 5 秒才畫。
+ * 搶巨物（原「巨物天降」，純邏輯，不碰 three／DOM）：伺服器 SkyDropState／SkyDropWarn／SkyDropStart／SkyDropUpd／SkyDropHit／SkyDropEnd 的資料正規化、
+ * 頂端細條文字、落下高度與翻滾、水面陰影、能不能拉、進度條顯示、雷達標記。
+ * 玩法：一次一隻巨物。公告落點（落地前 10 秒）→ 落下 → 浮在海面 → 拔河撈魚（按住「拉」）→ 撈到的人護送回碼頭交貨圈。
+ * 時間：伺服器給的是「離現在幾毫秒」（startIn／endIn／landIn），收到時加上本機 Date.now() 換成本機時間。
  */
-import { PB, hullOffs } from './boatLogic';
+import { PB } from './boatLogic';
 
 export const SKY_DROP = {
-  /** 水面陰影：落地前幾毫秒出現（魚還在更高的地方，高度照同一條公式往上推） */
+  /** 水面陰影：落地前幾毫秒出現 */
   ringShowMs: 5_000,
-  /** 雷達：落地前幾毫秒內的才標 */
-  radarLeadMs: 15_000,
-  /** 魚從 fallH 高的地方掉到水面要多久（落地前這麼久，魚剛好在 fallH 高度、開始看得到） */
+  /** 魚從 fallH 高的地方掉到水面要多久 */
   fallMs: 3_000,
-  /** 落地後多久內送接魚（伺服器容許 2.5 秒，留一點網路時間） */
-  claimLateMs: 1_200,
-  /** 落點圈半徑（伺服器沒給就用這個；同伺服器 SkyDropRingR）：落地那一刻的陰影半徑就是它 */
-  ringR: 4,
-  /** 魚出現的高度（公尺） */
   fallH: 60,
-  /** 陰影是橢圓：長軸＝魚身長×這個、短軸＝魚身長×這個（這就是最大尺寸，永遠不會更大） */
+  /** 陰影橢圓：長軸＝魚身長×這個、短軸＝魚身長×這個 */
   shadowLong: 1.1, shadowShort: 0.45,
-  /** 陰影大小：最高處（落地前 5 秒）是最大尺寸的幾倍，落地前一刻變成 1 倍（越接近越大、越清楚） */
   shadowSizeFar: 0.6,
-  /** 陰影不透明度：最高處（很淡）～落地前一刻（最深） */
   shadowAlphaFar: 0.12, shadowAlphaNear: 0.6,
-  /** 只畫離自己這麼近的陰影（公尺），省繪製 */
   ringViewR: 120,
-  /** 同時在空中的魚最多幾條：一般／省電 */
-  maxFalls: 20, maxFallsLo: 8,
-  /** 離自己超過這個距離（公尺）改用便宜材質、模型放大一點才看得清 */
   farR: 90,
-  /** 雷達最多標幾個落點（多的時候只留最快落地的這幾個） */
-  radarMax: 8,
-  /** 已經結束的魚留多久（毫秒）才從清單清掉 */
-  keepMs: 6_000,
+  /** 可以拉的距離（船到魚，公尺）與船速上限（m/s，同伺服器） */
+  pullR: 6, pullMaxV: 2.6,
+  /** 附近其他拉魚玩家的進度條：多遠內顯示（公尺） */
+  othersR: 40,
+  /** 按住「拉」時多久重送一次保持（毫秒） */
+  holdSendMs: 500,
+  /** 參加要的協定版本 */
+  ver: 7,
 } as const;
 
-export type SkyFishState = 'wait' | 'caught' | 'miss';
-export type SkyFish = { id: number; landAt: number; x: number; z: number; sp: string; state: SkyFishState; by: string };
-export type SkyDropState = { id: number; x: number; z: number; r: number; startAt: number; endAt: number; place: string; minutes: number; ringR: number; fish: SkyFish[] };
-export type SkyDropEvtType = 'warn' | 'start' | 'add' | 'caught' | 'end';
+export type SkyStage = 'idle' | 'drop' | 'float' | 'carry';
+export type SkyStruggle = 'none' | 'warn' | 'on';
+export type SkyPull = { connId: string; boat: number; nick: string; p: number; holding: boolean };
+export type SkyDropState = {
+  id: number; phase: 'warn' | 'on'; stage: SkyStage; round: number; startAt: number; endAt: number; minutes: number; place: string;
+  fishId: number; sp: string; kg: number; x: number; z: number; landAt: number; sinkIn: number;
+  struggle: SkyStruggle; struggleIn: number;
+  carryConn: string; carryBoat: number; carryNick: string;
+  goalX: number; goalZ: number; goalR: number; ver: number; pulls: SkyPull[];
+  /** 收到這份資料的本機時間 */
+  at: number;
+};
+export type SkyDropEvtType = 'warn' | 'start' | 'upd' | 'hit' | 'end' | 'delivered';
 
 const num = (v: unknown, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 const g = (o: any, k: string) => o?.[k] ?? o?.[k[0].toUpperCase() + k.slice(1)];
 
-/** 伺服器的 SkyDropWire → 本機時間。格式不對＝null（舊伺服器、壞資料都不會丟例外） */
+/** 伺服器的資料 → 本機時間。格式不對或是舊伺服器的連續掉落格式（有 drops）＝null */
 export function normSkyDrop(o: any, now: number): SkyDropState | null {
   if (!o || typeof o !== 'object') return null;
   const id = num(g(o, 'id'), -1); if (id <= 0) return null;
   const endIn = num(g(o, 'endIn'), NaN); if (!Number.isFinite(endIn)) return null;
-  const list = Array.isArray(g(o, 'drops')) ? (g(o, 'drops') as any[]) : [];
-  const fish: SkyFish[] = [];
-  for (const f of list) {
-    const fid = num(g(f, 'id'), -1); if (fid <= 0) continue;
-    const st = String(g(f, 'state') ?? 'wait');
-    fish.push({ id: fid, landAt: now + num(g(f, 'landIn')), x: num(g(f, 'x')), z: num(g(f, 'z')), sp: String(g(f, 'sp') ?? ''), state: st === 'caught' || st === 'miss' ? st : 'wait', by: String(g(f, 'by') ?? '') });
-  }
-  fish.sort((a, b) => a.landAt - b.landAt);
-  const ringR = num(g(o, 'ringR'), SKY_DROP.ringR);
+  const stage = String(g(o, 'stage') ?? '');
+  if (stage !== 'idle' && stage !== 'drop' && stage !== 'float' && stage !== 'carry') return null;
+  const st = String(g(o, 'struggle') ?? 'none');
+  const pulls: SkyPull[] = (Array.isArray(g(o, 'pulls')) ? g(o, 'pulls') as any[] : []).map(p => ({
+    connId: String(g(p, 'connId') ?? ''), boat: num(g(p, 'boat'), -1), nick: String(g(p, 'nick') ?? ''), p: Math.max(0, Math.min(1, num(g(p, 'p')))), holding: g(p, 'holding') === true,
+  }));
   return {
-    id, x: num(g(o, 'x')), z: num(g(o, 'z')), r: num(g(o, 'r'), 14), startAt: now + num(g(o, 'startIn')), endAt: now + endIn,
-    place: String(g(o, 'place') ?? ''), minutes: num(g(o, 'minutes')), ringR: ringR > 0 ? ringR : SKY_DROP.ringR, fish,
+    id, phase: now + num(g(o, 'startIn')) > now ? 'warn' : 'on', stage, round: num(g(o, 'round')),
+    startAt: now + num(g(o, 'startIn')), endAt: now + endIn, minutes: num(g(o, 'minutes')), place: String(g(o, 'place') ?? ''),
+    fishId: num(g(o, 'fishId')), sp: String(g(o, 'sp') ?? ''), kg: num(g(o, 'kg')), x: num(g(o, 'x')), z: num(g(o, 'z')),
+    landAt: now + num(g(o, 'landIn')), sinkIn: num(g(o, 'sinkIn')),
+    struggle: st === 'warn' || st === 'on' ? st : 'none', struggleIn: num(g(o, 'struggleIn')),
+    carryConn: String(g(o, 'carryConn') ?? ''), carryBoat: num(g(o, 'carryBoat'), -1), carryNick: String(g(o, 'carryNick') ?? ''),
+    goalX: num(g(o, 'goalX'), -54), goalZ: num(g(o, 'goalZ'), 0), goalR: num(g(o, 'goalR'), 8) || 8, ver: num(g(o, 'ver'), 7), pulls, at: now,
   };
 }
 
 export function skyPhaseAt(d: SkyDropState | null, now: number): 'warn' | 'on' | 'over' {
-  if (!d || now >= d.endAt) return 'over';
+  if (!d || now >= d.endAt + 90_000) return 'over';
   return now < d.startAt ? 'warn' : 'on';
 }
 
-/** 頂端細條（跟魚群湧現同一條）：預告「巨物快掉下來了」＋「60秒後開始」（預告只有 1 分鐘，一律用秒）；進行中「巨物天降！」＋「剩12分」（不到 1 分鐘「剩40秒」） */
-export function skyHudSeg(d: SkyDropState | null, now: number): { desc: string; time: string } | null {
-  const ph = skyPhaseAt(d, now);
-  if (ph === 'over' || !d) return null;
-  if (ph === 'warn') return { desc: '巨物快掉下來了', time: Math.max(0, Math.ceil((d.startAt - now) / 1000)) + '秒後開始' };
-  return { desc: '巨物天降！', time: '剩' + skyRemainText(d.endAt - now) };
-}
-/** 剩餘時間：≥1 分鐘無條件進位到分，否則秒 */
 export function skyRemainText(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return s >= 60 ? Math.ceil(s / 60) + '分' : s + '秒';
 }
-/** 細條整句（測試／除錯用）：「巨物天降！剩12分」 */
+/** 頂端細條：預告「巨物快來了」＋秒數；進行中「搶巨物！」＋「剩12分」 */
+export function skyHudSeg(d: SkyDropState | null, now: number): { desc: string; time: string } | null {
+  const ph = skyPhaseAt(d, now);
+  if (ph === 'over' || !d) return null;
+  if (ph === 'warn') return { desc: '搶巨物快開始了', time: Math.max(0, Math.ceil((d.startAt - now) / 1000)) + '秒後開始' };
+  return { desc: '搶巨物！', time: '剩' + skyRemainText(d.endAt - now) };
+}
 export function skyHudText(d: SkyDropState | null, now: number): string {
   const p = skyHudSeg(d, now);
   return p ? p.desc + p.time : '';
 }
 
-export function skyWarnMsg(d: SkyDropState) { return '巨物天降預告：約 1 分鐘後在' + (d.place || '外海') + '開始，開船出海接魚'; }
-export function skyStartMsg(d: SkyDropState, onBoat: boolean) {
-  return '巨物天降開始了！看水面的陰影圈，落地那一刻船開進圈裡就接得到' + (onBoat ? '' : '。開船出海接魚');
+export const SKY_SHORE_HINT = '開船出海搶巨物';
+export function skyWarnMsg(d: SkyDropState, onBoat: boolean) { return '搶巨物預告：約 1 分鐘後開始，一次一隻巨物，撈到後護送回碼頭交貨' + (onBoat ? '' : '。' + SKY_SHORE_HINT); }
+export function skyStartMsg(_d: SkyDropState, onBoat: boolean) { return '搶巨物開始了！看雷達找落點，靠近浮著的巨物按住「拉」把牠撈上船' + (onBoat ? '' : '。' + SKY_SHORE_HINT); }
+export function skyEndMsg(reason: string) { return reason === 'admin' ? '搶巨物提前結束了' : '搶巨物結束了'; }
+export function skyUpdMsg(kind: string, by: string, onBoat: boolean, meCarrier: boolean): string {
+  switch (kind) {
+    case 'drop': return '巨物即將落下！看雷達上的落點';
+    case 'caught': return meCarrier ? '撈到巨物了！護送回碼頭的交貨圈' : by + ' 撈到巨物，正在護送回碼頭';
+    case 'dropfish': return '巨物掉回海裡了！重新搶';
+    case 'sunk': return '巨物沉下去了';
+    case 'holdfull': return meCarrier ? '魚獲滿了，先回碼頭賣魚才能交貨' : '';
+    default: return '';
+  }
+  void onBoat;
 }
-export function skyEndMsg(reason: string) { return reason === 'admin' ? '巨物天降提前結束了' : '巨物天降結束了'; }
-/** 岸上（沒坐船）的提示 */
-export const SKY_SHORE_HINT = '開船出海接魚';
-/** 接魚失敗的提示；回空字串＝不提示（例如船沒碰到圈、太早太晚，就是沒接到） */
-export function skyClaimErrText(err: string | undefined): string {
+export function skyDeliveredMsg(by: string, name: string) { return by + ' 把巨物' + (name ? '（' + name + '）' : '') + '送回碼頭'; }
+export function skyPullErrText(err: string | undefined): string {
   switch (err) {
-    case 'taken': return '被搶走了';
-    case 'hold_full': return '魚獲滿了，回碼頭賣魚再來接';
+    case 'old_client': return '請更新版本才能參加';
     case 'not_on_boat': return SKY_SHORE_HINT;
-    case 'old_client': return '請重新整理遊戲再來接魚';
+    case 'fast': return '船太快了，慢下來再拉';
+    case 'far': return '離巨物太遠';
+    case 'locked': return '剛掉了魚，等 3 秒再拉';
+    case 'stunned': return '被撞了，等一下再拉';
     default: return '';
   }
 }
 
-/** 收到事件：warn／start＝整場換掉；add＝把新排好的魚加進來；caught＝那一條標成被接走；end＝收掉 */
-export function applySkyEvt(cur: SkyDropState | null, type: SkyDropEvtType, drop: SkyDropState | null, fishId: number, by: string): SkyDropState | null {
+/** 收到事件：warn／start／upd＝整份換掉；end＝收掉 */
+export function applySkyEvt(cur: SkyDropState | null, type: SkyDropEvtType, drop: SkyDropState | null): SkyDropState | null {
   if (type === 'end') return cur && drop && drop.id !== cur.id ? cur : null;
-  if (type === 'warn' || type === 'start') return drop ?? cur;
-  if (type === 'add') {
-    if (!drop) return cur;
-    if (!cur || cur.id !== drop.id) return cur ? cur : drop;
-    const have = new Set(cur.fish.map(f => f.id));
-    for (const f of drop.fish) if (!have.has(f.id)) cur.fish.push(f);
-    cur.fish.sort((a, b) => a.landAt - b.landAt);
-    return cur;
-  }
-  if (type === 'caught' && cur) {
-    const f = cur.fish.find(q => q.id === fishId);
-    if (f) { f.state = 'caught'; f.by = by; }
-  }
+  if (type === 'warn' || type === 'start' || type === 'upd') return drop ?? cur;
   return cur;
 }
-/** 過了接魚時間還沒人接＝掉進海裡（本機推算；伺服器那邊同樣規則） */
-export function skyExpire(d: SkyDropState | null, now: number, lateMs = 2_500): SkyFish[] {
-  const out: SkyFish[] = [];
-  if (!d) return out;
-  for (const f of d.fish) if (f.state === 'wait' && now > f.landAt + lateMs) { f.state = 'miss'; out.push(f); }
-  return out;
-}
 
-/** 已經結束（被接走／落海）很久的魚從清單清掉，清單不會越積越多；回傳清掉幾條 */
-export function skyPrune(d: SkyDropState | null, now: number): number {
-  if (!d) return 0;
-  const n = d.fish.length;
-  d.fish = d.fish.filter(f => f.state === 'wait' || f.landAt >= now - SKY_DROP.keepMs);
-  return n - d.fish.length;
+// ---- 落下 ----
+export type SkyFallFish = { id: number; landAt: number; x: number; z: number; sp: string };
+export function skyFallFishOf(d: SkyDropState | null): SkyFallFish | null {
+  if (!d || d.stage !== 'drop') return null;
+  return { id: d.fishId, landAt: d.landAt, x: d.x, z: d.z, sp: d.sp };
 }
-
-/** 魚的離水高度（公尺）：落地前 fallMs 時在 fallH 高，之後等加速度掉到 0（h＝fallH×(剩餘時間÷fallMs)²）；更早的時候同一條公式往上推 */
-export function skyHeightAt(f: SkyFish, now: number): number {
+export function skyHeightAt(f: SkyFallFish, now: number): number {
   const rem = Math.max(0, f.landAt - now) / SKY_DROP.fallMs;
   return SKY_DROP.fallH * rem * rem;
 }
-/** 魚在不在空中（看得到模型）：還沒被接走、落地前 fallMs 內到落地那一刻 */
-export function skyFishAirborne(f: SkyFish, now: number): boolean {
-  return f.state === 'wait' && now >= f.landAt - SKY_DROP.fallMs && now <= f.landAt;
+export function skyFishAirborne(f: SkyFallFish, now: number): boolean {
+  return now >= f.landAt - SKY_DROP.fallMs && now <= f.landAt;
 }
-/**
- * 水面陰影（只靠高度算出，不是動畫）：落地前 5 秒到落地那一刻、還沒被接走才畫。
- * 回傳 size＝目前大小佔最大尺寸的比例（最高處 shadowSizeFar，落地前一刻 1）、alpha＝不透明度（越高越淡、越低越深）。
- * 大小本身依魚身長算（skyShadowSize），跟 4 公尺的接魚範圍無關；接魚判定仍照落點圈半徑。
- */
-export function skyShadow(f: SkyFish, now: number): { on: boolean; size: number; alpha: number } {
-  if (f.state !== 'wait' || now < f.landAt - SKY_DROP.ringShowMs || now > f.landAt) return { on: false, size: 0, alpha: 0 };
+export function skyShadow(f: SkyFallFish, now: number): { on: boolean; size: number; alpha: number } {
+  if (now < f.landAt - SKY_DROP.ringShowMs || now > f.landAt) return { on: false, size: 0, alpha: 0 };
   const hFar = SKY_DROP.fallH * (SKY_DROP.ringShowMs / SKY_DROP.fallMs) ** 2;
   const t = Math.min(1, Math.max(0, skyHeightAt(f, now) / hFar));
-  return {
-    on: true,
-    size: 1 - (1 - SKY_DROP.shadowSizeFar) * t,
-    alpha: SKY_DROP.shadowAlphaNear + (SKY_DROP.shadowAlphaFar - SKY_DROP.shadowAlphaNear) * t,
-  };
+  return { on: true, size: 1 - (1 - SKY_DROP.shadowSizeFar) * t, alpha: SKY_DROP.shadowAlphaNear + (SKY_DROP.shadowAlphaFar - SKY_DROP.shadowAlphaNear) * t };
 }
-/** 陰影橢圓的半長軸、半短軸（公尺）：最大尺寸＝魚身長×(1.1, 0.45) 的一半，再乘目前的 size（≤1） */
 export function skyShadowSize(fishLen: number, size: number): { halfLong: number; halfShort: number } {
   const k = Math.min(1, Math.max(0, size));
   return { halfLong: fishLen * SKY_DROP.shadowLong / 2 * k, halfShort: fishLen * SKY_DROP.shadowShort / 2 * k };
 }
-
-/** 空中那條魚的姿勢：y＝世界高度、yaw／pitch／roll＝緩慢翻滾（只靠時間算，魚落地就收掉，不是持續動畫）；trail＝尾跡長度（公尺） */
-export function skyFallPose(f: SkyFish, now: number): { y: number; yaw: number; pitch: number; roll: number; trail: number } {
+export function skyFallPose(f: SkyFallFish, now: number): { y: number; yaw: number; pitch: number; roll: number; trail: number } {
   const e = (now - (f.landAt - SKY_DROP.fallMs)) / 1000;
   const k = (f.id % 7) * 0.9;
   const rem = Math.max(0, f.landAt - now) / SKY_DROP.fallMs;
-  return {
-    y: PB.waterY + skyHeightAt(f, now),
-    yaw: k + 0.9 * e,
-    pitch: 0.45 * Math.sin(e * 1.3 + k),
-    roll: 0.35 * Math.sin(e * 0.9 + k * 1.7),
-    // 越快越長：剛出現 2 公尺，落地前 10 公尺
-    trail: 2 + 8 * (1 - rem),
-  };
+  return { y: PB.waterY + skyHeightAt(f, now), yaw: k + 0.9 * e, pitch: 0.45 * Math.sin(e * 1.3 + k), roll: 0.35 * Math.sin(e * 0.9 + k * 1.7), trail: 2 + 8 * (1 - rem) };
 }
-/** 魚離自己多遠算「遠」：遠的用便宜材質、模型放大（最多 ×2.5）才看得清是哪種魚 */
 export function skyFishScale(dist: number, base = 2.2): number {
   const far = Math.min(1.5, Math.max(0, (dist - 60) / 100));
   return base * (1 + far);
 }
 export const skyIsFar = (dist: number) => dist > SKY_DROP.farR;
-/** 陰影要不要畫（離自己多遠）：沒有自己的位置＝畫 */
-export function skyShadowInView(f: SkyFish, me: { x: number; z: number } | null): boolean {
+export function skyShadowInView(f: { x: number; z: number }, me: { x: number; z: number } | null): boolean {
   if (!me) return true;
   return Math.hypot(f.x - me.x, f.z - me.z) <= SKY_DROP.ringViewR;
 }
 
-/** 船身碰不碰得到落點圈（同伺服器 SkyDropHit）：船身每個圓心到落點 ≤ 圈半徑＋船身圓半徑 */
-export function skyRingHit(boat: { id?: number; x: number; z: number; h: number }, fx: number, fz: number, ringR: number = SKY_DROP.ringR): boolean {
-  const ax = -Math.sin(boat.h), az = -Math.cos(boat.h);
-  const lim = ringR + PB.hullR;
-  for (const k of hullOffs(boat.id)) {
-    const dx = boat.x + ax * k - fx, dz = boat.z + az * k - fz;
-    if (dx * dx + dz * dz <= lim * lim) return true;
-  }
-  return false;
+// ---- 拔河 ----
+/** 自己現在能不能拉：坐船、魚浮著、船離魚 6 m 內、船速不快 */
+export function skyCanPull(d: SkyDropState | null, boat: { x: number; z: number; v?: number } | null): boolean {
+  if (!d || d.stage !== 'float' || !boat) return false;
+  if (Math.hypot(boat.x - d.x, boat.z - d.z) > SKY_DROP.pullR + 1.5) return false;
+  return true;
 }
-/**
- * 這一幀要送接魚的那幾條：落地後 claimLateMs 內、還沒送過、船身碰得到圈。每一條（各自的 id）各送一次接魚，
- * 同一批同時落地的幾條也各自判斷。沒坐船＝空陣列。一條只送一次（sent 記住已送過的 id）。
- */
-export function skyClaimPicks(d: SkyDropState | null, now: number, boat: { id?: number; x: number; z: number; h: number } | null, sent: ReadonlySet<number>): SkyFish[] {
-  if (!d || !boat) return [];
-  const out: SkyFish[] = [];
-  for (const f of d.fish) {
-    if (f.state !== 'wait' || sent.has(f.id)) continue;
-    if (now < f.landAt || now > f.landAt + SKY_DROP.claimLateMs) continue;
-    if (skyRingHit(boat, f.x, f.z, d.ringR)) out.push(f);
+/** 「拉」按鈕要不要出現：魚浮著而且自己坐船、離魚 14 m 內（太遠就不顯示） */
+export function skyPullBtnVisible(d: SkyDropState | null, boat: { x: number; z: number } | null): boolean {
+  if (!d || d.stage !== 'float' || !boat) return false;
+  return Math.hypot(boat.x - d.x, boat.z - d.z) <= 14;
+}
+/** 進度條：自己的進度（沒有＝0） */
+export function skyMyProgress(d: SkyDropState | null, me: string): number {
+  if (!d || d.stage !== 'float') return 0;
+  return d.pulls.find(p => p.connId === me)?.p ?? 0;
+}
+/** 附近其他拉魚的人（40 m 內、不是自己） */
+export function skyOtherPulls(d: SkyDropState | null, me: string, boats: readonly { id: number; x: number; z: number }[], pos: { x: number; z: number } | null): { boat: number; p: number; nick: string }[] {
+  if (!d || d.stage !== 'float') return [];
+  const out: { boat: number; p: number; nick: string }[] = [];
+  for (const p of d.pulls) {
+    if (p.connId === me) continue;
+    const b = boats.find(q => q.id === p.boat); if (!b) continue;
+    if (pos && Math.hypot(b.x - pos.x, b.z - pos.z) > SKY_DROP.othersR) continue;
+    out.push({ boat: p.boat, p: p.p, nick: p.nick });
   }
   return out;
 }
-/** 舊介面：只拿第一條（沒有＝null） */
-export function skyClaimPick(d: SkyDropState | null, now: number, boat: { id?: number; x: number; z: number; h: number } | null, sent: ReadonlySet<number>): SkyFish | null {
-  return skyClaimPicks(d, now, boat, sent)[0] ?? null;
+/** 掙扎狀態文字（畫面提示用） */
+export function skyStruggleText(d: SkyDropState | null): string {
+  if (!d || d.stage !== 'float') return '';
+  return d.struggle === 'warn' ? '巨物要甩頭了，準備放開' : d.struggle === 'on' ? '巨物正在掙扎，快放開' : '';
 }
 
-/** 雷達上的落點：x／z＝世界座標；secs＝離落地幾秒（無條件進位）；next＝最快落地的那一條 */
-export type SkyRadarDrop = { id: number; x: number; z: number; secs: number; next: boolean };
+// ---- 雷達 ----
+export type SkyRadarMark = { kind: 'drop' | 'fish' | 'carrier' | 'goal'; x: number; z: number; secs: number };
 /**
- * 要標在雷達上的落點：還沒落地、還沒被接走、落地前 radarLeadMs（15 秒）內，而且在雷達範圍內的（不貼邊）；
- * 最多 maxN 個，超過就只留最快落地的 maxN 個。boat／range 沒給＝不看距離。
+ * 雷達標記：公告／落下中＝落點；浮著＝魚；護送中＝載魚船；活動進行中都標交貨圈。
+ * 這些標記不受雷達範圍限制（畫面那邊超出範圍會貼在雷達邊緣指方向）。
  */
-export function skyRadarDrops(d: SkyDropState | null, now: number, boat: { x: number; z: number } | null = null, range = 100, leadMs: number = SKY_DROP.radarLeadMs, maxN: number = SKY_DROP.radarMax): SkyRadarDrop[] {
-  if (!d || now >= d.endAt) return [];
-  const out: SkyRadarDrop[] = [];
-  for (const f of d.fish) {
-    if (f.state !== 'wait' || f.landAt < now) continue;
-    if (f.landAt - now > leadMs) break;
-    if (boat && Math.hypot(f.x - boat.x, f.z - boat.z) > range) continue;
-    out.push({ id: f.id, x: f.x, z: f.z, secs: Math.max(0, Math.ceil((f.landAt - now) / 1000)), next: out.length === 0 });
-    if (maxN > 0 && out.length >= maxN) break;
-  }
+export function skyRadarMarks(d: SkyDropState | null, now: number, carrierBoat: { x: number; z: number } | null): SkyRadarMark[] {
+  if (!d || skyPhaseAt(d, now) !== 'on') return [];
+  const out: SkyRadarMark[] = [];
+  if (d.stage === 'drop') out.push({ kind: 'drop', x: d.x, z: d.z, secs: Math.max(0, Math.ceil((d.landAt - now) / 1000)) });
+  else if (d.stage === 'float') out.push({ kind: 'fish', x: d.x, z: d.z, secs: 0 });
+  else if (d.stage === 'carry' && carrierBoat) out.push({ kind: 'carrier', x: carrierBoat.x, z: carrierBoat.z, secs: 0 });
+  if (d.stage !== 'idle') out.push({ kind: 'goal', x: d.goalX, z: d.goalZ, secs: 0 });
   return out;
 }
-/**
- * 雷達標記樣式：只看剩幾秒（整數秒才變，不閃爍、不循環）。
- * u＝0（15 秒以上）～1（剛好落地）；越接近落地越大、越不透明。size＝相對畫布邊長的半徑比例。
- */
-export function skyRadarStyle(secs: number, leadSec: number = SKY_DROP.radarLeadMs / 1000): { u: number; alpha: number; size: number } {
-  const s = Math.max(0, Math.min(leadSec, Math.ceil(secs)));
-  const u = 1 - s / leadSec;
-  return { u, alpha: +(0.35 + 0.6 * u).toFixed(3), size: +(0.022 + 0.03 * u).toFixed(4) };
+/** 舊介面保留（不再使用） */
+export function skyRadarStyle(secs: number): { u: number; alpha: number; size: number } {
+  const s = Math.max(0, Math.min(10, Math.ceil(secs)));
+  const u = 1 - s / 10;
+  return { u, alpha: +(0.55 + 0.4 * u).toFixed(3), size: +(0.03 + 0.02 * u).toFixed(4) };
 }
+export type SkyRadarDrop = SkyRadarMark;

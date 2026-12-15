@@ -373,11 +373,11 @@ function ensurePick(): HTMLElement {
     + `<div class="fwSurgeDesc">測試用：5 秒後開始、持續 8 分鐘或釣完為止；正在進行的那一場會先結束。</div>`
     + `<button type="button" class="fwSurgeGo" data-key="primary"><span>叫出魚群</span></button>`
     + `<button type="button" class="fwSurgeStop">${fwIcon('stop')}<span>結束目前的湧現</span></button>`
-    + `<div class="fwLbl fwSkyLbl">巨物天降</div>`
-    + `<label class="fwSkyRow"><span>時長</span><input type="number" class="fwSkyMin" min="${SKY_MIN}" max="${SKY_MAX}" step="1" value="${skyMin}" inputmode="numeric" aria-label="巨物天降時長（分鐘）"><span>分鐘（${SKY_MIN}～${SKY_MAX}）</span></label>`
-    + `<div class="fwSurgeDesc">1 分鐘預告後開始，整段時間整片海面每 1～2 秒從天上掉下 1 條巨物，水面落地前會有陰影，坐船的人開進陰影裡就接得到；時間到或按結束才停。</div>`
-    + `<button type="button" class="fwSurgeGo fwSkyGo"><span>叫出巨物天降</span></button>`
-    + `<button type="button" class="fwSurgeStop fwSkyStop">${fwIcon('stop')}<span>結束巨物天降</span></button>`
+    + `<div class="fwLbl fwSkyLbl">搶巨物</div>`
+    + `<label class="fwSkyRow"><span>時長</span><input type="number" class="fwSkyMin" min="${SKY_MIN}" max="${SKY_MAX}" step="1" value="${skyMin}" inputmode="numeric" aria-label="搶巨物時長（分鐘）"><span>分鐘（${SKY_MIN}～${SKY_MAX}）</span></label>`
+    + `<div class="fwSurgeDesc">1 分鐘預告後開始，一次一隻巨物從天上落下浮在海面，靠近按住「拉」把牠撈上船，再護送回碼頭交貨圈才算釣到；其他船可以撞載魚船把魚撞回海裡。時間到或按結束才停。</div>`
+    + `<button type="button" class="fwSurgeGo fwSkyGo"><span>叫出搶巨物</span></button>`
+    + `<button type="button" class="fwSurgeStop fwSkyStop">${fwIcon('stop')}<span>結束搶巨物</span></button>`
     + `</div>`
     + `<div class="fwNote">全廣場的人都看得到</div>`;
   el.addEventListener('pointerdown', e => e.stopPropagation());
@@ -434,7 +434,7 @@ async function surgeAct(stop: boolean) {
   } finally { surgeBusy = false; syncPick(); }
 }
 
-// ---- 巨物天降（只有 #5636；伺服器 SkyDropTrigger／Stop 會再檢查權限與時長） ----
+// ---- 搶巨物（只有 #5636；伺服器 SkyDropTrigger／Stop 會再檢查權限與時長） ----
 const SKY_MIN = 1, SKY_MAX = 30;
 let skyMin = 8;
 /** 輸入框的分鐘數：不是 1～30 的整數＝null */
@@ -455,9 +455,9 @@ async function skyAct(stop: boolean) {
   surgeBusy = true; syncPick();
   try {
     const r = stop ? await call('SkyDropStop') : await call('SkyDropTrigger', min);
-    if (r?.ok) { if (stop && !r.had) toast('目前沒有巨物天降', '#ffd27a', 2, 'top'); return; }
+    if (r?.ok) { if (stop && !r.had) toast('目前沒有搶巨物', '#ffd27a', 2, 'top'); return; }
     const err = String(r?.err ?? '');
-    toast(err === 'old_server' ? '伺服器還沒更新，沒有巨物天降' : err === 'forbidden' ? '沒有權限' : err === 'bad_minutes' ? '時長要 ' + SKY_MIN + '～' + SKY_MAX + ' 分鐘' : err === 'slow' ? '按太快了，等幾秒再試' : '連線不穩，等一下再試', '#ffb08a', 2.4, 'top');
+    toast(err === 'old_server' ? '伺服器還沒更新，沒有搶巨物' : err === 'forbidden' ? '沒有權限' : err === 'bad_minutes' ? '時長要 ' + SKY_MIN + '～' + SKY_MAX + ' 分鐘' : err === 'slow' ? '按太快了，等幾秒再試' : '連線不穩，等一下再試', '#ffb08a', 2.4, 'top');
   } finally { surgeBusy = false; syncPick(); }
 }
 

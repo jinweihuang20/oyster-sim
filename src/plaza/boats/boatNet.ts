@@ -100,10 +100,13 @@ export type BoatNetEvents = {
   skyDropState?: (d: SkyDropState | null, allowed: boolean) => void;
   /** 巨物天降事件：warn／start／caught／end；舊伺服器不會送 */
   skyDrop?: (e: SkyDropEvt) => void;
+  /** 搶巨物：有人把巨物送回碼頭（交貨的人自己也會收到，raw＝跟 FishLand 一樣的欄位） */
+  skyDelivered?: (e: SkyDelivered) => void;
 };
 /** next：事件順便帶的下一波（undefined＝舊伺服器沒帶） */
 export type SurgeEvt = { type: 'warn' | 'start' | 'stock' | 'end'; surge: SurgeState; by: string; fish: string; kg: number; tier: number; reason: string; next?: SurgeNext | null };
-export type SkyDropEvt = { type: SkyDropEvtType; drop: SkyDropState | null; fishId: number; by: string; connId: string; sp: string; name: string; kg: number; gold: boolean; reason: string };
+export type SkyDropEvt = { type: SkyDropEvtType; drop: SkyDropState | null; fishId: number; by: string; connId: string; sp: string; name: string; kg: number; gold: boolean; reason: string; kind: string; boatA: number; boatB: number; x: number; z: number };
+export type SkyDelivered = { connId: string; by: string; name: string; raw: any };
 export type SkyClaimRes = { ok: boolean; err?: string; raw?: any };
 export type HaulRes = { ok: boolean; err?: string; cargo?: number; cargoVal?: number; rack?: RackDto | null; fine?: number };
 export type SellRes = { ok: boolean; err?: string; pay?: number; strings?: number; kg?: number; cargo?: number; bonus?: number };
@@ -174,12 +177,13 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     conn.on('SurgeEnd', surgeEv('end'));
     conn.on('SurgeNext', safe(x => { const n = normNext(g(x, 'nextAt'), g(x, 'nextKind')); if (n !== undefined) ev.surgeNext?.(n); }));
     const skyEv = (type: SkyDropEvtType) => safe(x => {
-      ev.skyDrop?.({ type, drop: normSkyDrop(g(x, 'drop'), Date.now()), fishId: num(g(x, 'fishId')), by: String(g(x, 'by') ?? ''), connId: String(g(x, 'connId') ?? ''), sp: String(g(x, 'sp') ?? ''), name: String(g(x, 'name') ?? ''), kg: num(g(x, 'kg')), gold: g(x, 'gold') === true, reason: String(g(x, 'reason') ?? '') });
+      ev.skyDrop?.({ type, drop: normSkyDrop(g(x, 'drop'), Date.now()), fishId: num(g(x, 'fishId')), by: String(g(x, 'by') ?? ''), connId: String(g(x, 'connId') ?? ''), sp: String(g(x, 'sp') ?? ''), name: String(g(x, 'name') ?? ''), kg: num(g(x, 'kg')), gold: g(x, 'gold') === true, reason: String(g(x, 'reason') ?? ''), kind: String(g(x, 'kind') ?? ''), boatA: num(g(x, 'boatA'), -1), boatB: num(g(x, 'boatB'), -1), x: num(g(x, 'x')), z: num(g(x, 'z')) });
     });
     conn.on('SkyDropWarn', skyEv('warn'));
     conn.on('SkyDropStart', skyEv('start'));
-    conn.on('SkyDropAdd', skyEv('add'));
-    conn.on('SkyDropCaught', skyEv('caught'));
+    conn.on('SkyDropUpd', skyEv('upd'));
+    conn.on('SkyDropHit', skyEv('hit'));
+    conn.on('SkyDropDelivered', safe(x => ev.skyDelivered?.({ connId: String(g(x, 'connId') ?? ''), by: String(g(x, 'by') ?? ''), name: String(g(x, 'name') ?? ''), raw: g(x, 'res') })));
     conn.on('SkyDropEnd', skyEv('end'));
     conn.on('BoatRescued', safe(x => ev.rescued({ boatId: num(g(x, 'boatId'), -1), seat: num(g(x, 'seat'), -1), by: String(g(x, 'by') ?? '') })));
   });
@@ -274,7 +278,8 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     skyDropTrigger: async (minutes: number): Promise<{ ok: boolean; err?: string }> => { const r = await call('SkyDropTrigger', Math.round(minutes)); return { ok: !!r?.ok, err: r?.err }; },
     skyDropStop: async (): Promise<{ ok: boolean; err?: string; had?: boolean }> => { const r = await call('SkyDropStop'); return { ok: !!r?.ok, err: r?.err, had: !!r?.had }; },
     /** 接天降巨物：落地那一刻自己的船位、釣魚版本；成功回傳跟 FishLand 一樣的欄位（raw） */
-    skyDropClaim: async (fishId: number, x: number, z: number, v: number): Promise<SkyClaimRes> => { const r = await call('SkyDropClaim', fishId, x, z, v); return { ok: !!r?.ok, err: r?.err, raw: r }; },
+    /** 搶巨物：按住「拉」(on=true，按住期間要重送保持) 或放開；v＝協定版本 */
+    skyDropPull: async (on: boolean, v: number): Promise<{ ok: boolean; err?: string }> => { const r = await call('SkyDropPull', on, v); return { ok: !!r?.ok, err: r?.err }; },
     rackHaul: async (id: number, steal: boolean): Promise<HaulRes> => { const r = await call('RackHaul', id, steal); return { ok: !!r?.ok, err: r?.err, cargo: r?.cargo != null ? num(r.cargo) : undefined, cargoVal: r?.cargoVal != null ? num(r.cargoVal) : undefined, rack: normRack(r?.rack), fine: num(r?.fine) }; },
     rackSell: async (): Promise<SellRes> => { const r = await call('RackSell'); return { ok: !!r?.ok, err: r?.err, pay: num(r?.pay), strings: num(r?.strings), kg: num(r?.kg), cargo: num(r?.cargo), bonus: num(r?.bonus) }; },
     rackPlace: async (): Promise<{ ok: boolean; err?: string; rack?: RackDto | null }> => { const r = await call('RackPlace'); return { ok: !!r?.ok, err: r?.err, rack: normRack(r?.rack) }; },
