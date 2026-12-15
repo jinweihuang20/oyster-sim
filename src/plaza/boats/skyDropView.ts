@@ -244,6 +244,8 @@ export function onSkyDelivered(x: { connId: string; by: string; name: string; ra
   if (!C) return;
   toastTop(skyDeliveredMsg(x.by, x.name), 4);
   if (x.connId && x.connId === me()) fishSkyCatch(x.raw);
+  // 保險：就算 delivered 的狀態更新還沒到（或舊伺服器的 delivered 狀態仍寫著載魚），也先把載魚狀態清掉
+  if (cur && cur.stage === 'carry') { cur = { ...cur, stage: 'idle', carryConn: '', carryBoat: -1, carryNick: '' }; deckFish?.holder.removeFromParent(); }
 }
 
 let shoreHintAt = 0;
