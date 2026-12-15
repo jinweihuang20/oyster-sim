@@ -12,14 +12,17 @@ describe('搶巨物畫面：狀態對應', () => {
     openSkyDropView({ scene, net: () => null, myBoat: () => null, pos: () => ({ x: -100, z: 20 }), boats: () => [{ id: 2, x: -70, z: 5, h: 0 }] });
     onSkyDropState(base('drop'), true);
     tickSkyDropView(0.016, 5_000_000 + 500);
-    expect(skyDropDbg().goal).toBe(true);
+    // 交貨圈只在有人護送（carry）時顯示，落下中不顯示
+    expect(skyDropDbg().goal).toBe(false);
     onSkyDropEvt({ type: 'upd', drop: base('float'), kind: 'land' } as never);
     tickSkyDropView(0.016, 5_000_001);
     expect(skyDropDbg().float).toBe(true);
+    expect(skyDropDbg().goal).toBe(false);
     expect(skyRadarNow({ x: 0, z: 0 }, 100, 5_000_001).map(m => m.kind)).toEqual(['fish', 'goal']);
     onSkyDropEvt({ type: 'upd', drop: base('carry'), kind: 'caught' } as never);
     tickSkyDropView(0.016, 5_000_002);
     expect(skyDropDbg().float).toBe(false);
+    expect(skyDropDbg().goal).toBe(true);
     expect(skyRadarNow({ x: 0, z: 0 }, 100, 5_000_002).map(m => m.kind)).toEqual(['carrier', 'goal']);
     onSkyDropEvt({ type: 'end', drop: null, reason: 'time' } as never);
     tickSkyDropView(0.016, 5_000_003);
@@ -111,6 +114,67 @@ describe('搶巨物：交貨後甲板魚、雷達載魚標記、船速都要清�
     expect(deckCount(scene)).toBe(0);
     expect(skyCarrySlowK(2)).toBe(1);
     expect(skyRadarNow({ x: 0, z: 0 }, 100, 5_000_100)).toEqual([]);
+    closeSkyDropView();
+  });
+
+  const fishIn = (scene: THREE.Scene) => scene.children.filter(o => o.name === 'skyCtfFish');
+  it('巨物從船上掉回海裡後，浮魚模型要重新出現在掉落位置', () => {
+    const scene = new THREE.Scene();
+    openSkyDropView({ scene, net: () => null, myBoat: () => null, pos: () => ({ x: -100, z: 20 }), boats: () => [{ id: 2, x: -70, z: 5, h: 0 }] });
+    onSkyDropState(base('float'), true);
+    tickSkyDropView(0.016, 5_000_000);
+    expect(fishIn(scene).length).toBe(1);
+    onSkyDropEvt({ type: 'upd', drop: base('carry'), kind: 'caught' } as never);
+    tickSkyDropView(0.016, 5_000_001);
+    // 被撈上船後，海面上沒有浮魚，只有甲板上的魚
+    expect(fishIn(scene).filter(o => o.position.y <= 0.2).length).toBe(0);
+    // 載魚船被撞／斷線，伺服器把魚放回掉落點 (x=-90, z=8)，狀態回到 float
+    onSkyDropEvt({ type: 'upd', drop: base('float', { x: -90, z: 8, carryBoat: -1, carryConn: '' }), kind: 'dropfish' } as never);
+    tickSkyDropView(0.016, 5_000_002);
+    tickSkyDropView(0.016, 5_000_003);
+    const floating = fishIn(scene).filter(o => o.position.y <= 0.2);
+    expect(floating.length).toBe(1);
+    expect(floating[0].position.x).toBeCloseTo(-90);
+    expect(floating[0].position.z).toBeCloseTo(8);
+    // 再撈一次、再掉一次，也一樣要看得到
+    onSkyDropEvt({ type: 'upd', drop: base('carry'), kind: 'caught' } as never);
+    tickSkyDropView(0.016, 5_000_004);
+    onSkyDropEvt({ type: 'upd', drop: base('float', { x: -80, z: 3, carryBoat: -1, carryConn: '' }), kind: 'dropfish' } as never);
+    tickSkyDropView(0.016, 5_000_005);
+    expect(fishIn(scene).filter(o => o.position.y <= 0.2).length).toBe(1);
+    closeSkyDropView();
+  });
+  it('交貨點只在護送中顯示：橘色圓圈加「交貨點」標記，其他階段隱藏', () => {
+    const scene = new THREE.Scene();
+    openSkyDropView({ scene, net: () => null, myBoat: () => null, pos: () => ({ x: -100, z: 20 }), boats: () => [{ id: 2, x: -70, z: 5, h: 0 }] });
+    const hasRing = () => scene.children.some(o => (o as THREE.Mesh).isMesh && o.name !== '' && (o as THREE.Mesh).geometry instanceof THREE.RingGeometry) || scene.children.some(o => (o as THREE.Mesh).geometry instanceof THREE.RingGeometry);
+    for (const st of ['drop', 'float']) {
+      onSkyDropState(base(st), true);
+      tickSkyDropView(0.016, 5_000_000);
+      expect(hasRing()).toBe(false);
+      expect(scene.getObjectByName('skyGoalMark')).toBeUndefined();
+    }
+    onSkyDropState(base('carry'), true);
+    tickSkyDropView(0.016, 5_000_001);
+    expect(hasRing()).toBe(true);
+    const mark = scene.getObjectByName('skyGoalMark')!;
+    expect(mark).toBeTruthy();
+    expect(mark.position.x).toBeCloseTo(-54);
+    expect(mark.position.z).toBeCloseTo(0);
+    const ring = scene.children.find(o => (o as THREE.Mesh).geometry instanceof THREE.RingGeometry) as THREE.Mesh;
+    const col = (ring.material as THREE.MeshBasicMaterial).color;
+    expect(col.r).toBeGreaterThan(col.g);
+    expect(col.b).toBeLessThan(col.g);
+    let sprites = 0; mark.traverse(o => { if ((o as THREE.Sprite).isSprite) sprites++; });
+    // node 測試環境沒有 document（畫不出文字貼圖），瀏覽器才會有文字標記
+    expect(sprites).toBe(typeof document === 'undefined' ? 0 : 1);
+    onSkyDropState(base('float', { carryBoat: -1, carryConn: '' }), true);
+    tickSkyDropView(0.016, 5_000_002);
+    expect(hasRing()).toBe(false);
+    expect(scene.getObjectByName('skyGoalMark')).toBeUndefined();
+    onSkyDropEvt({ type: 'end', drop: null, reason: 'time' } as never);
+    tickSkyDropView(0.016, 5_000_003);
+    expect(scene.children.length).toBe(0);
     closeSkyDropView();
   });
 });

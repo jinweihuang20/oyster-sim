@@ -119,6 +119,7 @@ function clearObjs() {
   floatFish?.holder.removeFromParent(); floatFish = null;
   deckFish?.holder.removeFromParent(); deckFish = null;
   goal?.removeFromParent();
+  goalMark?.removeFromParent();
 }
 function ensureShadow(): { m: THREE.Mesh; mat: THREE.MeshBasicMaterial } {
   if (shadow) return shadow;
@@ -129,14 +130,57 @@ function ensureShadow(): { m: THREE.Mesh; mat: THREE.MeshBasicMaterial } {
   shadow = { m, mat };
   return shadow;
 }
+/** 交貨點標記：橘黃色圈＋中央浮標＋「交貨點」文字，全部靜態；只有有人載著魚時才顯示 */
+let goalMark: THREE.Group | null = null;
+let goalLabelTex: THREE.CanvasTexture | null = null;
+let goalPoleGeo: THREE.CylinderGeometry | null = null;
+let goalBuoyGeo: THREE.SphereGeometry | null = null;
+let goalFlagGeo: THREE.PlaneGeometry | null = null;
+let goalPoleMat: THREE.MeshBasicMaterial | null = null;
+let goalBuoyMat: THREE.MeshBasicMaterial | null = null;
+let goalFlagMat: THREE.MeshBasicMaterial | null = null;
+let goalLabelMat: THREE.SpriteMaterial | null = null;
+const GOAL_COLOR = 0xffa21a;
+function goalLabel(): THREE.CanvasTexture | null {
+  if (goalLabelTex) return goalLabelTex;
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96;
+  const g = cv.getContext('2d'); if (!g) return null;
+  g.fillStyle = 'rgba(40, 22, 4, 0.82)';
+  g.beginPath(); g.roundRect(4, 4, 248, 88, 18); g.fill();
+  g.lineWidth = 6; g.strokeStyle = '#ffb43a'; g.stroke();
+  g.fillStyle = '#ffd27a'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('交貨點', 128, 50);
+  goalLabelTex = new THREE.CanvasTexture(cv);
+  return goalLabelTex;
+}
 function ensureGoal(d: SkyDropState) {
   if (!goal) {
-    goalGeo ??= new THREE.RingGeometry(0.9, 1, 48);
-    const mat = new THREE.MeshBasicMaterial({ color: 0x4fe0a0, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // 圈比原本粗一點，橘黃色，跟魚群的顏色區分開
+    goalGeo ??= new THREE.RingGeometry(0.78, 1, 48);
+    const mat = new THREE.MeshBasicMaterial({ color: GOAL_COLOR, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     goal = new THREE.Mesh(goalGeo, mat);
     goal.rotation.x = -Math.PI / 2; goal.position.y = PB.waterY + 0.05; goal.renderOrder = 3;
+    goalMark = new THREE.Group(); goalMark.name = 'skyGoalMark';
+    goalPoleGeo ??= new THREE.CylinderGeometry(0.08, 0.08, 3.2, 8);
+    goalBuoyGeo ??= new THREE.SphereGeometry(0.55, 12, 8);
+    goalFlagGeo ??= new THREE.PlaneGeometry(1.3, 0.8);
+    goalPoleMat ??= new THREE.MeshBasicMaterial({ color: 0xeeeeee });
+    goalBuoyMat ??= new THREE.MeshBasicMaterial({ color: GOAL_COLOR });
+    goalFlagMat ??= new THREE.MeshBasicMaterial({ color: 0xff8a00, side: THREE.DoubleSide });
+    const pole = new THREE.Mesh(goalPoleGeo, goalPoleMat); pole.position.y = 1.6;
+    const buoy = new THREE.Mesh(goalBuoyGeo, goalBuoyMat); buoy.position.y = 0.3;
+    const flag = new THREE.Mesh(goalFlagGeo, goalFlagMat); flag.position.set(0.65, 2.75, 0);
+    goalMark.add(pole, buoy, flag);
+    const tex = goalLabel();
+    if (tex) {
+      goalLabelMat ??= new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      const label = new THREE.Sprite(goalLabelMat!); label.scale.set(3.2, 1.2, 1); label.position.y = 4.2;
+      goalMark.add(label);
+    }
   }
   goal.position.x = d.goalX; goal.position.z = d.goalZ; goal.scale.set(d.goalR, d.goalR, 1);
+  if (goalMark) { goalMark.position.set(d.goalX, PB.waterY, d.goalZ); if (!goalMark.parent && goal.parent) goal.parent.add(goalMark); }
 }
 
 // ---- HUD ----
@@ -204,6 +248,10 @@ export function closeSkyDropView() {
   shadow?.mat.dispose(); shadow = null;
   if (goal) (goal.material as THREE.Material).dispose();
   goal = null;
+  goalMark?.removeFromParent(); goalMark = null;
+  goalPoleGeo?.dispose(); goalPoleGeo = null; goalBuoyGeo?.dispose(); goalBuoyGeo = null; goalFlagGeo?.dispose(); goalFlagGeo = null; 
+  goalPoleMat?.dispose(); goalPoleMat = null; goalBuoyMat?.dispose(); goalBuoyMat = null; goalFlagMat?.dispose(); goalFlagMat = null; goalLabelMat?.dispose(); goalLabelMat = null;
+  goalLabelTex?.dispose(); goalLabelTex = null;
   shadowGeo?.dispose(); shadowGeo = null; shadowTex?.dispose(); shadowTex = null;
   goalGeo?.dispose(); goalGeo = null;
   farMat?.dispose(); farMat = null; trailGeo?.dispose(); trailGeo = null; trailMat?.dispose(); trailMat = null;
@@ -265,8 +313,9 @@ export function tickSkyDropView(_dt: number, now = Date.now()) {
   const on = skyPhaseAt(d, now) === 'on';
 
   // 交貨圈
-  if (on && d.stage !== 'idle') { ensureGoal(d); if (goal && !goal.parent) C.scene.add(goal); }
-  else goal?.removeFromParent();
+  // 只有有人載著魚（護送中）才顯示交貨圈與標記
+  if (on && d.stage === 'carry') { ensureGoal(d); if (goal && !goal.parent) C.scene.add(goal); if (goalMark && !goalMark.parent) C.scene.add(goalMark); }
+  else { goal?.removeFromParent(); goalMark?.removeFromParent(); }
 
   // 落下
   const ff = skyFallFishOf(d);
@@ -283,7 +332,8 @@ export function tickSkyDropView(_dt: number, now = Date.now()) {
       sh.m.rotation.z = shadowDir(ff, now);
     } else shadow?.m.removeFromParent();
     if (skyFishAirborne(ff, now)) {
-      if (!fall || fall.sp !== ff.sp) { fall?.holder.removeFromParent(); fall = makeFall(ff.sp); if (fall) C.scene.add(fall.holder); }
+      if (!fall || fall.sp !== ff.sp) { fall?.holder.removeFromParent(); fall = makeFall(ff.sp); }
+      if (fall && !fall.holder.parent) C.scene.add(fall.holder);
       if (fall) {
         const pose = skyFallPose(ff, now);
         const dist = pos ? Math.hypot(ff.x - pos.x, ff.z - pos.z) : 0;
@@ -300,7 +350,9 @@ export function tickSkyDropView(_dt: number, now = Date.now()) {
 
   // 浮在海面
   if (d.stage === 'float') {
-    if (!floatFish || floatFish.sp !== d.sp) { floatFish?.holder.removeFromParent(); floatFish = makeFlat(d.sp); if (floatFish) C.scene.add(floatFish.holder); }
+    if (!floatFish || floatFish.sp !== d.sp) { floatFish?.holder.removeFromParent(); floatFish = makeFlat(d.sp); }
+    // 之前離開場景（例如被撈上船）的模型要重新加回場景，不然魚掉回海裡會看不到
+    if (floatFish && !floatFish.holder.parent) C.scene.add(floatFish.holder);
     if (floatFish) {
       floatFish.holder.position.set(d.x, PB.waterY + 0.25, d.z);
       floatFish.holder.scale.setScalar(2.2);
@@ -314,7 +366,8 @@ export function tickSkyDropView(_dt: number, now = Date.now()) {
   if (d.stage === 'carry') {
     const cb = C.boats?.().find(q => q.id === d.carryBoat) ?? null;
     if (cb) {
-      if (!deckFish || deckFish.sp !== d.sp) { deckFish?.holder.removeFromParent(); deckFish = makeFlat(d.sp); if (deckFish) C.scene.add(deckFish.holder); }
+      if (!deckFish || deckFish.sp !== d.sp) { deckFish?.holder.removeFromParent(); deckFish = makeFlat(d.sp); }
+      if (deckFish && !deckFish.holder.parent) C.scene.add(deckFish.holder);
       if (deckFish) { deckFish.holder.position.set(cb.x, PB.waterY + 0.9, cb.z); deckFish.holder.rotation.y = -cb.h; deckFish.holder.scale.setScalar(1.6); }
     }
   } else deckFish?.holder.removeFromParent();
