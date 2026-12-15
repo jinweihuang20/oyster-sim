@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { normRack, type RackDto } from './rackLogic';
 import {
-  RACK_BEACON, RACK_RADAR, rackBeaconState,   rackWorldToRadar, radarClamp, rackRadarCovered, buildRadarMarks, worldPathToRadar,
+  RACK_BEACON, RACK_RADAR, rackBeaconState, paintRackRadar,   rackWorldToRadar, radarClamp, rackRadarCovered, buildRadarMarks, worldPathToRadar,
 } from './rackRadar';
 
 const now = 1_000_000;
@@ -227,5 +227,34 @@ describe('海面小雷達：其他玩家紅點', () => {
     }
     // canvas 邊長含 DPR：CSS 直徑不變
     expect(diam(108)).toBeCloseTo((2 * Math.max(1.6, 216 * RACK_RADAR.playerR)) / 2);
+  });
+});
+
+describe('搶巨物：雷達上的交貨點', () => {
+  type Op = { op: string; fill: string; stroke: string };
+  function recorder() {
+    const ops: Op[] = [];
+    const ctx: Record<string, unknown> = { fillStyle: '', strokeStyle: '' };
+    for (const k of ['clearRect', 'beginPath', 'arc', 'arcTo', 'clip', 'closePath', 'moveTo', 'lineTo', 'save', 'restore', 'rotate', 'translate', 'setLineDash', 'fillText', 'strokeText', 'strokeRect']) ctx[k] = () => {};
+    ctx.fill = () => ops.push({ op: 'fill', fill: String(ctx.fillStyle), stroke: String(ctx.strokeStyle) });
+    ctx.stroke = () => ops.push({ op: 'stroke', fill: String(ctx.fillStyle), stroke: String(ctx.strokeStyle) });
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, ops };
+  }
+  const mark = (sub: string, x = 0.2, y = -0.1) => ({ kind: 'skyDrop' as const, x, y, dist: 0, clamped: false, secs: 0, sub });
+  it('交貨點畫成橘黃色小旗，不畫橘色實心點，也不畫綠色空心圈', () => {
+    const { ctx, ops } = recorder();
+    paintRackRadar(ctx, 120, [mark('goal')] as never);
+    expect(ops.some(o => o.op === 'fill' && o.fill === '#ffa21a')).toBe(true);
+    expect(ops.some(o => o.fill.startsWith('rgba(255, 140, 50'))).toBe(false);
+    expect(ops.some(o => o.stroke.includes('80, 224, 160'))).toBe(false);
+    expect(ops.some(o => o.op === 'stroke' && o.stroke === 'rgba(12,22,36,0.9)')).toBe(true);
+  });
+  it('落點與浮著的魚仍畫橘色實心點', () => {
+    for (const sub of ['drop', 'fish']) {
+      const { ctx, ops } = recorder();
+      paintRackRadar(ctx, 120, [mark(sub)] as never);
+      expect(ops.some(o => o.op === 'fill' && o.fill.startsWith('rgba(255, 140, 50'))).toBe(true);
+      expect(ops.some(o => o.fill === '#ffa21a')).toBe(false);
+    }
   });
 });

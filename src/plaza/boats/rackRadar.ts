@@ -254,17 +254,30 @@ export function paintRackRadar(
   for (const m of sky) {
     const st = skyRadarStyle(m.secs ?? 0);
     const x = px(m), y = py(m), r = Math.max(2.4, size * st.size);
+    // 搶巨物：交貨點＝橘黃色小旗（桿子＋三角旗），不畫橘色點，才不會被當成浮著的魚
+    if (m.sub === 'goal') {
+      const f = Math.max(4, size * 0.06);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(1.4, size * 0.016);
+      ctx.strokeStyle = 'rgba(12,22,36,0.9)';
+      ctx.fillStyle = '#ffa21a';
+      ctx.beginPath(); ctx.moveTo(x - f * 0.45, y + f); ctx.lineTo(x - f * 0.45, y - f); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - f * 0.45, y - f);
+      ctx.lineTo(x + f * 0.95, y - f * 0.5);
+      ctx.lineTo(x - f * 0.45, y);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      continue;
+    }
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 140, 50, ' + st.alpha + ')';
     ctx.fill();
     ctx.lineWidth = Math.max(1, size * 0.012);
     ctx.strokeStyle = m.next ? 'rgba(255,255,255,0.95)' : 'rgba(12,22,36,0.8)';
     ctx.stroke();
-    // 搶巨物：交貨圈＝綠色空心圈、載魚船＝紅色方框、浮著的魚＝橘色點加白框
-    if (m.sub === 'goal') {
-      ctx.beginPath(); ctx.arc(x, y, Math.max(4, size * 0.06), 0, Math.PI * 2);
-      ctx.lineWidth = Math.max(1.5, size * 0.018); ctx.strokeStyle = 'rgba(80, 224, 160, 0.95)'; ctx.stroke();
-    } else if (m.sub === 'carrier') {
+    // 搶巨物：載魚船＝紅色方框、浮著的魚＝橘色點加白框
+    if (m.sub === 'carrier') {
       const q = Math.max(3.5, size * 0.045);
       ctx.lineWidth = Math.max(1.5, size * 0.018); ctx.strokeStyle = 'rgba(255, 70, 70, 0.98)';
       ctx.strokeRect(x - q, y - q, q * 2, q * 2);

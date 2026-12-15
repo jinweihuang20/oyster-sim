@@ -18,7 +18,7 @@ describe('搶巨物畫面：狀態對應', () => {
     tickSkyDropView(0.016, 5_000_001);
     expect(skyDropDbg().float).toBe(true);
     expect(skyDropDbg().goal).toBe(false);
-    expect(skyRadarNow({ x: 0, z: 0 }, 100, 5_000_001).map(m => m.kind)).toEqual(['fish', 'goal']);
+    expect(skyRadarNow({ x: 0, z: 0 }, 100, 5_000_001).map(m => m.kind)).toEqual(['fish']);
     onSkyDropEvt({ type: 'upd', drop: base('carry'), kind: 'caught' } as never);
     tickSkyDropView(0.016, 5_000_002);
     expect(skyDropDbg().float).toBe(false);

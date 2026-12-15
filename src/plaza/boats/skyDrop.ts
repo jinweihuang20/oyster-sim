@@ -200,7 +200,7 @@ export function skyStruggleText(d: SkyDropState | null): string {
 // ---- 雷達 ----
 export type SkyRadarMark = { kind: 'drop' | 'fish' | 'carrier' | 'goal'; x: number; z: number; secs: number };
 /**
- * 雷達標記：公告／落下中＝落點；浮著＝魚；護送中＝載魚船；活動進行中都標交貨圈。
+ * 雷達標記：公告／落下中＝落點；浮著＝魚；護送中＝載魚船；護送中才標交貨點。
  * 這些標記不受雷達範圍限制（畫面那邊超出範圍會貼在雷達邊緣指方向）。
  */
 export function skyRadarMarks(d: SkyDropState | null, now: number, carrierBoat: { x: number; z: number } | null): SkyRadarMark[] {
@@ -209,7 +209,8 @@ export function skyRadarMarks(d: SkyDropState | null, now: number, carrierBoat: 
   if (d.stage === 'drop') out.push({ kind: 'drop', x: d.x, z: d.z, secs: Math.max(0, Math.ceil((d.landAt - now) / 1000)) });
   else if (d.stage === 'float') out.push({ kind: 'fish', x: d.x, z: d.z, secs: 0 });
   else if (d.stage === 'carry' && carrierBoat) out.push({ kind: 'carrier', x: carrierBoat.x, z: carrierBoat.z, secs: 0 });
-  if (d.stage !== 'idle') out.push({ kind: 'goal', x: d.goalX, z: d.goalZ, secs: 0 });
+  // 交貨點只在有人載著魚（護送中）時標出來，跟 3D 交貨圈與浮標一致
+  if (d.stage === 'carry') out.push({ kind: 'goal', x: d.goalX, z: d.goalZ, secs: 0 });
   return out;
 }
 /** 舊介面保留（不再使用） */

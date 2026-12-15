@@ -98,10 +98,10 @@ describe('搶巨物：拔河', () => {
 });
 
 describe('搶巨物：雷達', () => {
-  it('公告／落下中標落點；浮著標魚；護送中標載魚船；都標交貨圈', () => {
-    expect(skyRadarMarks(st({ stage: 'drop', landIn: 7_000 }), NOW, null).map(m => m.kind)).toEqual(['drop', 'goal']);
+  it('公告／落下中標落點；浮著標魚；護送中標載魚船與交貨點；落下中、浮著時不標交貨點', () => {
+    expect(skyRadarMarks(st({ stage: 'drop', landIn: 7_000 }), NOW, null).map(m => m.kind)).toEqual(['drop']);
     expect(skyRadarMarks(st({ stage: 'drop', landIn: 7_000 }), NOW, null)[0].secs).toBe(7);
-    expect(skyRadarMarks(st(), NOW, null).map(m => m.kind)).toEqual(['fish', 'goal']);
+    expect(skyRadarMarks(st(), NOW, null).map(m => m.kind)).toEqual(['fish']);
     const c = skyRadarMarks(st({ stage: 'carry', carryBoat: 2 }), NOW, { x: -70, z: 5 });
     expect(c.map(m => m.kind)).toEqual(['carrier', 'goal']);
     expect(c[0].x).toBe(-70);
