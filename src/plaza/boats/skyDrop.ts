@@ -63,7 +63,7 @@ export function normSkyDrop(o: any, now: number): SkyDropState | null {
     landAt: now + num(g(o, 'landIn')), sinkIn: num(g(o, 'sinkIn')),
     struggle: st === 'warn' || st === 'on' ? st : 'none', struggleIn: num(g(o, 'struggleIn')),
     carryConn: String(g(o, 'carryConn') ?? ''), carryBoat: num(g(o, 'carryBoat'), -1), carryNick: String(g(o, 'carryNick') ?? ''),
-    goalX: num(g(o, 'goalX'), -54), goalZ: num(g(o, 'goalZ'), 0), goalR: num(g(o, 'goalR'), 8) || 8, ver: num(g(o, 'ver'), 7), pulls, at: now,
+    goalX: num(g(o, 'goalX'), -54), goalZ: num(g(o, 'goalZ'), 0), goalR: num(g(o, 'goalR'), 4) || 4, ver: num(g(o, 'ver'), 7), pulls, at: now,
   };
 }
 

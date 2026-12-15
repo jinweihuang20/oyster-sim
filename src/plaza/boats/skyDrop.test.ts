@@ -9,7 +9,7 @@ function wire(extra: Record<string, unknown> = {}) {
   return {
     id: 3, phase: 'on', stage: 'float', round: 1, startIn: -60_000, endIn: 7 * 60_000, minutes: 8, place: '整片海面',
     fishId: 9, sp: 'jinbei', kg: 120, x: -100, z: 20, landIn: 0, sinkIn: 50_000, struggle: 'none', struggleIn: 3000,
-    carryConn: '', carryBoat: -1, carryNick: '', goalX: -54, goalZ: 0, goalR: 8, ver: 7, pulls: [],
+    carryConn: '', carryBoat: -1, carryNick: '', goalX: -54, goalZ: 0, goalR: 4, ver: 7, pulls: [],
     ...extra,
   };
 }

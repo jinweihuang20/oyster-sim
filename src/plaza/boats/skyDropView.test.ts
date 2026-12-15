@@ -4,7 +4,7 @@ import { normSkyDrop } from './skyDrop';
 import { closeSkyDropView, onSkyDropEvt, onSkyDropState, openSkyDropView, skyCarrySlowK, skyDropDbg, skyRadarNow, tickSkyDropView } from './skyDropView';
 
 const base = (stage: string, extra: Record<string, unknown> = {}, now = 5_000_000) =>
-  normSkyDrop({ id: 1, stage, startIn: -1000, endIn: 600_000, x: -100, z: 20, sp: 'jinbei', fishId: 5, landIn: stage === 'drop' ? 4_000 : 0, goalX: -54, goalZ: 0, goalR: 8, carryBoat: 2, carryConn: 'c', ...extra }, now)!;
+  normSkyDrop({ id: 1, stage, startIn: -1000, endIn: 600_000, x: -100, z: 20, sp: 'jinbei', fishId: 5, landIn: stage === 'drop' ? 4_000 : 0, goalX: -54, goalZ: 0, goalR: 4, carryBoat: 2, carryConn: 'c', ...extra }, now)!;
 
 describe('搶巨物畫面：狀態對應', () => {
   it('落下中畫陰影，浮著畫浮魚，護送畫甲板上的魚，交貨圈在進行中出現', () => {
