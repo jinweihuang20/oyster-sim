@@ -210,6 +210,30 @@ export function skyMyPull(d: SkyDropState | null, me: string): SkyPull | null {
   if (!d || d.stage !== 'float' || !me) return null;
   return d.pulls.find(p => p.connId === me) ?? null;
 }
+/**
+ * 共用的魚衝方向（2026-12-16）：只有一條魚，同一輪所有拉的人看到同一串方向。
+ * 伺服器把共用的 run／runIn／nextRun 放在每位掛線者的資料裡（每個人都一樣），所以協定不用改、舊的 v8 客戶端也照樣讀得到。
+ * 優先用自己的（自己掛著線時），不然用任何一位掛著線的人；沒有人掛線＝魚沒在衝（active＝false）。
+ */
+export type SkySharedRun = { active: boolean; run: number; runIn: number; nextRun: number };
+export function skySharedRun(d: SkyDropState | null, me = ''): SkySharedRun {
+  const none: SkySharedRun = { active: false, run: 0, runIn: 0, nextRun: 0 };
+  if (!d || d.stage !== 'float') return none;
+  const hs = d.pulls.filter(p => p.holding);
+  const p = hs.find(q => me && q.connId === me) ?? hs[0];
+  return p ? { active: true, run: p.run, runIn: p.runIn, nextRun: p.nextRun } : none;
+}
+/**
+ * 浮在海面的巨物跟著共用方向轉／游：run＝-1 往一邊、1 往另一邊、0 回正。
+ * yaw＝繞垂直軸轉的角度（弧度，約 29°），dz＝往那一邊偏的距離（公尺）。沒人拉時都是 0。
+ */
+export const SKY_RUN_YAW = 0.5, SKY_RUN_DZ = 0.7;
+export function skyFishRunPose(run: number, active: boolean): { yaw: number; dz: number } {
+  if (!active || !run) return { yaw: 0, dz: 0 };
+  const r = Math.sign(run);
+  // 魚頭朝 +x：繞 y 轉 -θ 會讓頭轉向 +z，所以往 +z 偏時 yaw 取負
+  return { yaw: -r * SKY_RUN_YAW, dz: r * SKY_RUN_DZ };
+}
 /** 本機預測跟伺服器對帳：差太多（進度 0.12、張力 0.25）直接用伺服器的，不然往伺服器拉近 35% */
 export function skyReconcile(local: { prog: number; ten: number }, srv: { prog: number; ten: number }): { prog: number; ten: number } {
   const k = SKY_DROP.blend;

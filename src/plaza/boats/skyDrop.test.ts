@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SKY_DROP, applySkyEvt, normSkyDrop, skyCanPull, skyFallFishOf, skyHudText, skyMyProgress, skyOtherPulls, skyPhaseAt, skyPullBtnVisible, skyPullErrText,
   skyRadarMarks, skyShadow, skyShadowSize, skyStruggleText, type SkyDropState,
-  skyFightOn, skyPullDist, skyPullBlock, skyMyPull, skyReconcile, skyInputDue, skyFightEndMsg, SKY_FAR_HINT,
+  skyFightOn, skySharedRun, skyFishRunPose, skyPullDist, skyPullBlock, skyMyPull, skyReconcile, skyInputDue, skyFightEndMsg, SKY_FAR_HINT,
 } from './skyDrop';
 import { BIG, reachHalf } from './boatLogic';
 import { FISH, newFight, stepFight, fishPower } from './fishLogic';
@@ -192,5 +192,35 @@ describe('搶巨物：可拉距離（跟伺服器同一套量法，客戶端比�
     expect(skyPullBtnVisible(f(), boat(10.5))).toBe(false);
     expect(skyPullBlock(f(), boat(3, 3))).toBe('fast');
     expect(skyPullErrText('far')).toBe(SKY_FAR_HINT);
+  });
+});
+
+describe('搶巨物：同一輪共用一串魚衝方向', () => {
+  const pulls = [
+    { connId: 'a', boat: 1, nick: 'A', p: 0.3, holding: true, prog: 0.3, ten: 0.5, run: -1, runIn: 700, nextRun: 1, reel: true },
+    { connId: 'b', boat: 2, nick: 'B', p: 0.2, holding: true, prog: 0.2, ten: 0.4, run: -1, runIn: 700, nextRun: 1, reel: false },
+    { connId: 'c', boat: 3, nick: 'C', p: 0.1, holding: false, prog: 0, ten: 0, run: 0, runIn: 0, nextRun: 0, reel: false },
+  ];
+  it('自己掛著線用自己的；旁觀或沒掛線的人用任何一位掛線者的（伺服器給的都一樣）', () => {
+    const d = st({ ver: 8, pulls });
+    expect(skySharedRun(d, 'a')).toEqual({ active: true, run: -1, runIn: 700, nextRun: 1 });
+    expect(skySharedRun(d, 'b')).toEqual(skySharedRun(d, 'a'));
+    expect(skySharedRun(d, 'c')).toEqual(skySharedRun(d, 'a'));
+    expect(skySharedRun(d, '')).toEqual(skySharedRun(d, 'a'));
+  });
+  it('沒有人掛線、魚不在海面、或沒有活動＝沒在衝', () => {
+    expect(skySharedRun(st({ ver: 8, pulls: [pulls[2]] }), 'c').active).toBe(false);
+    expect(skySharedRun(st({ ver: 8, stage: 'carry', pulls }), 'a').active).toBe(false);
+    expect(skySharedRun(null).active).toBe(false);
+  });
+  it('巨物姿勢：往衝的方向轉頭並偏過去，頭轉的方向跟偏移同一邊；不衝或沒人拉回正', () => {
+    const r = skyFishRunPose(1, true), l = skyFishRunPose(-1, true);
+    expect(r.dz).toBeGreaterThan(0); expect(l.dz).toBe(-r.dz);
+    // 魚頭朝 +x，繞 y 轉 θ 後頭的 z 分量是 -sinθ：yaw 的正負要讓頭朝 dz 那一邊
+    expect(-Math.sin(r.yaw)).toBeGreaterThan(0);
+    expect(-Math.sin(l.yaw)).toBeLessThan(0);
+    expect(Math.abs(r.yaw)).toBeLessThan(1);
+    expect(skyFishRunPose(0, true)).toEqual({ yaw: 0, dz: 0 });
+    expect(skyFishRunPose(1, false)).toEqual({ yaw: 0, dz: 0 });
   });
 });

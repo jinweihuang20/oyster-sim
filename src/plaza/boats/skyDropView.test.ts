@@ -226,3 +226,38 @@ describe('搶巨物：按「拉」的距離判定與協定退回', () => {
     closeSkyDropView();
   });
 });
+
+describe('搶巨物：浮在海面的巨物跟著共用的魚衝方向轉', () => {
+  const holder = (scene: THREE.Scene) => scene.children.find(o => o.name === 'skyCtfFish')!;
+  it('有人拉、魚往右衝：魚頭轉向右邊並往右偏；都放開後回到原本方向', () => {
+    const scene = new THREE.Scene();
+    openSkyDropView({ scene, net: () => null, myBoat: () => ({ id: 2, x: -95, z: 20, h: 0 }), myConn: () => 'x', boats: () => [] });
+    const pull = (run: number, holding = true) => ({ connId: 'a', boat: 1, nick: 'A', p: 0.3, holding, prog: 0.3, ten: 0.5, run, runIn: 60_000, nextRun: 0, reel: true });
+    onSkyDropState(base('float', { ver: 8, carryBoat: -1, carryConn: '', pulls: [pull(1)] }), true);
+    for (let i = 0; i < 60; i++) tickSkyDropView(0.05, 5_000_000 + i * 50);
+    const h = holder(scene);
+    expect(h.position.z).toBeGreaterThan(20.5);
+    expect(-Math.sin(h.rotation.y)).toBeGreaterThan(0.3);
+    onSkyDropState(base('float', { ver: 8, carryBoat: -1, carryConn: '', pulls: [pull(-1)] }), true);
+    for (let i = 0; i < 60; i++) tickSkyDropView(0.05, 5_004_000 + i * 50);
+    expect(h.position.z).toBeLessThan(19.5);
+    expect(-Math.sin(h.rotation.y)).toBeLessThan(-0.3);
+    onSkyDropState(base('float', { ver: 8, carryBoat: -1, carryConn: '', pulls: [pull(-1, false)] }), true);
+    for (let i = 0; i < 80; i++) tickSkyDropView(0.05, 5_008_000 + i * 50);
+    expect(Math.abs(h.position.z - 20)).toBeLessThan(0.01);
+    expect(Math.abs(h.rotation.y)).toBeLessThan(0.01);
+    closeSkyDropView();
+  });
+  it('照伺服器先排好的時間換方向（runIn 之後換成 nextRun）', () => {
+    const scene = new THREE.Scene();
+    openSkyDropView({ scene, net: () => null, myBoat: () => ({ id: 2, x: -95, z: 20, h: 0 }), myConn: () => 'x', boats: () => [] });
+    const now = 5_000_000;
+    onSkyDropState(base('float', { ver: 8, carryBoat: -1, carryConn: '', pulls: [{ connId: 'a', boat: 1, nick: 'A', p: 0.3, holding: true, prog: 0.3, ten: 0.5, run: 0, runIn: 500, nextRun: 1, reel: true }] }, now), true);
+    for (let i = 0; i < 6; i++) tickSkyDropView(0.05, now + i * 50);
+    const h = holder(scene);
+    expect(Math.abs(h.position.z - 20)).toBeLessThan(0.05);
+    for (let i = 0; i < 40; i++) tickSkyDropView(0.05, now + 600 + i * 50);
+    expect(h.position.z).toBeGreaterThan(20.5);
+    closeSkyDropView();
+  });
+});

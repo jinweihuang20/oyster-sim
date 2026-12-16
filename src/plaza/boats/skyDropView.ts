@@ -14,9 +14,9 @@ import type { BoatNet, SkyDropEvt } from './boatNet';
 import { fishGeometry, isPhotoFish, makeFishMesh } from './fishModel';
 import { fishSkyCatch, skyFightActive, skyFightBegin, skyFightBusy, skyFightEnd, skyFightFish, skyFightInput, skyFightSync, skyReelKey } from './plazaFish';
 import {
-  SKY_DROP, SKY_SHORE_HINT, SKY_FAR_HINT, SKY_FAST_HINT, applySkyEvt, skyCanPull, skyPullBlock, skyFightOn, skyMyPull, skyReconcile, skyInputDue, skyFightEndMsg, skyDeliveredMsg, skyEndMsg, skyFallFishOf, skyFallPose, skyFishAirborne, skyFishScale,
+  SKY_DROP, SKY_SHORE_HINT, SKY_FAR_HINT, SKY_FAST_HINT, applySkyEvt, skyCanPull, skyPullBlock, skyFightOn, skyMyPull, skySharedRun, skyFishRunPose, skyReconcile, skyInputDue, skyFightEndMsg, skyDeliveredMsg, skyEndMsg, skyFallFishOf, skyFallPose, skyFishAirborne, skyFishScale,
   skyHudSeg, skyIsFar, skyMyProgress, skyOtherPulls, skyPhaseAt, skyPullBtnVisible, skyPullErrText, skyRadarMarks, skyShadow, skyShadowInView, skyShadowSize,
-  skyStartMsg, skyStruggleText, skyUpdMsg, skyWarnMsg, type SkyDropState, type SkyFallFish, type SkyRadarMark,
+  skyStartMsg, skyStruggleText, skyUpdMsg, skyWarnMsg, type SkyDropState, type SkyPull, type SkyFallFish, type SkyRadarMark,
 } from './skyDrop';
 
 export type SkyBoat = { id: number; x: number; z: number; h: number; v?: number };
@@ -113,7 +113,30 @@ function makeFlat(sp: string): { holder: THREE.Group; mesh: THREE.Mesh; sp: stri
   // 材質是共用的：複製一份，掙扎時變亮才不會影響其他魚
   if (!Array.isArray(mesh.material)) mesh.material = mesh.material.clone();
   const holder = new THREE.Group(); holder.add(mesh); holder.name = 'skyCtfFish';
+  floatOffZ = 0;
   return { holder, mesh, sp };
+}
+/**
+ * 浮在海面的巨物：有人在拉時，跟著整輪共用的魚衝方向轉頭、往那邊偏一點（照伺服器先排好的換方向時間切換，跟拉扯畫面同步）；
+ * 沒人拉就慢慢回正。只在方向改變或回正時移動，不是一直循環的動畫。
+ */
+let floatRun: { run: number; nextRun: number; switchAt: number } = { run: 0, nextRun: 0, switchAt: 0 };
+/** 目前往旁邊偏了多少（公尺）；模型重建時歸零 */
+let floatOffZ = 0;
+function poseFloatFish(d: SkyDropState, now: number, dt: number) {
+  const h = floatFish!.holder;
+  const sh = skySharedRun(d);
+  if (sh.active) {
+    floatRun.run = sh.run; floatRun.nextRun = sh.nextRun;
+    floatRun.switchAt = sh.runIn > 0 ? d.at + sh.runIn - 60 : 0;
+  } else { floatRun.run = 0; floatRun.switchAt = 0; }
+  if (floatRun.switchAt > 0 && now >= floatRun.switchAt) { floatRun.run = floatRun.nextRun; floatRun.switchAt = 0; }
+  const want = skyFishRunPose(floatRun.run, sh.active);
+  const k = 1 - Math.exp(-Math.max(0, Math.min(0.2, dt)) / 0.18);
+  h.rotation.y += (want.yaw - h.rotation.y) * k;
+  floatOffZ += (want.dz - floatOffZ) * k;
+  h.position.set(d.x, PB.waterY + 0.25, d.z + floatOffZ);
+  if (!sh.active && Math.abs(h.rotation.y) < 1e-3 && Math.abs(floatOffZ) < 1e-3) { h.rotation.y = 0; floatOffZ = 0; h.position.z = d.z; }
 }
 function clearObjs() {
   shadow?.m.removeFromParent();
@@ -254,7 +277,7 @@ function startFight() {
     if (!ok) { void n.skyDropPull(false, SKY_DROP.ver); toast(skyPullErrText('busy'), '#ffb08a', 1.6); return; }
     fighting = true; lastIn = null;
     const mine = skyMyPull(cur, me());
-    if (mine?.holding) skyFightSync(mine, Date.now(), skyReconcile);
+    if (mine?.holding) skyFightSync(sharedFight(cur, mine), Date.now(), skyReconcile);
   });
 }
 /** 拉扯結束（本機）：kind＝伺服器說的原因；tellServer＝要不要送放開 */
@@ -287,7 +310,12 @@ function syncFight(e: { kind: string; connId: string } | null) {
   if (cur.stage !== 'float') { stopFight(cur.carryConn && cur.carryConn === me() ? 'landed' : 'off', false); return; }
   const mine = skyMyPull(cur, me());
   if (!mine || !mine.holding) { stopFight('off', false); return; }
-  skyFightSync(mine, Date.now(), skyReconcile);
+  skyFightSync(sharedFight(cur, mine), Date.now(), skyReconcile);
+}
+/** 自己的進度／張力＋整輪共用的魚衝方向（所有拉的人同一串） */
+function sharedFight(d: SkyDropState, mine: SkyPull) {
+  const sh = skySharedRun(d, me());
+  return sh.active ? { prog: mine.prog, ten: mine.ten, run: sh.run, runIn: sh.runIn, nextRun: sh.nextRun } : mine;
 }
 function pressPull() {
   if (skyFightOn(cur)) startFight();
@@ -432,7 +460,7 @@ export function tickSkyDropView(_dt: number, now = Date.now()) {
     // 之前離開場景（例如被撈上船）的模型要重新加回場景，不然魚掉回海裡會看不到
     if (floatFish && !floatFish.holder.parent) C.scene.add(floatFish.holder);
     if (floatFish) {
-      floatFish.holder.position.set(d.x, PB.waterY + 0.25, d.z);
+      poseFloatFish(d, now, _dt);
       floatFish.holder.scale.setScalar(2.2);
       // 掙扎預兆／掙扎：魚身變亮（換顏色，不做循環動畫）
       const m = floatFish.mesh.material as THREE.MeshLambertMaterial;
@@ -517,5 +545,5 @@ export function skyCarrySlowK(boatId: number): number {
 }
 export const skyDropAllowed = () => allowed;
 export const skyDropNow = () => cur;
-export const skyDropDbg = () => ({ stage: cur?.stage ?? '', held, fighting, goal: !!goal?.parent, float: !!floatFish?.holder.parent, fall: !!fall?.holder.parent });
+export const skyDropDbg = () => ({ stage: cur?.stage ?? '', held, fighting, fishYaw: floatFish?.holder.rotation.y ?? 0, fishDz: floatFish ? floatOffZ : 0, goal: !!goal?.parent, float: !!floatFish?.holder.parent, fall: !!fall?.holder.parent });
 void splashedLand;
