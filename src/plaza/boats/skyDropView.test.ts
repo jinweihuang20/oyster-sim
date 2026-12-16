@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { normSkyDrop } from './skyDrop';
-import { closeSkyDropView, onSkyDelivered, onSkyDropEvt, onSkyDropState, openSkyDropView, skyCarrySlowK, skyDropDbg, skyRadarNow, tickSkyDropView } from './skyDropView';
+import { skyPullKey, closeSkyDropView, onSkyDelivered, onSkyDropEvt, onSkyDropState, openSkyDropView, skyCarrySlowK, skyDropDbg, skyRadarNow, tickSkyDropView } from './skyDropView';
 
 const base = (stage: string, extra: Record<string, unknown> = {}, now = 5_000_000) =>
   normSkyDrop({ id: 1, stage, startIn: -1000, endIn: 600_000, x: -100, z: 20, sp: 'jinbei', fishId: 5, landIn: stage === 'drop' ? 4_000 : 0, goalX: -54, goalZ: 0, goalR: 4, carryBoat: 2, carryConn: 'c', ...extra }, now)!;
@@ -175,6 +175,54 @@ describe('搶巨物：交貨後甲板魚、雷達載魚標記、船速都要清�
     onSkyDropEvt({ type: 'end', drop: null, reason: 'time' } as never);
     tickSkyDropView(0.016, 5_000_003);
     expect(scene.children.length).toBe(0);
+    closeSkyDropView();
+  });
+});
+
+describe('搶巨物：按「拉」的距離判定與協定退回', () => {
+  function net() {
+    const calls: string[] = [];
+    const n = {
+      skyDropPull: async (on: boolean, v: number) => { calls.push('pull:' + on + ':' + v); return { ok: true }; },
+      skyDropReel: async (reel: boolean, dir: number, v: number) => { calls.push('reel:' + reel + ':' + dir + ':' + v); return { ok: true }; },
+    };
+    return { calls, n };
+  }
+  const flush = () => new Promise(r => setTimeout(r, 0));
+  function open(boatX: number, ver: number) {
+    const scene = new THREE.Scene();
+    const { calls, n } = net();
+    let synced = 0;
+    openSkyDropView({ scene, net: () => n as never, myBoat: () => ({ id: 2, x: boatX, z: 20, h: 0, v: 0 }), myConn: () => 'c', boats: () => [{ id: 2, x: boatX, z: 20, h: 0 }], syncPos: () => { synced++; } });
+    onSkyDropState(base('float', { ver, carryBoat: -1, carryConn: '' }), true);
+    tickSkyDropView(0.016, 5_000_000);
+    return { calls, scene, synced: () => synced };
+  }
+  it('v8：船軸離魚 7 m（以前客戶端會送、伺服器邊緣才擋）現在本機就提示太遠，不送', async () => {
+    const o = open(-93, 8); // 魚在 x=-100
+    expect(skyPullKey(true)).toBe(true);
+    await flush();
+    expect(o.calls).toEqual([]);
+    closeSkyDropView();
+  });
+  it('v8：5 m 內按「拉」先送最新船位再甩線（協定 8）；拉扯畫面開不起來就馬上放開', async () => {
+    const o = open(-95, 8);
+    expect(skyPullKey(true)).toBe(true);
+    await flush(); await flush();
+    expect(o.synced()).toBe(1);
+    expect(o.calls[0]).toBe('pull:true:8');
+    // 測試環境沒有釣魚畫面（plazaFish 沒初始化）＝開不起來 → 送放開，不會卡在拉扯中
+    expect(o.calls).toContain('pull:false:8');
+    expect(skyDropDbg().fighting).toBe(false);
+    closeSkyDropView();
+  });
+  it('舊伺服器（v7）：照舊按住拉、放開送放開', async () => {
+    const o = open(-95, 7);
+    expect(skyPullKey(true)).toBe(true);
+    expect(skyDropDbg().held).toBe(true);
+    skyPullKey(false);
+    await flush();
+    expect(o.calls).toEqual(['pull:true:8', 'pull:false:8']);
     closeSkyDropView();
   });
 });

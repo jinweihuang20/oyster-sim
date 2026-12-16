@@ -375,7 +375,7 @@ export function openPlazaBoats(deps: PlazaBoatDeps) {
     });
   } else localOnly = true;
   openSurgeView(deps.scene, ui!.root);
-  openSkyDropView({ scene: deps.scene, net: () => net, myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), splash: (x, z, k) => splash(x, z, k), lo: () => !!D?.coarse, pos: () => (mode === 'boat' ? boats[myBoat] ?? null : null) ?? D?.walkPos ?? null, root: () => ui?.root ?? null, myConn: () => D?.myConn() ?? '', boats: () => boats, camera: () => lastCam, shake: () => { const b = boats[myBoat]; if (b) b.sway = Math.max(b.sway, 0.8); } });
+  openSkyDropView({ scene: deps.scene, net: () => net, myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), splash: (x, z, k) => splash(x, z, k), lo: () => !!D?.coarse, pos: () => (mode === 'boat' ? boats[myBoat] ?? null : null) ?? D?.walkPos ?? null, root: () => ui?.root ?? null, myConn: () => D?.myConn() ?? '', boats: () => boats, camera: () => lastCam, shake: () => { const b = boats[myBoat]; if (b) b.sway = Math.max(b.sway, 0.8); }, syncPos: () => { const b = mode === 'boat' ? boats[myBoat] : null; if (b && mySeat === 0 && net) net.drive(b.id, b.x, b.z, b.h, b.v); } });
   openRacks({
     net: () => net, sea: () => sea, fogFar: () => D?.fog()?.far ?? 0,
     myBoat: () => (mode === 'boat' ? boats[myBoat] ?? null : null), mySeat: () => mySeat, localOnly: () => localOnly || !net,

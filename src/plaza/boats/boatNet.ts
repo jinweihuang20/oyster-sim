@@ -280,6 +280,8 @@ export function makeBoatNet(client: PlazaClient, ev: BoatNetEvents) {
     /** 接天降巨物：落地那一刻自己的船位、釣魚版本；成功回傳跟 FishLand 一樣的欄位（raw） */
     /** 搶巨物：按住「拉」(on=true，按住期間要重送保持) 或放開；v＝協定版本 */
     skyDropPull: async (on: boolean, v: number): Promise<{ ok: boolean; err?: string }> => { const r = await call('SkyDropPull', on, v); return { ok: !!r?.ok, err: r?.err }; },
+    /** 搶巨物拉扯輸入（v8）：reel＝按住收線、dir＝搖桿左右 -1／0／1；舊伺服器沒有這個方法 */
+    skyDropReel: async (reel: boolean, dir: number, v: number): Promise<{ ok: boolean; err?: string }> => { const r = await call('SkyDropReel', reel, dir, v); return { ok: !!r?.ok, err: r?.err }; },
     rackHaul: async (id: number, steal: boolean): Promise<HaulRes> => { const r = await call('RackHaul', id, steal); return { ok: !!r?.ok, err: r?.err, cargo: r?.cargo != null ? num(r.cargo) : undefined, cargoVal: r?.cargoVal != null ? num(r.cargoVal) : undefined, rack: normRack(r?.rack), fine: num(r?.fine) }; },
     rackSell: async (): Promise<SellRes> => { const r = await call('RackSell'); return { ok: !!r?.ok, err: r?.err, pay: num(r?.pay), strings: num(r?.strings), kg: num(r?.kg), cargo: num(r?.cargo), bonus: num(r?.bonus) }; },
     rackPlace: async (): Promise<{ ok: boolean; err?: string; rack?: RackDto | null }> => { const r = await call('RackPlace'); return { ok: !!r?.ok, err: r?.err, rack: normRack(r?.rack) }; },

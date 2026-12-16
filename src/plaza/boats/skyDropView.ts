@@ -12,9 +12,9 @@ import { toast, toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
 import type { BoatNet, SkyDropEvt } from './boatNet';
 import { fishGeometry, isPhotoFish, makeFishMesh } from './fishModel';
-import { fishSkyCatch } from './plazaFish';
+import { fishSkyCatch, skyFightActive, skyFightBegin, skyFightBusy, skyFightEnd, skyFightFish, skyFightInput, skyFightSync, skyReelKey } from './plazaFish';
 import {
-  SKY_DROP, SKY_SHORE_HINT, applySkyEvt, skyCanPull, skyDeliveredMsg, skyEndMsg, skyFallFishOf, skyFallPose, skyFishAirborne, skyFishScale,
+  SKY_DROP, SKY_SHORE_HINT, SKY_FAR_HINT, SKY_FAST_HINT, applySkyEvt, skyCanPull, skyPullBlock, skyFightOn, skyMyPull, skyReconcile, skyInputDue, skyFightEndMsg, skyDeliveredMsg, skyEndMsg, skyFallFishOf, skyFallPose, skyFishAirborne, skyFishScale,
   skyHudSeg, skyIsFar, skyMyProgress, skyOtherPulls, skyPhaseAt, skyPullBtnVisible, skyPullErrText, skyRadarMarks, skyShadow, skyShadowInView, skyShadowSize,
   skyStartMsg, skyStruggleText, skyUpdMsg, skyWarnMsg, type SkyDropState, type SkyFallFish, type SkyRadarMark,
 } from './skyDrop';
@@ -33,6 +33,8 @@ type Ctx = {
   camera?: () => THREE.Camera | null;
   /** 撞到時震一下 */
   shake?: () => void;
+  /** 開始拉之前先把最新船位送給伺服器（駕駛才有用，跟撿漂流箱一樣） */
+  syncPos?: () => void;
 };
 type Fall = { holder: THREE.Group; tumble: THREE.Group; mesh: THREE.Mesh; trail: THREE.Mesh; sp: string; far: boolean; photo: boolean; mat0: THREE.Material | THREE.Material[] };
 
@@ -196,8 +198,8 @@ function ensureHud() {
   pullBtn = document.createElement('button'); pullBtn.type = 'button'; pullBtn.id = 'skyPullBtn';
   pullBtn.innerHTML = '<span>拉</span><span class="key"> (B)</span>';
   pullBtn.style.cssText = 'pointer-events:auto;min-width:var(--pz-act-w,102px);height:var(--pz-act-h,50px);border-radius:16px;border:2px solid #fff;background:#e8832a;color:#fff;font:700 20px sans-serif;display:none;touch-action:none';
-  pullBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); setHeld(true); });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) pullBtn.addEventListener(ev, () => setHeld(false));
+  pullBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pressPull(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) pullBtn.addEventListener(ev, () => { if (!skyFightOn(cur)) setHeld(false); });
   pullBtn.addEventListener('contextmenu', e => e.preventDefault());
   hud.append(hintEl, barWrap, pullBtn);
   root.appendChild(hud);
@@ -211,21 +213,93 @@ function sendPull(on: boolean) {
   const n = C?.net(); if (!n) return;
   void n.skyDropPull(on, SKY_DROP.ver).then(r => { if (!r.ok && on) { const m = skyPullErrText(r.err); if (m) toast(m, '#ffb08a', 1.8); held = false; } });
 }
+/** 按「拉」前的本機檢查（比伺服器嚴一點）：不能拉就提示原因，回 false */
+function pullPreCheck(): boolean {
+  const b = C?.myBoat() ?? null;
+  if (!b) { if (cur?.stage === 'float') toast(SKY_SHORE_HINT, '#ffd27a', 1.8); return false; }
+  const why = skyPullBlock(cur, b);
+  if (why === 'far') { toast(SKY_FAR_HINT, '#ffb08a', 1.6); return false; }
+  if (why === 'fast') { toast(SKY_FAST_HINT, '#ffb08a', 1.6); return false; }
+  return why === '';
+}
 function setHeld(on: boolean) {
   if (on === held) return;
-  if (on) {
-    const b = C?.myBoat() ?? null;
-    if (!skyCanPull(cur, b)) { if (cur?.stage === 'float' && !b) toast(SKY_SHORE_HINT, '#ffd27a', 1.8); return; }
-  }
+  if (on && !pullPreCheck()) return;
   held = on; lastHoldSend = Date.now();
+  if (on) C?.syncPos?.();
   sendPull(on);
 }
-/** 鍵盤 B 按下／放開（plazaBoats 轉過來） */
+
+// ---- 拉扯模式（伺服器 v8）：跟一般釣魚同一套 ----
+let fighting = false, fightBusy = false;
+let lastIn: { reel: boolean; dir: number; at: number } | null = null;
+/** 按「拉」：甩線掛上魚，開始拉扯（一般釣魚的畫面與操作） */
+function startFight() {
+  if (fighting || fightBusy || !C || !cur) return;
+  if (skyFightBusy()) { toast(skyPullErrText('busy'), '#ffb08a', 1.6); return; }
+  if (!pullPreCheck()) return;
+  const n = C.net(); if (!n) return;
+  C.syncPos?.();
+  fightBusy = true;
+  const d = cur;
+  void n.skyDropPull(true, SKY_DROP.ver).then(r => {
+    fightBusy = false;
+    if (!C || !cur || cur.id !== d.id || cur.stage !== 'float') return;
+    if (!r.ok) { const m = skyPullErrText(r.err); if (m) toast(m, '#ffb08a', 1.8); return; }
+    const ok = skyFightBegin({ power: cur.power || 1, fightMs: cur.fightMs || 5500, graceMs: cur.runGraceMs, fishX: cur.x, fishZ: cur.z }, why => {
+      // 一般釣魚那邊收竿／離開：放開
+      if (fighting) { fighting = false; lastIn = null; void C?.net()?.skyDropPull(false, SKY_DROP.ver); }
+      void why;
+    });
+    if (!ok) { void n.skyDropPull(false, SKY_DROP.ver); toast(skyPullErrText('busy'), '#ffb08a', 1.6); return; }
+    fighting = true; lastIn = null;
+    const mine = skyMyPull(cur, me());
+    if (mine?.holding) skyFightSync(mine, Date.now(), skyReconcile);
+  });
+}
+/** 拉扯結束（本機）：kind＝伺服器說的原因；tellServer＝要不要送放開 */
+function stopFight(kind: 'landed' | 'snap' | 'unhook' | 'off' | 'far' | 'fast', tellServer: boolean) {
+  if (!fighting) return;
+  fighting = false; lastIn = null;
+  if (tellServer) void C?.net()?.skyDropPull(false, SKY_DROP.ver);
+  skyFightEnd(kind === 'far' || kind === 'fast' ? 'off' : kind, skyFightEndMsg(kind));
+}
+function tickFight(d: SkyDropState, b: SkyBoat | null, now: number) {
+  if (!fighting) return;
+  if (!skyFightActive()) { fighting = false; lastIn = null; return; }
+  if (d.stage !== 'float') { stopFight(d.carryConn && d.carryConn === me() ? 'landed' : 'off', false); return; }
+  const why = skyPullBlock(d, b, true);
+  if (why === 'far' || why === 'fast' || why === 'none') { stopFight(why === 'none' ? 'off' : why, true); return; }
+  skyFightFish(d.x, d.z);
+  const inp = skyFightInput();
+  if (skyInputDue(lastIn, inp, now)) {
+    lastIn = { ...inp, at: now };
+    const n = C?.net();
+    if (n) void n.skyDropReel(inp.reel, inp.dir, SKY_DROP.ver).then(r => {
+      if (!r.ok && (r.err === 'not_hooked' || r.err === 'gone') && fighting) stopFight('off', false);
+    });
+  }
+}
+/** 收到伺服器狀態：自己的拉扯資料拿來對帳；線不掛著了就結束 */
+function syncFight(e: { kind: string; connId: string } | null) {
+  if (!fighting || !cur) return;
+  if (e && e.connId === me() && (e.kind === 'snap' || e.kind === 'unhook' || e.kind === 'far' || e.kind === 'fast')) { stopFight(e.kind as 'snap', false); return; }
+  if (cur.stage !== 'float') { stopFight(cur.carryConn && cur.carryConn === me() ? 'landed' : 'off', false); return; }
+  const mine = skyMyPull(cur, me());
+  if (!mine || !mine.holding) { stopFight('off', false); return; }
+  skyFightSync(mine, Date.now(), skyReconcile);
+}
+function pressPull() {
+  if (skyFightOn(cur)) startFight();
+  else setHeld(true);
+}
+/** 鍵盤 B 按下／放開（plazaBoats 轉過來）：拉扯中當作收線鍵 */
 export function skyPullKey(down: boolean): boolean {
   if (!C || !cur || cur.stage !== 'float') return false;
+  if (fighting) { skyReelKey(down); return true; }
   if (!down) { if (held) setHeld(false); return held || true; }
   if (!skyPullBtnVisible(cur, C.myBoat())) return false;
-  setHeld(true);
+  pressPull();
   return true;
 }
 
@@ -244,6 +318,8 @@ export function openSkyDropView(ctx: Ctx) {
 }
 export function closeSkyDropView() {
   if (held) sendPull(false);
+  if (fighting) stopFight('off', true);
+  fightBusy = false;
   clearObjs();
   shadow?.mat.dispose(); shadow = null;
   if (goal) (goal.material as THREE.Material).dispose();
@@ -264,6 +340,7 @@ export function onSkyDropState(d: SkyDropState | null, ok: boolean) {
   allowed = ok;
   if (!d || cur?.id !== d.id) clearObjs();
   cur = d;
+  syncFight(null);
 }
 export function onSkyDropEvt(e: SkyDropEvt) {
   if (!C) return;
@@ -273,7 +350,7 @@ export function onSkyDropEvt(e: SkyDropEvt) {
   const onBoat = !!C.myBoat();
   if (e.type === 'warn' && e.drop) toastTop(skyWarnMsg(e.drop, onBoat), 5);
   else if (e.type === 'start' && e.drop) toastTop(skyStartMsg(e.drop, onBoat), 4);
-  else if (e.type === 'end') { clearObjs(); if (held) { held = false; } toastTop(skyEndMsg(e.reason), 3); }
+  else if (e.type === 'end') { clearObjs(); if (held) { held = false; } if (fighting) stopFight('off', false); toastTop(skyEndMsg(e.reason), 3); }
   else if (e.type === 'upd') {
     const m = skyUpdMsg(e.kind, e.by, onBoat, !!e.connId && e.connId === me());
     if (m) toastTop(m, 3);
@@ -281,6 +358,7 @@ export function onSkyDropEvt(e: SkyDropEvt) {
     if (e.kind === 'strugglewarn' && cur) C.splash?.(cur.x, cur.z, 1.2);
     if (e.kind === 'struggle' && cur) C.splash?.(cur.x, cur.z, 2.2);
     if (e.kind !== 'sync' && held && cur?.stage !== 'float') held = false;
+    syncFight(e);
   } else if (e.type === 'hit') {
     C.splash?.(e.x, e.z, 1.8);
     const b = C.myBoat();
@@ -372,19 +450,22 @@ export function tickSkyDropView(_dt: number, now = Date.now()) {
     }
   } else deckFish?.holder.removeFromParent();
 
-  // 按住保持
+  // 按住保持（舊伺服器的按住拉）
   if (held) {
-    if (!skyCanPull(d, b)) { held = false; sendPull(false); }
+    if (!skyCanPull(d, b, true)) { held = false; sendPull(false); }
     else if (now - lastHoldSend >= SKY_DROP.holdSendMs) { lastHoldSend = now; sendPull(true); }
   }
+  // 拉扯（v8）
+  tickFight(d, b, now);
 
   // HUD
   if (hud && pullBtn && barWrap && barFill && hintEl) {
     const showBtn = skyPullBtnVisible(d, b);
     const myP = skyMyProgress(d, me());
     hud.style.display = on && d.stage === 'float' && (showBtn || myP > 0) ? 'flex' : 'none';
-    pullBtn.style.display = showBtn ? 'block' : 'none';
-    pullBtn.style.opacity = held ? '0.75' : '1';
+    // 拉扯中用一般釣魚的收線鈕，「拉」先藏起來；太遠或太快時變淡（按了會提示原因）
+    pullBtn.style.display = showBtn && !fighting ? 'block' : 'none';
+    pullBtn.style.opacity = held || fightBusy || skyPullBlock(d, b) !== '' ? '0.6' : '1';
     barWrap.style.display = showBtn || myP > 0 ? 'block' : 'none';
     barFill.style.width = Math.round(myP * 100) + '%';
     const st = skyStruggleText(d);
@@ -436,5 +517,5 @@ export function skyCarrySlowK(boatId: number): number {
 }
 export const skyDropAllowed = () => allowed;
 export const skyDropNow = () => cur;
-export const skyDropDbg = () => ({ stage: cur?.stage ?? '', held, goal: !!goal?.parent, float: !!floatFish?.holder.parent, fall: !!fall?.holder.parent });
+export const skyDropDbg = () => ({ stage: cur?.stage ?? '', held, fighting, goal: !!goal?.parent, float: !!floatFish?.holder.parent, fall: !!fall?.holder.parent });
 void splashedLand;
