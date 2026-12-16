@@ -979,12 +979,12 @@ export class PlazaClient {
   }
 
   async hallBuy(slot: number, fish: number, price: number) {
-    if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return { ok: false as const, err: 'no_conn', aqua: null as unknown, mine: null as unknown, pay: 0, dexNew: false, sp: '', kg: 0 };
+    if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) return { ok: false as const, err: 'no_conn', aqua: null as unknown, mine: null as unknown, pay: 0, dexNew: false, sp: '', kg: 0, gold: false };
     try {
-      const r = await this.conn.invoke<{ ok: boolean; err?: string; aqua?: unknown; mine?: unknown; pay?: number; dexNew?: boolean; fish?: { sp?: string; kg?: number } }>('HallBuy', slot, fish, price);
-      return { ok: !!r?.ok, err: r?.err, aqua: r?.aqua ?? null, mine: r?.mine ?? null, pay: Number(r?.pay) || 0, dexNew: r?.dexNew === true, sp: String(r?.fish?.sp ?? ''), kg: Number(r?.fish?.kg) || 0 };
+      const r = await this.conn.invoke<{ ok: boolean; err?: string; aqua?: unknown; mine?: unknown; pay?: number; dexNew?: boolean; fish?: { sp?: string; kg?: number; gold?: boolean; Gold?: boolean } }>('HallBuy', slot, fish, price);
+      return { ok: !!r?.ok, err: r?.err, aqua: r?.aqua ?? null, mine: r?.mine ?? null, pay: Number(r?.pay) || 0, dexNew: r?.dexNew === true, sp: String(r?.fish?.sp ?? ''), kg: Number(r?.fish?.kg) || 0, gold: r?.fish?.gold === true || r?.fish?.Gold === true };
     } catch {
-      return { ok: false as const, err: 'nosup', aqua: null as unknown, mine: null as unknown, pay: 0, dexNew: false, sp: '', kg: 0 };
+      return { ok: false as const, err: 'nosup', aqua: null as unknown, mine: null as unknown, pay: 0, dexNew: false, sp: '', kg: 0, gold: false };
     }
   }
 

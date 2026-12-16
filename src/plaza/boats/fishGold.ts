@@ -64,6 +64,14 @@ export function goldRecord(sp: string, kg: number, at = Date.now()): 'first' | '
   return '';
 }
 
+/**
+ * 從別人的水族館買到魚：金色的話補記圖鑑的金色紀錄（跟釣到金色一樣：首次日期、最重）。
+ * 一般魚種的圖鑑由購買流程另外處理；這裡不動釣獲條數、最大紀錄以外的統計，也不碰排行榜。
+ */
+export function goldRecordBought(sp: string, kg: number, gold: boolean, at = Date.now()): 'first' | 'record' | '' {
+  return gold ? goldRecord(sp, kg, at) : '';
+}
+
 /** 釣過金色的魚種數（只算現在還認得的魚種） */
 export const goldCount = (m: ReadonlyMap<string, GoldRow> = load()) => FISH_SPECIES.filter(s => m.has(s.id)).length;
 /** 總魚種數（從魚種表算，不寫死） */

@@ -7,6 +7,7 @@ import { makeAquaHall, type AquaHallView } from './aquaHallView';
 import { closeHallSee, hallAquaFrom, openHallSee } from './aquaHallUi';
 import { aquaUpdate } from '../aquarium/aquaUi';
 import { fishDexMerge, fishDexRows } from './boats/fishDex';
+import { goldRecordBought } from './boats/fishGold';
 import { claimAquaPayouts } from '../aquarium/aquaPay';
 import { ISLET, isletWalkClamp } from './islet';
 import { TOILET_MARK, toiletWalkClamp } from './toiletMark';
@@ -2196,12 +2197,14 @@ export async function plazaHallDo(act: 'claim' | 'see' | 'release') {
             const pay = Math.max(0, Math.floor(bought.pay || price));
             if (pay && !deps!.spendMoney(pay, 'aqua-buy')) deps!.toast('魚已買到，但錢包扣款失敗，請再確認餘額', '#ffb08a', 2.4);
           }
-          return { ok: bought.ok, err: bought.err, aqua: hallAquaFrom(bought.aqua), mine: hallAquaFrom(bought.mine), pay: bought.pay, dexNew: bought.dexNew, sp: bought.sp, kg: bought.kg };
+          return { ok: bought.ok, err: bought.err, aqua: hallAquaFrom(bought.aqua), mine: hallAquaFrom(bought.mine), pay: bought.pay, dexNew: bought.dexNew, sp: bought.sp, kg: bought.kg, gold: bought.gold };
         },
         toast: (msg) => deps!.toast(msg, '#ffb08a'),
-        onBought: (mine, sp, kg, dexNew) => {
+        onBought: (mine, sp, kg, dexNew, gold) => {
           if (mine) aquaUpdate(mine);
           if (dexNew && sp && !fishDexRows().has(sp)) fishDexMerge([{ sp, kg, n: 1 }]);
+          // 買到金色魚：圖鑑的金色紀錄也要補上（只記本機金色紀錄，不算釣獲、不動排行榜）
+          if (sp) goldRecordBought(sp, kg, gold === true);
         },
       });
     } finally { hallBusy = false; }

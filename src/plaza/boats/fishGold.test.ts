@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import {
-  GOLD_LS_KEY, GOLD_MIN_V, GOLD_VAL_MUL, parseGold, goldRows, goldRecord, goldResetForTest, goldCount, goldTotal, goldProgressText,
+  GOLD_LS_KEY, GOLD_MIN_V, GOLD_VAL_MUL, parseGold, goldRows, goldRecord, goldRecordBought, goldResetForTest, goldCount, goldTotal, goldProgressText,
   goldStatText, goldDateText, goldIsMine, goldNamePrefix, fishBigText,
 } from './fishGold';
 import { FISH_SPECIES, goldTintColors, goldFishGeometry, fishGeometry, makeFishMesh } from './fishModel';
@@ -221,5 +221,29 @@ describe('展示板：只有自己釣的那條金色魚才上色', () => {
     expect(isTrophyGold(sp, 12.34, true)).toBe(true);
     expect(isTrophyGold(sp, 12.34, false)).toBe(false);
     expect(isTrophyGold(sp, 50, true)).toBe(false);
+  });
+});
+
+describe('水族館購買：金色魚也要記進圖鑑的金色', () => {
+  it('買到金色魚：記首次日期與重量；再買同一種更重的金色：更新最重', () => {
+    const id = FISH_SPECIES[0].id;
+    expect(goldRows().has(id)).toBe(false);
+    expect(goldRecordBought(id, 2.5, true, T)).toBe('first');
+    expect(goldRows().get(id)).toEqual({ at: T, kg: 2.5 });
+    expect(goldRecordBought(id, 3.1, true, T + 1000)).toBe('record');
+    expect(goldRows().get(id)).toEqual({ at: T, kg: 3.1 });
+  });
+  it('買到一般魚：不記金色', () => {
+    const id = FISH_SPECIES[0].id;
+    expect(goldRecordBought(id, 2.5, false, T)).toBe('');
+    expect(goldRows().has(id)).toBe(false);
+  });
+  it('購買流程有把金色帶進購買回呼，回呼會補記金色', () => {
+    const ui = readFileSync(new URL('../aquaHallUi.ts', import.meta.url), 'utf8');
+    const hub = readFileSync(new URL('../hubClient.ts', import.meta.url), 'utf8');
+    const ses = readFileSync(new URL('../session.ts', import.meta.url), 'utf8');
+    expect(ui).toContain('market.onBought?.(r.mine, r.sp || f.sp, r.kg || f.kg, r.dexNew, f.gold === true || r.gold === true)');
+    expect(hub).toContain('gold: r?.fish?.gold === true || r?.fish?.Gold === true');
+    expect(ses).toContain('goldRecordBought(sp, kg, gold === true)');
   });
 });

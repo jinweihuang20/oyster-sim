@@ -6,14 +6,14 @@ import { aquaErrText } from '../aquarium/aquaLogic';
 import { fillDealBox } from '../aquarium/aquaDeals';
 import { mountAqua3d, type AquaView } from '../aquarium/aqua3d';
 
-export type HallBuyResult = { ok: boolean; err?: string; aqua: Aqua | null; mine: Aqua | null; pay: number; dexNew: boolean; sp: string; kg: number };
+export type HallBuyResult = { ok: boolean; err?: string; aqua: Aqua | null; mine: Aqua | null; pay: number; dexNew: boolean; sp: string; kg: number; gold?: boolean };
 
 export type HallSeeMarket = {
   own: boolean;
   money: () => number;
   buy: (fishId: number, price: number) => Promise<HallBuyResult>;
   toast: (msg: string) => void;
-  onBought?: (mine: Aqua | null, sp: string, kg: number, dexNew: boolean) => void;
+  onBought?: (mine: Aqua | null, sp: string, kg: number, dexNew: boolean, gold: boolean) => void;
 };
 
 let box: HTMLDivElement | null = null;
@@ -207,7 +207,8 @@ async function buyFish(f: AquaFish) {
   view?.follow(null);
   paintList();
   if (aqua) view?.setFish(aqua.fish, aqua.hungry);
-  market.onBought?.(r.mine, r.sp || f.sp, r.kg || f.kg, r.dexNew);
+  // 金色以上架時看到的魚為準，伺服器回傳有帶 gold 也算（買到的魚就是這一尾）
+  market.onBought?.(r.mine, r.sp || f.sp, r.kg || f.kg, r.dexNew, f.gold === true || r.gold === true);
   market.toast(`買下${f.gold ? '金色 ' : ''}${f.name}，${fmtMoney(r.pay || f.price)}`);
 }
 
