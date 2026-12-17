@@ -23,7 +23,6 @@
   --z-hud-card:145;       /* 座位卡 */
   --z-hud-root:150;       /* #plazaRoot、工寮門、死鬥根 */
   --z-hud-act:155;        /* 廣場右下動作類按鈕 */
-  --z-hud-act-pop:158;    /* 煙火選單 */
   --z-hud-mode:160;       /* 休閒房／房內 HUD */
   --z-hud-mode-top:162;   /* 房內倒數 */
   --z-hud-bar:170;        /* 頂端狀態列 #top／#stats */
@@ -31,6 +30,7 @@
   --z-hud-count:177;      /* 對戰倒數 */
   --z-hud-anchor:178;     /* 玩家列表開啟時的狀態列 */
   --z-hud-popover:180;    /* 玩家列表下拉 */
+  --z-hud-dock:185;       /* 天空表演導演台 #fwPick：高於頂列，收合鈕不被蓋 */
   --z-hud-panel:190;      /* 住在 #boatUi 裡的釣具／蚵架面板（開著時整個 #boatUi 抬到這層） */
   --z-backdrop:200;       /* #pbd 暗色背板 */
   --z-panel:210;          /* 所有面板與 sheet：成就、圖鑑、雜貨店、裝備、排行榜、好友、回饋、食材、煎台… */
@@ -5366,67 +5366,6 @@ body.poseOpen #fwBtn.on:active{background:rgba(28,32,38,.88)!important}
   body.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 214px)!important}
   body.plazaRoam.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 166px)!important}
 }
-#fwPick{
-  display:none;position:fixed;z-index:var(--z-hud-act-pop);left:50%;transform:translateX(-50%);
-  bottom:calc(var(--sa-bottom,0px) + 84px);width:min(360px,calc(100vw - 24px));box-sizing:border-box;
-  padding:12px 14px 12px;border-radius:14px;color:#f4f0e8;
-  background:rgba(18,22,30,.94);border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 22px rgba(0,0,0,.35);
-  pointer-events:auto;user-select:none;-webkit-user-select:none;
-  max-height:calc(100vh - var(--sa-bottom,0px) - 100px);max-height:calc(100dvh - var(--sa-bottom,0px) - 100px);overflow-y:auto;overscroll-behavior:contain
-}
-#fwPick.open{display:block}
-#fwPick .fwHd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:16px}
-#fwPick .fwX{appearance:none;border:0;background:none;color:inherit;padding:6px;margin:-6px -6px -6px 0;cursor:pointer;opacity:.8;display:flex}
-#fwPick .fwX .ic{width:18px;height:18px}
-#fwPick .fwType .ic{width:24px;height:24px}
-#fwPick .fwCol .ic{width:15px;height:15px}
-#fwPick .fwGo .ic{width:20px;height:20px}
-#fwPick .fwLbl{font-size:12px;opacity:.7;margin:8px 0 6px}
-#fwPick .fwTypes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-#fwPick .fwType{appearance:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 6px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:13px;cursor:pointer}
-#fwPick .fwType.sel{border-color:#ffd27a;background:rgba(255,210,122,.14);color:#ffe3a6}
-#fwPick .fwCols{display:flex;flex-wrap:wrap;gap:6px}
-#fwPick .fwCol{appearance:none;display:flex;align-items:center;gap:5px;padding:5px 10px 5px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:13px;cursor:pointer}
-#fwPick .fwCol.sel{border-color:#ffd27a;background:rgba(255,210,122,.14)}
-#fwPick .fwSw{display:block;width:14px;height:14px;border-radius:50%;border:1px solid rgba(255,255,255,.5)}
-#fwPick .fwGo{appearance:none;width:100%;margin-top:12px;height:46px;border-radius:12px;border:0;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:16px;font-weight:700;color:#2a1d05;background:#ffd27a;cursor:pointer}
-#fwPick .fwGo:disabled{background:rgba(255,255,255,.14);color:rgba(255,255,255,.6);cursor:default}
-#fwPick .fwNote{margin-top:6px;font-size:12px;opacity:.6;text-align:center}
-/* 全站米白紙卡鍵會蓋掉背景：選中的種類／顏色要用 !important 標出來 */
-#fwPick .fwTabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:2px}
-#fwPick .fwTab{appearance:none;display:flex;align-items:center;justify-content:center;gap:4px;height:38px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
-#fwPick .fwTab .ic{width:16px;height:16px;flex:0 0 auto}
-#fwPick .fwPane[hidden]{display:none}
-#fwPick .fwType{padding:6px 0 5px;font-size:12px}
-#fwPick .fwType .ic{width:22px;height:22px}
-#fwPick .fwSecs,#fwPick .fwDroneSecs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-#fwPick .fwSec,#fwPick .fwDroneSec{appearance:none;height:38px;padding:0 2px;white-space:nowrap;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:14px;cursor:pointer}
-#fwPick .fwModes,#fwPick .fwDroneModes,#fwPick .fwSurgeKs,#fwPick .fwSurgeNs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-#fwPick .fwMode,#fwPick .fwDroneMode,#fwPick .fwSurgeK,#fwPick .fwSurgeN{appearance:none;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:14px;cursor:pointer}
-#fwPick .fwMode .ic,#fwPick .fwDroneMode .ic{width:20px;height:20px}
-#fwPick .fwDesc,#fwPick .fwDroneDesc,#fwPick .fwSurgeDesc{margin-top:8px;font-size:12px;line-height:1.5;opacity:.75;min-height:36px}
-#fwPick .fwShowGo,#fwPick .fwStop,#fwPick .fwDroneGo,#fwPick .fwDroneStop,#fwPick .fwSurgeGo,#fwPick .fwSurgeStop{appearance:none;width:100%;margin-top:10px;height:46px;border-radius:12px;border:0;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
-#fwPick .fwShowGo,#fwPick .fwDroneGo,#fwPick .fwSurgeGo{color:#2a1d05;background:#ffd27a}
-#fwPick .fwShowGo:disabled,#fwPick .fwDroneGo:disabled,#fwPick .fwSurgeGo:disabled,#fwPick .fwSurgeStop:disabled{background:rgba(255,255,255,.14);color:rgba(255,255,255,.6);cursor:default}
-#fwPick .fwSkyLbl{margin-top:14px}
-#fwPick .fwSkyRow{display:flex;align-items:center;gap:8px;font-size:14px}
-#fwPick .fwSkyMin{width:64px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:inherit;font:inherit;font-size:16px;text-align:center}
-#fwPick .fwSurgeGo .ic,#fwPick .fwSurgeStop .ic,#fwPick .fwShowGo .ic,#fwPick .fwStop .ic,#fwPick .fwDroneGo .ic,#fwPick .fwDroneStop .ic{width:20px;height:20px}
-#fwPick .fwStop,#fwPick .fwDroneStop,#fwPick .fwSurgeStop{color:#fff;background:#b8432f}
-#fwPick .fwShowGo[hidden],#fwPick .fwStop[hidden],#fwPick .fwDroneGo[hidden],#fwPick .fwDroneStop[hidden]{display:none}
-body #fwPick .fwStop,body #fwPick .fwDroneStop,body #fwPick .fwSurgeStop{background:#c4553f!important;color:#fff!important;border-color:#8e2f20!important}
-@media (max-height:500px){
-  #fwPick{bottom:calc(var(--sa-bottom,0px) + 8px);width:min(520px,calc(100vw - 24px));padding:8px 12px;max-height:calc(100vh - var(--sa-bottom,0px) - 16px);max-height:calc(100dvh - var(--sa-bottom,0px) - 16px)}
-  #fwPick .fwHd{margin-bottom:4px}
-  #fwPick .fwTab,#fwPick .fwSec,#fwPick .fwDroneSec{height:32px}
-  #fwPick .fwMode,#fwPick .fwDroneMode,#fwPick .fwSurgeK,#fwPick .fwSurgeN{height:36px}
-  #fwPick .fwGo,#fwPick .fwShowGo,#fwPick .fwStop,#fwPick .fwDroneGo,#fwPick .fwDroneStop,#fwPick .fwSurgeGo,#fwPick .fwSurgeStop{height:40px;margin-top:8px}
-  #fwPick .fwNote{display:none}
-  #fwPick .fwTypes{grid-template-columns:repeat(7,1fr)}
-  #fwPick .fwLbl{margin:5px 0 4px}
-  #fwPick .fwDesc,#fwPick .fwDroneDesc,#fwPick .fwSurgeDesc{min-height:0;margin-top:5px}
-}
-body #fwPick button.sel{background:#ffe2a0!important;border-color:#c9801c!important;box-shadow:inset 0 0 0 1.5px #c9801c,0 3px 0 #b8741a!important}
 body.uiCovered #fwBtn,body.uiCovered #fwPick,body.fishReplayOn #fwBtn,body.fishReplayOn #fwPick{visibility:hidden!important;pointer-events:none!important}
 
 /* ===== 方案 C：餌／假魚共用分區與短標籤（baitCatalog.ts） ===== */
@@ -5815,44 +5754,120 @@ body.plazaFishing #fwPick,body.fishFight #fwPick{display:none!important}
 @media (pointer:fine){body #fwBtn.on{min-width:0!important;padding:0 14px!important}}
 @media (max-height:500px){body #fwBtn.on{height:36px!important;min-height:36px!important;font-size:13px!important;padding:0 10px!important}}
 
-/* 面板：狀態列、分頁、觸控大小（直式、橫式都至少 40px 高） */
-#fwPick .fwX{min-width:40px;min-height:40px;align-items:center;justify-content:center}
-#fwPick .fwX .ic{width:20px;height:20px}
-#fwPick .fwStat{margin:2px 0 8px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
-#fwPick .fwStat>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#fwPick .fwStat>div:first-child{color:#ffe3a6;font-weight:700}
-#fwPick .fwCard{margin:2px 0 4px;padding:8px 10px;border-radius:10px;background:rgba(60,170,160,.14);border:1px solid rgba(150,240,230,.35);font-size:13px;line-height:1.55;font-variant-numeric:tabular-nums}
-#fwPick .fwTabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:2px}
-#fwPick .fwTab{flex:1 1 30%;min-width:0;height:40px;min-height:40px;padding:0 4px;white-space:nowrap}
-#fwPick .fwSec,#fwPick .fwDroneSec,#fwPick .fwSkyMinB{height:40px;min-height:40px}
-#fwPick .fwMode,#fwPick .fwDroneMode,#fwPick .fwSurgeK,#fwPick .fwSurgeN{height:44px;min-height:44px}
-#fwPick .fwType{min-height:48px}
-#fwPick .fwCols{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-#fwPick .fwCol{justify-content:center;min-height:40px;padding:6px 6px;border-radius:12px}
-#fwPick .fwSw{width:16px;height:16px}
-#fwPick .fwSurgeNs{grid-template-columns:repeat(3,1fr)}
-#fwPick .fwSurgeKs{grid-template-columns:repeat(4,1fr)}
-#fwPick .fwSkyMins{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-#fwPick .fwSkyMinB{appearance:none;padding:0 2px;white-space:nowrap;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:14px;cursor:pointer}
-#fwPick .fwAgain{appearance:none;width:100%;margin-top:8px;height:44px;border-radius:12px;border:1.5px solid rgba(255,214,122,.7);display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:15px;font-weight:700;color:#ffe3a6;background:rgba(255,210,122,.12);cursor:pointer}
-#fwPick .fwAgain[hidden]{display:none}
-#fwPick .fwAgain:disabled{border-color:rgba(255,255,255,.2);color:rgba(255,255,255,.55);background:rgba(255,255,255,.06);cursor:default}
-#fwPick .fwGo,#fwPick .fwShowGo,#fwPick .fwStop,#fwPick .fwDroneGo,#fwPick .fwDroneStop,#fwPick .fwSurgeGo,#fwPick .fwSurgeStop{min-height:44px}
-body #fwPick .fwSurgeStop:disabled,body #fwPick .fwSurgeStopB:disabled,body #fwPick .fwSkyStop:disabled{background:rgba(255,255,255,.12)!important;color:rgba(255,255,255,.55)!important;border-color:rgba(255,255,255,.18)!important;cursor:default}
-body #fwPick button.confirm{background:#8e2a1c!important;border-color:#ffd27a!important;box-shadow:inset 0 0 0 2px #ffd27a!important}
-@media (max-width:360px){#fwPick .fwSurgeKs{grid-template-columns:repeat(2,1fr)}#fwPick .fwCols{grid-template-columns:repeat(3,1fr)}}
-@media (max-height:500px){
-  #fwPick .fwTab,#fwPick .fwSec,#fwPick .fwDroneSec,#fwPick .fwSkyMinB{height:40px;min-height:40px}
-  #fwPick .fwMode,#fwPick .fwDroneMode,#fwPick .fwSurgeK,#fwPick .fwSurgeN{height:42px;min-height:42px}
-  #fwPick .fwGo,#fwPick .fwShowGo,#fwPick .fwStop,#fwPick .fwDroneGo,#fwPick .fwDroneStop,#fwPick .fwSurgeGo,#fwPick .fwSurgeStop{height:44px;min-height:44px}
-  #fwPick .fwStat{margin-bottom:6px;padding:4px 8px}
-}
 /* 蓋過舊的「只在動作選單展開時顯示」 */
 body:not(.poseOpen) #fwBtn.on,body.poseOpen #fwBtn.on{display:flex!important;right:calc(var(--sa-right,0px) + 10px)!important;top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px))!important;bottom:auto!important;min-width:0!important}
 body.plazaRoam:not(.poseOpen) #fwBtn.on,body.plazaRoam.poseOpen #fwBtn.on{right:calc(var(--sa-right,0px) + 10px)!important;bottom:auto!important}
 body.plazaFishing #fwBtn.on,body.fishFight #fwBtn.on,body.fishPanelOpen #fwBtn.on,body.rackPanelOpen #fwBtn.on,
 body.plazaFishing:not(.poseOpen) #fwBtn.on,body.fishFight:not(.poseOpen) #fwBtn.on{display:none!important}
-/* 狀態列文字太長時換行，不截掉倒數 */
-#fwPick .fwStat>div{white-space:normal;overflow:visible;text-overflow:clip}
-/* 湧現種類 4 個：窄螢幕排 2×2，避免字換行 */
-@media (max-width:420px){#fwPick .fwSurgeKs{grid-template-columns:repeat(2,1fr)}}
+
+/* ===== 天空表演導演台（#fwPick）=====
+   直式：貼底整排的抽屜，最高 46dvh，上半畫面留給天空；橫式與電腦：靠右的側欄，左邊留給畫面。
+   層級 --z-hud-dock 高於頂列 #top（170），收合鈕永遠點得到；仍低於背板與面板，開別的面板會蓋過它。
+   內部是直的 flex：標題列、狀態列、分頁列、主鈕列固定，只有中間內容捲動。 */
+#fwPick{
+  position:fixed;z-index:var(--z-hud-dock);display:none;flex-direction:column;box-sizing:border-box;
+  left:0;right:0;bottom:0;top:auto;width:auto;transform:none;
+  height:min(46dvh,calc(100dvh - var(--pz-fabs-top,calc(var(--sa-top,0px) + 58px)) - 16px));max-height:none;
+  padding:0 calc(10px + var(--sa-right,0px)) calc(10px + var(--sa-bottom,0px)) calc(10px + var(--sa-left,0px));
+  background:#14181f;border:1px solid rgba(255,214,122,.32);border-bottom:0;border-radius:16px 16px 0 0;
+  box-shadow:0 -6px 22px rgba(0,0,0,.35);color:#f3ead8;font-size:13px;line-height:1.3;
+  pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:manipulation;overscroll-behavior:contain
+}
+#fwPick.open{display:flex;animation:fwDockUp .16s ease-out}
+@keyframes fwDockUp{from{translate:0 18px;opacity:.4}}
+@keyframes fwDockLeft{from{translate:18px 0;opacity:.4}}
+@media (prefers-reduced-motion:reduce){#fwPick.open{animation:none}}
+@media (orientation:portrait) and (min-width:600px){#fwPick{left:50%;right:auto;width:min(560px,100vw);transform:translateX(-50%)}}
+@media (orientation:landscape){
+  #fwPick{
+    left:auto;right:calc(var(--sa-right,0px) + 8px);bottom:calc(var(--sa-bottom,0px) + 8px);
+    top:var(--pz-fabs-top,calc(var(--sa-top,0px) + 58px));width:min(310px,42vw);height:auto;max-height:none;
+    padding:0 10px 10px;border:1px solid rgba(255,214,122,.32);border-radius:14px;box-shadow:0 6px 22px rgba(0,0,0,.35)
+  }
+  #fwPick.open{animation-name:fwDockLeft}
+}
+@media (orientation:landscape) and (min-height:501px){#fwPick{width:320px}}
+
+/* 全站按鈕底漆帶 !important：導演台裡的按鈕一律自己上色（id 選擇器權重較高） */
+body #fwPick button{
+  appearance:none;margin:0;padding:0 6px;min-width:0;font:inherit;font-weight:700;line-height:1.15;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;
+  background:rgba(255,255,255,.07)!important;color:#f3ead8!important;border:1px solid rgba(255,255,255,.16)!important;
+  border-radius:10px!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;transition:none!important
+}
+body #fwPick button:active{background:rgba(255,255,255,.14)!important;transform:none!important}
+body #fwPick button.sel{background:rgba(255,210,122,.2)!important;border-color:#ffd27a!important;color:#fff3d6!important;box-shadow:inset 0 0 0 1px #ffd27a!important}
+body #fwPick button:disabled{opacity:.5;cursor:default}
+body #fwPick button[hidden],#fwPick .fwFt[hidden],#fwPick .fwPane[hidden]{display:none!important}
+#fwPick .ic{width:18px;height:18px;flex:0 0 auto}
+
+/* 標題列：直式有把手；標題下一行是狀態；收合鈕 44×44 */
+#fwPick .fwHd{flex:0 0 auto;position:relative;display:flex;align-items:center;gap:8px;height:52px;padding-top:6px;box-sizing:border-box;margin-bottom:6px}
+#fwPick .fwHdT{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+#fwPick .fwGrip{position:absolute;left:50%;top:5px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:rgba(255,255,255,.28)}
+#fwPick .fwTitle{min-width:0;font-size:15px;line-height:19px;font-weight:800;color:#ffe3a6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body #fwPick .fwX{flex:0 0 auto;width:44px;height:44px;margin-right:-6px;padding:0;background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.22)!important;border-radius:12px!important}
+#fwPick .fwX .ic{width:20px;height:20px}
+@media (orientation:landscape){#fwPick .fwGrip{display:none}#fwPick .fwHd{height:50px;padding-top:4px}}
+
+/* 狀態列：標題下一行，每秒更新 */
+#fwPick .fwStat{height:16px;line-height:16px;font-size:12px;color:rgba(243,234,216,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 分頁：單排，不換行；太窄就橫向捲 */
+#fwPick .fwTabs{flex:0 0 auto;display:flex;gap:4px;padding:3px;margin-bottom:8px;border-radius:12px;background:rgba(0,0,0,.28);overflow-x:auto;scrollbar-width:none}
+#fwPick .fwTabs::-webkit-scrollbar{display:none}
+body #fwPick .fwTab{flex:1 1 0;min-width:44px;height:38px;padding:0 4px;font-size:13px;background:transparent!important;border-color:transparent!important}
+body #fwPick .fwTab.sel{background:#ffd27a!important;border-color:#ffd27a!important;color:#2a1d08!important;box-shadow:none!important}
+
+/* 內容：只有這裡捲動 */
+#fwPick .fwBody{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:1px 1px 8px}
+#fwPick .fwInfo{margin-top:8px;font-size:12px;line-height:1.45;color:rgba(243,234,216,.72)}
+#fwPick .fwSub{margin:10px 0 6px;font-size:12px;color:rgba(243,234,216,.6)}
+#fwPick .fwPills{display:flex;gap:6px}
+body #fwPick .fwPills button{flex:1 1 0;height:40px;padding:0 2px;font-size:13px}
+#fwPick .fwSeg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+body #fwPick .fwSeg button{height:46px;font-size:14px}
+
+/* 單發：顏色圓點（無文字）＋種類格 */
+#fwPick .fwCols{display:flex;justify-content:space-between;gap:2px;margin-bottom:6px}
+body #fwPick .fwCol{width:40px;height:40px;flex:0 0 40px;padding:0;border-radius:50%!important;background:transparent!important;border:2px solid transparent!important}
+body #fwPick .fwCol.sel{border-color:#fff!important;box-shadow:0 0 0 2px #ffd27a!important;background:transparent!important}
+#fwPick .fwSw{display:block;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.45);box-sizing:border-box}
+#fwPick .fwSwRnd{background:conic-gradient(#ff5a5a,#ffd25a,#6ee07a,#5ad2ff,#8a7bff,#ff6ad5,#ff5a5a)}
+#fwPick .fwTypes{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+body #fwPick .fwType{flex-direction:column;gap:2px;height:46px;padding:0 1px;font-size:11px;font-weight:600}
+#fwPick .fwType .ic{width:20px;height:20px}
+@media (orientation:landscape){body #fwPick .fwCol{width:34px;height:34px;flex-basis:34px}#fwPick .fwCol .fwSw{width:24px;height:24px}}
+
+/* 魚群：四張一鍵卡＋自訂列 */
+#fwPick .fwPresets{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+body #fwPick .fwPreset{flex-direction:column;gap:2px;height:56px;white-space:normal;text-align:center;
+  background:rgba(60,170,160,.16)!important;border-color:rgba(150,240,230,.42)!important;color:#e6fffb!important}
+body #fwPick .fwPreset:active{background:rgba(60,170,160,.3)!important}
+#fwPick .fwPreset b{font-size:15px;font-weight:800}
+#fwPick .fwPreset small{font-size:11px;font-weight:600;opacity:.8}
+#fwPick .fwCustom{margin-top:8px;padding:6px 8px 8px;border-radius:12px;background:rgba(255,255,255,.05)}
+#fwPick .fwCustom .fwSub{margin:0 0 6px}
+#fwPick .fwCustom .fwPills+.fwRow{margin-top:6px}
+#fwPick .fwRow{display:flex;gap:6px}
+#fwPick .fwRow .fwPills{flex:1 1 auto}
+body #fwPick .fwCustom .fwPills button{height:38px;font-size:12px}
+body #fwPick .fwSurgeGo{flex:0 0 auto;height:38px;padding:0 14px;background:#2f9e8f!important;border-color:#2f9e8f!important;color:#fff!important}
+
+/* 主鈕列：固定在底部 */
+#fwPick .fwFoot{flex:0 0 auto;padding-top:8px;border-top:1px solid rgba(255,255,255,.1)}
+#fwPick .fwFt{display:flex;gap:8px}
+body #fwPick .fwFt button{flex:1 1 0;height:48px;padding:0 8px;font-size:15px;font-weight:800;border-radius:12px!important}
+body #fwPick .fwFt .fwGo,body #fwPick .fwFt .fwShowGo,body #fwPick .fwFt .fwDroneGo,body #fwPick .fwFt .fwSkyGo{flex-grow:3;background:#ffd27a!important;border-color:#ffd27a!important;color:#2a1d08!important}
+body #fwPick .fwFt .fwStop,body #fwPick .fwFt .fwDroneStop,body #fwPick .fwFt .fwSurgeStop{flex-grow:2;background:#c4553f!important;border-color:#8e2a1c!important;color:#fff!important}
+body #fwPick .fwFt .fwAgain{flex-grow:2;flex-direction:column;gap:1px;font-size:13px;background:rgba(255,210,122,.12)!important;border-color:rgba(255,214,122,.6)!important;color:#ffe3a6!important}
+#fwPick .fwAgain small{font-size:11px;font-weight:600;opacity:.8;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+body #fwPick .fwFt button:disabled{opacity:1;background:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.16)!important;color:rgba(255,255,255,.55)!important}
+body #fwPick .fwFt button.confirm{background:#8e2a1c!important;border-color:#ffd27a!important;box-shadow:inset 0 0 0 2px #ffd27a!important;color:#fff!important}
+body #fwPick .fwFt .fwSkyStop{font-size:13px;white-space:normal;text-align:center}
+@media (orientation:landscape) and (max-height:500px){body #fwPick .fwFt button{height:44px;font-size:14px}}
+
+/* 入口按鈕：導演台開著時亮起，再按一次收合 */
+body #fwBtn.on.act{background:#ffd27a!important;color:#2a1d08!important;border-color:#ffd27a!important}
+/* 橫式側欄會蓋在入口按鈕上：開著時先藏起來，用側欄的收合鈕關 */
+@media (orientation:landscape){body #fwBtn.on.act{visibility:hidden}}

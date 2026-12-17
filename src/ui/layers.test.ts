@@ -205,3 +205,13 @@ describe('原始碼規範', () => {
     expect(readFileSync(join(SRC, '..', 'index.html'), 'utf8')).toContain('z-index:var(--z-boot,1000)');
   });
 });
+
+describe('天空表演導演台', () => {
+  it('#fwPick 用 --z-hud-dock：高於頂列 #top（收合鈕不被蓋），仍低於背板', () => {
+    expect(z('hud-dock')).toBeGreaterThan(z('hud-bar'));
+    expect(z('hud-dock')).toBeLessThan(z('backdrop'));
+    expect(levelsOf('fwPick')).toEqual([z('hud-dock')]);
+    for (const v of levelsOf('top')) expect(z('hud-dock')).toBeGreaterThan(v);
+  });
+});
+

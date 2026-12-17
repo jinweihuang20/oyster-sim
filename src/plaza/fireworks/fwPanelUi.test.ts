@@ -60,7 +60,7 @@ describe('入口名稱與狀態文字', () => {
     expect(surgeStopTarget([sg({ endAt: -1 })], 0)).toBeNull();
     expect(surgeStopLabel('manual')).toBe('結束手動湧現');
     expect(surgeStopLabel('scheduled')).toBe('結束排程湧現');
-    expect(surgeStopLabel(null)).toBe('目前無進行中的湧現');
+    expect(surgeStopLabel(null)).toBe('目前無湧現');
   });
   it('叫出鈕顯示目前選擇', () => {
     expect(surgeGoLabel(2, 1)).toBe('叫出：大魚覓食・靠岸');
@@ -101,3 +101,27 @@ describe('魚群湧現預告：照實際預告時間', () => {
     expect(surgeWarnMsg(sg({ phase: 'warn', startAt: 60_000 }), 0)).toContain('約 1 分鐘後在');
   });
 });
+
+describe('導演台：一鍵卡與一行狀態', () => {
+  it('魚群一鍵卡四張，參數同伺服器（種類 0／地點 -1＝隨機）', async () => {
+    const { SURGE_PRESETS, surgePresetLabel, surgeCalledText, SURGE_NOTE } = await import('./fwPanelUi');
+    expect(SURGE_PRESETS.map(surgePresetLabel)).toEqual(['小魚群・靠岸', '大魚覓食・靠岸', '巨物出沒・外海', '隨機湧現']);
+    expect(SURGE_PRESETS.map(p => [p.kind, p.near])).toEqual([[1, 1], [2, 1], [3, 0], [0, -1]]);
+    expect(surgeCalledText('大魚覓食', '靠岸', 4.6)).toBe('已叫出：大魚覓食・靠岸，5 秒後開始');
+    expect(surgeCalledText('小魚群', '外海', 0.2)).toBe('已叫出：小魚群・外海，1 秒後開始');
+    expect(SURGE_NOTE).toBe('5 秒後開始，持續 8 分鐘；只換手動場，不動排程');
+  });
+  it('一行狀態：天空表演、湧現（手動優先）、搶巨物（沒有就不顯示）', async () => {
+    const { skyShowShort, surgeShort, skyDropShort, dockStatusLine } = await import('./fwPanelUi');
+    expect(skyShowShort({ bigShow: false, drone: false, single: false, cdLeftMs: 7200 })).toBe('冷卻 8 秒');
+    expect(skyShowShort({ bigShow: true, drone: false, single: false, cdLeftMs: 0 })).toBe('煙火大秀中');
+    expect(skyShowShort({ bigShow: false, drone: false, single: false, cdLeftMs: 0 })).toBe('煙火可施放');
+    expect(surgeShort([], null, 0)).toBe('湧現：無');
+    const two = [sg({ id: 1, manual: false }), sg({ id: 2, kind: 1, manual: true, left: 3, max: 10, endAt: 65_000 })];
+    expect(surgeShort(two, null, 5_000)).toBe('湧現：手動小魚群 3/10 剩 1:00（另 1 場）');
+    expect(surgeShort([sg({ phase: 'warn', startAt: 5_000, endAt: 485_000 })], null, 0)).toMatch(/^湧現：排程大魚覓食 0:05 後開始$/);
+    expect(skyDropShort(null, 0)).toBe('');
+    expect(dockStatusLine(['冷卻 8 秒', '湧現：無', ''])).toBe('冷卻 8 秒 · 湧現：無');
+  });
+});
+

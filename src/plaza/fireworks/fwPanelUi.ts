@@ -81,7 +81,7 @@ export function surgeStopTarget(list: readonly SurgeState[], now: number): 'manu
   return null;
 }
 export function surgeStopLabel(t: 'manual' | 'scheduled' | null) {
-  return t === 'manual' ? '結束手動湧現' : t === 'scheduled' ? '結束排程湧現' : '目前無進行中的湧現';
+  return t === 'manual' ? '結束手動湧現' : t === 'scheduled' ? '結束排程湧現' : '目前無湧現';
 }
 
 export function skyStatusLine(d: SkyDropState | null, now: number) {
@@ -106,3 +106,48 @@ export function confirmTap(st: ConfirmState, key: string, now: number, ms = CONF
   return { fire: false, next: { key, until: now + ms } };
 }
 export const confirmActive = (st: ConfirmState, key: string, now: number) => st.key === key && now < st.until;
+
+
+/** 魚群湧現一鍵卡：種類、地點同伺服器 FishSurgeTrigger 參數（種類 0／地點 -1＝隨機） */
+export type SurgePreset = { kind: number; near: number; name: string; sub: string };
+export const SURGE_PRESETS: readonly SurgePreset[] = [
+  { kind: 1, near: 1, name: '小魚群', sub: '靠岸' },
+  { kind: 2, near: 1, name: '大魚覓食', sub: '靠岸' },
+  { kind: 3, near: 0, name: '巨物出沒', sub: '外海' },
+  { kind: 0, near: -1, name: '隨機湧現', sub: '種類、地點隨機' },
+];
+export const surgePresetLabel = (p: SurgePreset) => p.kind === 0 && p.near === -1 ? p.name : p.name + '・' + p.sub;
+export const SURGE_NOTE = '5 秒後開始，持續 8 分鐘；只換手動場，不動排程';
+/** 叫出後的提示：「已叫出：大魚覓食・靠岸，5 秒後開始」 */
+export function surgeCalledText(kindName: string, placeName: string, leadSec: number) {
+  return '已叫出：' + kindName + '・' + placeName + '，' + Math.max(1, Math.round(leadSec)) + ' 秒後開始';
+}
+
+/** 導演台頂端一行狀態（短版）：天空表演 */
+export function skyShowShort(o: { bigShow: boolean; drone: boolean; single: boolean; cdLeftMs: number }) {
+  if (o.drone) return '無人機表演中';
+  if (o.bigShow) return '煙火大秀中';
+  if (o.cdLeftMs > 0) return '冷卻 ' + Math.ceil(o.cdLeftMs / 1000) + ' 秒';
+  if (o.single) return '煙火施放中';
+  return '煙火可施放';
+}
+/** 短版魚群湧現：手動場優先；「湧現：手動大魚覓食 12/25 剩 3:20」 */
+export function surgeShort(list: readonly SurgeState[], next: SurgeNext | null, now: number) {
+  const live = list.filter(s => surgePhaseAt(s, now) !== 'over').sort((a, b) => Number(b.manual) - Number(a.manual));
+  if (!live.length) return next && next.at > now ? '湧現：下一波 ' + fmtWhen(next.at, now) : '湧現：無';
+  const s = live[0];
+  const head = (s.manual ? '手動' : '排程') + SURGE_KIND_NAME[s.kind];
+  const body = surgePhaseAt(s, now) === 'warn'
+    ? fmtSurgeClock(s.startAt - now) + ' 後開始'
+    : s.left + '/' + s.max + ' 剩 ' + fmtSurgeClock(s.endAt - now);
+  return '湧現：' + head + ' ' + body + (live.length > 1 ? '（另 ' + (live.length - 1) + ' 場）' : '');
+}
+/** 短版搶巨物：沒有就不顯示 */
+export function skyDropShort(d: SkyDropState | null, now: number) {
+  const ph = skyPhaseAt(d, now);
+  if (ph === 'over' || !d) return '';
+  if (ph === 'warn') return '搶巨物 ' + Math.max(0, Math.ceil((d.startAt - now) / 1000)) + ' 秒後';
+  return '搶巨物 剩 ' + fmtSurgeClock(d.endAt - now);
+}
+export const dockStatusLine = (parts: readonly string[]) => parts.filter(Boolean).join(' · ');
+

@@ -7,13 +7,13 @@ import type * as THREE from 'three';
 import type { PlazaClient } from '../hubClient';
 import { toast } from '../../ui/dom';
 import { surgeAllowed, surgeNowAll } from '../boats/surgeView';
-import { getNextWave, surgeClockNow, normSurge } from '../boats/fishSurge';
+import { getNextWave, surgeClockNow, normSurge, SURGE_KIND_NAME } from '../boats/fishSurge';
 import { skyDropNow } from '../boats/skyDropView';
 import {
-  type FwTab, isFwTab, splitSecs, loadSurgePick, loadSkyMin, loadLastShot, SKY_MIN_PRESETS, SKY_MIN_DEFAULT,
-  SURGE_KIND_OPTS, SURGE_NEAR_OPTS, surgeKindOptLabel, surgeNearOptLabel,
-  fwEntryLabel, fwPanelTitle, skyShowStatusText, surgeStatusLines, surgeStopTarget, surgeStopLabel, skyStatusLine, skyActive,
-  surgeGoLabel, confirmTap, confirmActive, CONFIRM_TEXT, type ConfirmState,
+  type FwTab, FW_TABS, isFwTab, splitSecs, loadSurgePick, loadSkyMin, loadLastShot, SKY_MIN_PRESETS, SKY_MIN_DEFAULT,
+  SURGE_KIND_OPTS, SURGE_NEAR_OPTS, surgeKindOptLabel, surgeNearOptLabel, SURGE_PRESETS, surgePresetLabel, SURGE_NOTE, surgeCalledText,
+  fwEntryLabel, fwPanelTitle, skyShowShort, surgeShort, skyDropShort, dockStatusLine, surgeStopTarget, surgeStopLabel, skyActive,
+  confirmTap, confirmActive, CONFIRM_TEXT, type ConfirmState,
 } from './fwPanelUi';
 import { noise, tone } from '../../audio';
 import { makeFwView, type FwView } from './fwView';
@@ -262,7 +262,7 @@ async function startBigShow() {
       toast(fwErrText(r?.err, Number(r?.waitMs) || 0), '#ffb08a');
       return;
     }
-    closePick();
+    // 導演台不收：可以直接看、直接按停止
   } finally { launchBusy = false; syncPick(); }
 }
 
@@ -296,7 +296,7 @@ async function startDroneShowAct() {
       toast(droneErrText(r?.err, Number(r?.waitMs) || 0), '#ffb08a');
       return;
     }
-    closePick();
+    // 導演台不收：可以直接看、直接按停止
   } finally { launchBusy = false; syncPick(); }
 }
 
@@ -369,12 +369,20 @@ function stopTap(key: 'surge' | 'sky') {
   const r = confirmTap(confirm, key, Date.now());
   confirm = r.next;
   if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
-  if (r.fire) { if (key === 'surge') void surgeAct(true); else void skyAct(true); return; }
+  if (r.fire) { if (key === 'surge') void surgeStop(); else void skyAct(true); return; }
   confirmTimer = setTimeout(() => { confirmTimer = null; confirm = { key: null, until: 0 }; syncPick(); }, CONFIRM_RESET_MS);
   syncPick();
 }
 const CONFIRM_RESET_MS = 4000;
 
+const TAB_LABEL: Record<FwTab, string> = { single: '單發', show: '大秀', drone: '無人機', surge: '魚群', sky: '搶巨物' };
+function colorDot(c: FwColor) {
+  if (c === 'random') return '<i class="fwSw fwSwRnd"></i>';
+  const [r, g, b] = hsl(FW_COLOR_HUE[c], 0.85, 0.58);
+  return `<i class="fwSw" style="background:rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})"></i>`;
+}
+
+/** 導演台：標題列／狀態列／分頁列／捲動內容／固定主鈕列 */
 function ensurePick(): HTMLElement {
   let el = document.getElementById('fwPick');
   if (el) return el;
@@ -382,66 +390,42 @@ function ensurePick(): HTMLElement {
   el.id = 'fwPick';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', '天空表演與魚群');
+  const pill = (cls: string, attr: string, v: number | string, label: string) =>
+    `<button type="button" class="${cls}" data-${attr}="${v}" aria-pressed="false">${label}</button>`;
   const types = FW_TYPES.map(t => `<button type="button" class="fwType" data-t="${t}" aria-pressed="false">${fwIcon(t)}<span>${FW_TYPE_LABEL[t]}</span></button>`).join('');
-  const colors = FW_COLORS.map(c => {
-    const inner = c === 'random'
-      ? fwIcon('random')
-      : (() => { const [r, g, b] = hsl(FW_COLOR_HUE[c], 0.85, 0.58); return `<i class="fwSw" style="background:rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})"></i>`; })();
-    return `<button type="button" class="fwCol" data-c="${c}" aria-pressed="false" title="${FW_COLOR_LABEL[c]}">${inner}<span>${FW_COLOR_LABEL[c]}</span></button>`;
-  }).join('');
+  const colors = FW_COLORS.map(c => `<button type="button" class="fwCol" data-c="${c}" aria-pressed="false" aria-label="${FW_COLOR_LABEL[c]}" title="${FW_COLOR_LABEL[c]}">${colorDot(c)}</button>`).join('');
   const modes = FW_SHOW_MODES.map(m => `<button type="button" class="fwMode" data-m="${m}" aria-pressed="false">${fwIcon(m === 'random' ? 'random' : 'choreo')}<span>${FW_SHOW_MODE_LABEL[m]}</span></button>`).join('');
   const droneModes = DRONE_MODES.map(m => `<button type="button" class="fwDroneMode" data-dm="${m}" aria-pressed="false">${fwIcon(m === 'orbit' ? 'choreo' : 'drone')}<span>${DRONE_MODE_LABEL[m]}</span></button>`).join('');
-  const skyMins = SKY_MIN_PRESETS.map(m => `<button type="button" class="fwSkyMinB" data-sm="${m}" aria-pressed="false">${m} 分</button>`).join('');
-  el.innerHTML = `<div class="fwHd"><b>天空表演</b><button type="button" class="fwX" aria-label="關閉">${fwIcon('close')}</button></div>`
-    + `<div class="fwStat" role="status" aria-live="off"></div>`
-    + `<div class="fwTabs" role="tablist">`
-    + `<button type="button" class="fwTab" data-tab="single" role="tab">${fwIcon('btn')}<span>單發</span></button>`
-    + `<button type="button" class="fwTab" data-tab="show" role="tab">${fwIcon('show')}<span>煙火大秀</span></button>`
-    + `<button type="button" class="fwTab" data-tab="drone" role="tab">${fwIcon('drone')}<span>無人機</span></button>`
-    + `<button type="button" class="fwTab fwTabSurge" data-tab="surge" role="tab"><i class="ic ic-fish" aria-hidden="true"></i><span>魚群湧現</span></button>`
-    + `<button type="button" class="fwTab fwTabSurge" data-tab="sky" role="tab">${fwIcon('show')}<span>搶巨物</span></button>`
-    + `</div>`
-    + `<div class="fwPane" data-pane="single">`
-    + `<div class="fwLbl">種類</div><div class="fwTypes">${types}</div>`
-    + `<div class="fwLbl">顏色</div><div class="fwCols">${colors}</div>`
-    + `<button type="button" class="fwGo" data-key="primary">${fwIcon('btn')}<span>施放</span></button>`
-    + `<button type="button" class="fwAgain" hidden><span>再放一次</span></button>`
-    + `</div>`
-    + `<div class="fwPane" data-pane="show">`
-    + `<div class="fwLbl">長度</div><div class="fwSecs">${secsHtml('fwSec', 's')}</div>`
-    + `<div class="fwLbl">內容</div><div class="fwModes">${modes}</div>`
-    + `<div class="fwDesc"></div>`
-    + `<button type="button" class="fwShowGo" data-key="primary">${fwIcon('show')}<span>開始大秀</span></button>`
-    + `<button type="button" class="fwStop">${fwIcon('stop')}<span>停止大秀</span></button>`
-    + `</div>`
-    + `<div class="fwPane" data-pane="drone">`
-    + `<div class="fwLbl">長度</div><div class="fwDroneSecs">${secsHtml('fwDroneSec', 'ds')}</div>`
-    + `<div class="fwLbl">內容</div><div class="fwDroneModes">${droneModes}</div>`
-    + `<div class="fwDroneDesc"></div>`
-    + `<button type="button" class="fwDroneGo" data-key="primary">${fwIcon('drone')}<span>開始表演</span></button>`
-    + `<button type="button" class="fwDroneStop">${fwIcon('stop')}<span>停止表演</span></button>`
-    + `</div>`
-    + `<div class="fwPane" data-pane="surge">`
-    + `<div class="fwCard fwSurgeCard" role="status"></div>`
-    + `<div class="fwLbl">種類</div><div class="fwSurgeKs">${SURGE_KIND_OPTS.map(([k, n]) => `<button type="button" class="fwSurgeK" data-sk="${k}" aria-pressed="false"><span>${n}</span></button>`).join('')}</div>`
-    + `<div class="fwLbl">地點</div><div class="fwSurgeNs">${SURGE_NEAR_OPTS.map(([k, n]) => `<button type="button" class="fwSurgeN" data-sn="${k}" aria-pressed="false"><span>${n}</span></button>`).join('')}</div>`
-    + `<div class="fwSurgeDesc">5 秒後開始，持續 8 分鐘或釣完為止。只會換掉上一場手動叫出的，排程湧現不受影響。</div>`
-    + `<button type="button" class="fwSurgeGo" data-key="primary"><span>叫出魚群</span></button>`
-    + `<button type="button" class="fwSurgeStop fwSurgeStopB">${fwIcon('stop')}<span>結束目前的湧現</span></button>`
-    + `</div>`
-    + `<div class="fwPane" data-pane="sky">`
-    + `<div class="fwCard fwSkyCard" role="status"></div>`
-    + `<div class="fwLbl">時長</div><div class="fwSkyMins">${skyMins}</div>`
-    + `<div class="fwSurgeDesc">1 分鐘預告後開始。巨物從天上落下浮在海面，靠近按住「拉」撈上船，護送回碼頭交貨圈才算釣到；其他船可以撞載魚船。時間到或按結束才停。</div>`
-    + `<button type="button" class="fwSurgeGo fwSkyGo"><span>叫出搶巨物</span></button>`
-    + `<button type="button" class="fwSurgeStop fwSkyStop">${fwIcon('stop')}<span>結束搶巨物</span></button>`
-    + `</div>`
-    + `<div class="fwNote">全廣場的人都看得到</div>`;
+  const presets = SURGE_PRESETS.map((p, i) => `<button type="button" class="fwPreset" data-pi="${i}" aria-label="叫出${surgePresetLabel(p)}"><b>${p.name}</b><small>${p.sub}</small></button>`).join('');
+  el.innerHTML = `<div class="fwHd"><i class="fwGrip" aria-hidden="true"></i><div class="fwHdT"><b class="fwTitle">天空表演</b><div class="fwStat" role="status" aria-live="off"></div></div><button type="button" class="fwX" aria-label="收合">${fwIcon('close')}</button></div>`
+    + `<div class="fwTabs" role="tablist">${FW_TABS.map(t => `<button type="button" class="fwTab${t === 'surge' || t === 'sky' ? ' fwTabSurge' : ''}" data-tab="${t}" role="tab">${TAB_LABEL[t]}</button>`).join('')}</div>`
+    + '<div class="fwBody">'
+    + `<div class="fwPane" data-pane="single"><div class="fwCols" aria-label="顏色">${colors}</div><div class="fwTypes" aria-label="種類">${types}</div></div>`
+    + `<div class="fwPane" data-pane="show"><div class="fwSecs fwPills">${secsHtml('fwSec', 's')}</div><div class="fwModes fwSeg">${modes}</div><div class="fwDesc fwInfo"></div></div>`
+    + `<div class="fwPane" data-pane="drone"><div class="fwDroneSecs fwPills">${secsHtml('fwDroneSec', 'ds')}</div><div class="fwDroneModes fwSeg">${droneModes}</div><div class="fwDroneDesc fwInfo"></div></div>`
+    + '<div class="fwPane" data-pane="surge">'
+    + `<div class="fwPresets">${presets}</div>`
+    + '<div class="fwCustom"><div class="fwSub">自訂</div>'
+    + `<div class="fwSurgeKs fwPills">${SURGE_KIND_OPTS.map(([k, n]) => pill('fwSurgeK', 'sk', k, n)).join('')}</div>`
+    + `<div class="fwRow"><div class="fwSurgeNs fwPills">${SURGE_NEAR_OPTS.map(([k, n]) => pill('fwSurgeN', 'sn', k, n)).join('')}</div><button type="button" class="fwSurgeGo">叫出</button></div>`
+    + '</div>'
+    + `<div class="fwInfo">${SURGE_NOTE}</div>`
+    + '</div>'
+    + `<div class="fwPane" data-pane="sky"><div class="fwSkyMins fwPills">${SKY_MIN_PRESETS.map(m => pill('fwSkyMinB', 'sm', m, m + '分')).join('')}</div>`
+    + '<div class="fwInfo">1 分鐘預告後開始；巨物落在海面，撈上船送回碼頭交貨圈才算。</div></div>'
+    + '</div>'
+    + '<div class="fwFoot">'
+    + `<div class="fwFt" data-foot="single"><button type="button" class="fwGo" data-key="primary">${fwIcon('btn')}<span>施放</span></button><button type="button" class="fwAgain" hidden><span>再放一次</span><small></small></button></div>`
+    + `<div class="fwFt" data-foot="show"><button type="button" class="fwShowGo" data-key="primary">${fwIcon('show')}<span>開始大秀</span></button><button type="button" class="fwStop">${fwIcon('stop')}<span>停止大秀</span></button></div>`
+    + `<div class="fwFt" data-foot="drone"><button type="button" class="fwDroneGo" data-key="primary">${fwIcon('drone')}<span>開始表演</span></button><button type="button" class="fwDroneStop">${fwIcon('stop')}<span>停止表演</span></button></div>`
+    + `<div class="fwFt" data-foot="surge"><button type="button" class="fwSurgeStop fwSurgeStopB">${fwIcon('stop')}<span>目前無湧現</span></button></div>`
+    + `<div class="fwFt" data-foot="sky"><button type="button" class="fwSkyGo" data-key="primary"><span>叫出搶巨物</span></button><button type="button" class="fwSurgeStop fwSkyStop"><span>結束搶巨物</span></button></div>`
+    + '</div>';
   el.addEventListener('pointerdown', e => e.stopPropagation());
   el.addEventListener('click', e => {
     e.stopPropagation();
     const t = (e.target as HTMLElement).closest('button');
-    if (!t) return;
+    if (!t || t.disabled) return;
     if (t.classList.contains('fwX')) { closePick(); return; }
     if (t.classList.contains('fwGo')) { void launch(); return; }
     if (t.classList.contains('fwAgain')) { void launchAgain(); return; }
@@ -450,14 +434,15 @@ function ensurePick(): HTMLElement {
     if (t.classList.contains('fwDroneGo')) { void startDroneShowAct(); return; }
     if (t.classList.contains('fwDroneStop')) { void stopDroneShowAct(); return; }
     if (t.classList.contains('fwSkyGo')) { void skyAct(false); return; }
-    if (t.classList.contains('fwSkyStop')) { if (!t.disabled) stopTap('sky'); return; }
-    if (t.classList.contains('fwSurgeStopB')) { if (!t.disabled) stopTap('surge'); return; }
-    if (t.classList.contains('fwSurgeGo')) { void surgeAct(false); return; }
+    if (t.classList.contains('fwSkyStop')) { stopTap('sky'); return; }
+    if (t.classList.contains('fwSurgeStopB')) { stopTap('surge'); return; }
+    if (t.classList.contains('fwSurgeGo')) { void surgeCall(pick.surgeKind, pick.surgeNear); return; }
+    const pi = t.getAttribute('data-pi'); if (pi != null) { const p = SURGE_PRESETS[Number(pi)]; if (p) void surgeCall(p.kind, p.near); return; }
     const sk = t.getAttribute('data-sk'); if (sk != null) { pick.surgeKind = Number(sk); savePick(); syncPick(); return; }
     const sn = t.getAttribute('data-sn'); if (sn != null) { pick.surgeNear = Number(sn); savePick(); syncPick(); return; }
     const sm = t.getAttribute('data-sm'); if (sm != null) { const m = Number(sm); if ((SKY_MIN_PRESETS as readonly number[]).includes(m)) { pick.skyMin = m; savePick(); } syncPick(); return; }
     const tab = t.getAttribute('data-tab');
-    if (isFwTab(tab)) { if (pick.tab !== tab) resetConfirm(); pick.tab = tab; savePick(); syncPick(); return; }
+    if (isFwTab(tab)) { if (pick.tab !== tab) resetConfirm(); pick.tab = tab; savePick(); syncPick(); el!.querySelector('.fwBody')?.scrollTo({ top: 0 }); return; }
     const ty = t.getAttribute('data-t'); if (isFwType(ty)) { pick.type = ty; savePick(); syncPick(); return; }
     const co = t.getAttribute('data-c'); if (isFwColor(co)) { pick.color = co; savePick(); syncPick(); return; }
     const m = t.getAttribute('data-m'); if (isFwShowMode(m)) { pick.mode = m; savePick(); syncPick(); return; }
@@ -470,12 +455,12 @@ function ensurePick(): HTMLElement {
 }
 
 const MODE_DESC: Record<FwShowMode, string> = {
-  random: '各種樣式隨機輪流升空，偶爾左右對稱齊放，最後一波收尾。',
-  choreo: '倒數開場，分段換主題與配色、左右同步齊放，越放越密，最後金冠煙火牆收尾。',
+  random: '各種樣式隨機輪流升空，最後一波收尾。',
+  choreo: '倒數開場、分段換主題、左右齊放，金冠煙火牆收尾。',
 };
 const DRONE_DESC: Record<DroneMode, string> = {
-  shapes: '升空點亮 → 環 → 愛心 → LOVE → 波浪 → 星 → HI → 收束降落；定格時燈會呼吸。',
-  orbit: '螺旋升空、雙環互轉、GO 字樣、絲帶波浪，轉場本身就是表演，最後螺旋降落。',
+  shapes: '環、愛心、LOVE、波浪、星星、HI 輪流定格。',
+  orbit: '螺旋升空、雙環互轉、GO 字樣，轉場本身就是表演。',
 };
 
 /** 再放一次：用上一次成功施放的種類＋顏色 */
@@ -489,22 +474,28 @@ async function launchAgain() {
 let surgeBusy = false;
 const surgeErrText = (err: string, what: string) =>
   err === 'old_server' ? `伺服器還沒更新，沒有${what}` : err === 'forbidden' ? '沒有權限' : err === 'slow' ? '按太快了，等幾秒再試' : '連線不穩，等一下再試';
-async function surgeAct(stop: boolean) {
+/** 叫出一場手動湧現（一鍵卡與自訂列共用）；kind 0／near -1＝隨機 */
+async function surgeCall(kind: number, near: number) {
   if (!allowed || !surgeAllowed() || surgeBusy) return;
   surgeBusy = true; syncPick();
   try {
-    const r = stop ? await call('FishSurgeStop') : await call('FishSurgeTrigger', pick.surgeKind, -1, pick.surgeNear);
+    const r = await call('FishSurgeTrigger', kind, -1, near);
     if (r?.ok) {
-      if (stop) toast(r.had ? '已結束魚群湧現' : '目前沒有魚群湧現', '#ffd27a', 2, 'top');
-      else {
-        const s = normSurge(r.surge);
-        const kind = s ? surgeKindOptLabel(s.kind) : surgeKindOptLabel(pick.surgeKind);
-        const near = surgeNearOptLabel(pick.surgeNear);
-        const lead = s ? Math.max(1, Math.round((s.startAt - Date.now()) / 1000)) : 5;
-        toast(`已叫出：${kind}・${near}，${lead} 秒後開始`, '#9fe3d8', 2.6, 'top');
-      }
+      const s = normSurge(r.surge);
+      const kindName = s ? SURGE_KIND_NAME[s.kind] : surgeKindOptLabel(kind);
+      const placeName = s ? (s.near ? '靠岸' : '外海') : surgeNearOptLabel(near);
+      toast(surgeCalledText(kindName, placeName, s ? (s.startAt - Date.now()) / 1000 : 5), '#9fe3d8', 2.6, 'top');
       return;
     }
+    toast(surgeErrText(String(r?.err ?? ''), '魚群湧現'), '#ffb08a', 2.4, 'top');
+  } finally { surgeBusy = false; resetConfirm(); syncPick(); }
+}
+async function surgeStop() {
+  if (!allowed || !surgeAllowed() || surgeBusy) return;
+  surgeBusy = true; syncPick();
+  try {
+    const r = await call('FishSurgeStop');
+    if (r?.ok) { toast(r.had ? '已結束魚群湧現' : '目前沒有魚群湧現', '#ffd27a', 2, 'top'); return; }
     toast(surgeErrText(String(r?.err ?? ''), '魚群湧現'), '#ffb08a', 2.4, 'top');
   } finally { surgeBusy = false; resetConfirm(); syncPick(); }
 }
@@ -526,13 +517,7 @@ async function skyAct(stop: boolean) {
   } finally { surgeBusy = false; resetConfirm(); syncPick(); }
 }
 
-function fillLines(box: Element | null, lines: readonly string[]) {
-  if (!box) return;
-  const key = lines.join('\n');
-  if (box.getAttribute('data-k') === key) return;
-  box.setAttribute('data-k', key);
-  box.replaceChildren(...lines.map(t => { const d = document.createElement('div'); d.textContent = t; return d; }));
-}
+const setText = (b: Element | null, txt: string) => { if (b && b.textContent !== txt) b.textContent = txt; };
 
 function syncPick() {
   syncEntryLabel();
@@ -542,14 +527,14 @@ function syncPick() {
   const sel = (q: string, on: (b: HTMLElement) => boolean) => el!.querySelectorAll<HTMLElement>(q).forEach(b => { const v = on(b); b.classList.toggle('sel', v); b.setAttribute('aria-pressed', String(v)); });
   const fit = (v: number) => v <= showMaxSec ? v : (FW_SHOW_SECS.filter(x => x <= showMaxSec).pop() ?? 30);
   pick.showSec = fit(pick.showSec); pick.droneSec = fit(pick.droneSec);
-  // 魚群湧現／搶巨物分頁只給 #5636（伺服器講了算）；其他人看不到分頁，也不會停在這兩頁
+  // 魚群／搶巨物分頁只給 #5636（伺服器講了算）；其他人看不到分頁，也不會停在這兩頁
   const surgeOk = surgeAllowed();
   if (!surgeOk && (pick.tab === 'surge' || pick.tab === 'sky')) pick.tab = 'single';
-  el.querySelectorAll<HTMLElement>('.fwTabSurge').forEach(b => { b.hidden = !surgeOk; b.style.display = surgeOk ? '' : 'none'; });
-  el.classList.toggle('fwFive', surgeOk);
+  el.querySelectorAll<HTMLElement>('.fwTabSurge').forEach(b => { b.hidden = !surgeOk; });
   sel('.fwTab', b => b.dataset.tab === pick.tab);
   el.querySelectorAll<HTMLElement>('.fwTab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === pick.tab)));
   el.querySelectorAll<HTMLElement>('.fwPane').forEach(p => { p.hidden = p.dataset.pane !== pick.tab; });
+  el.querySelectorAll<HTMLElement>('.fwFt').forEach(p => { p.hidden = p.dataset.foot !== pick.tab; });
   sel('.fwType', b => b.dataset.t === pick.type);
   sel('.fwCol', b => b.dataset.c === pick.color);
   sel('.fwMode', b => b.dataset.m === pick.mode);
@@ -559,6 +544,8 @@ function syncPick() {
   sel('.fwSurgeK', b => Number(b.dataset.sk) === pick.surgeKind);
   sel('.fwSurgeN', b => Number(b.dataset.sn) === pick.surgeNear);
   sel('.fwSkyMinB', b => Number(b.dataset.sm) === pick.skyMin);
+  setText(el.querySelector('.fwDesc'), MODE_DESC[pick.mode]);
+  setText(el.querySelector('.fwDroneDesc'), DRONE_DESC[pick.droneMode]);
 
   const left = cdUntil - now;
   const wait = left > 0;
@@ -567,27 +554,20 @@ function syncPick() {
   const busy = skyBusy();
   const singleOn = !!show && show.mode === 'single' && !!view?.active();
 
-  // 頂端狀態列
-  const stat: string[] = ['天空表演：' + skyShowStatusText({ bigShow: running, drone: dRunning, single: singleOn, cdLeftMs: left })];
+  // 頂端一行狀態（每秒更新）
   const surges = surgeOk ? surgeNowAll() : [];
   const sky = surgeOk ? skyDropNow() : null;
-  if (surgeOk) {
-    const clock = surgeClockNow(now);
-    stat.push(...surgeStatusLines(surges, getNextWave(), clock).map(t => '魚群湧現：' + t));
-    stat.push(skyStatusLine(sky, now));
-  }
-  fillLines(el.querySelector('.fwStat'), stat);
-  if (surgeOk) {
-    fillLines(el.querySelector('.fwSurgeCard'), surgeStatusLines(surges, getNextWave(), surgeClockNow(now)));
-    fillLines(el.querySelector('.fwSkyCard'), [skyStatusLine(sky, now)]);
-  }
+  const parts = [skyShowShort({ bigShow: running, drone: dRunning, single: singleOn, cdLeftMs: left })];
+  if (surgeOk) parts.push(surgeShort(surges, getNextWave(), surgeClockNow(now)), skyDropShort(sky, now));
+  const stat = el.querySelector('.fwStat');
+  const line = dockStatusLine(parts);
+  if (stat && stat.textContent !== line) { stat.textContent = line; stat.setAttribute('title', line); }
 
-  const cdText = (verb: string) => `準備中（${Math.ceil(left / 1000)} 秒）`;
+  const cdText = `冷卻中 ${Math.ceil(left / 1000)} 秒`;
   const go = el.querySelector('.fwGo') as HTMLButtonElement | null;
   if (go) {
     go.disabled = launchBusy || wait || busy;
-    const lbl = go.querySelector('span');
-    if (lbl) lbl.textContent = launchBusy ? '施放中' : busy ? '天空秀進行中' : wait ? cdText('施放') : `施放：${FW_TYPE_LABEL[pick.type]}・${FW_COLOR_LABEL[pick.color]}`;
+    setText(go.querySelector('span'), launchBusy ? '施放中' : busy ? '天空秀進行中' : wait ? cdText : `施放：${FW_TYPE_LABEL[pick.type]}`);
   }
   const again = el.querySelector('.fwAgain') as HTMLButtonElement | null;
   if (again) {
@@ -595,8 +575,7 @@ function syncPick() {
     again.hidden = !ls;
     if (ls) {
       again.disabled = launchBusy || wait || busy;
-      const lbl = again.querySelector('span');
-      if (lbl) lbl.textContent = `再放一次：${FW_TYPE_LABEL[ls.type]}・${FW_COLOR_LABEL[ls.color]}`;
+      setText(again.querySelector('small'), `${FW_TYPE_LABEL[ls.type]}・${FW_COLOR_LABEL[ls.color]}`);
     }
   }
   const sg = el.querySelector('.fwShowGo') as HTMLButtonElement | null;
@@ -604,8 +583,7 @@ function syncPick() {
   if (sg) {
     sg.hidden = running;
     sg.disabled = launchBusy || wait || dRunning;
-    const lbl = sg.querySelector('span');
-    if (lbl) lbl.textContent = launchBusy ? '準備中' : wait ? cdText('開始') : dRunning ? '無人機進行中' : `開始大秀（${fwSecLabel(pick.showSec)}）`;
+    setText(sg.querySelector('span'), launchBusy ? '準備中' : wait ? cdText : dRunning ? '無人機表演中' : `開始大秀（${fwSecLabel(pick.showSec)}）`);
   }
   if (st) { st.hidden = !running; st.disabled = launchBusy; }
   const dg = el.querySelector('.fwDroneGo') as HTMLButtonElement | null;
@@ -613,45 +591,68 @@ function syncPick() {
   if (dg) {
     dg.hidden = dRunning;
     dg.disabled = launchBusy || wait || running;
-    const lbl = dg.querySelector('span');
-    if (lbl) lbl.textContent = launchBusy ? '準備中' : wait ? cdText('開始') : running ? '煙火進行中' : `開始表演（${fwSecLabel(pick.droneSec)}）`;
+    setText(dg.querySelector('span'), launchBusy ? '準備中' : wait ? cdText : running ? '煙火大秀中' : `開始表演（${fwSecLabel(pick.droneSec)}）`);
   }
   if (dst) { dst.hidden = !dRunning; dst.disabled = launchBusy; }
 
   // 魚群湧現
-  const sgo = el.querySelector('.fwPane[data-pane="surge"] .fwSurgeGo') as HTMLButtonElement | null;
-  if (sgo) {
-    sgo.disabled = surgeBusy;
-    const lbl = sgo.querySelector('span');
-    if (lbl) lbl.textContent = surgeGoLabel(pick.surgeKind, pick.surgeNear);
-  }
+  el.querySelectorAll<HTMLButtonElement>('.fwPreset,.fwSurgeGo').forEach(b => { b.disabled = surgeBusy; });
   const sst = el.querySelector('.fwSurgeStopB') as HTMLButtonElement | null;
   if (sst) {
     const tgt = surgeOk ? surgeStopTarget(surges, surgeClockNow(now)) : null;
     sst.disabled = surgeBusy || !tgt;
     if (!tgt && confirm.key === 'surge') resetConfirm();
-    const lbl = sst.querySelector('span');
     const txt = tgt && confirmActive(confirm, 'surge', now) ? CONFIRM_TEXT : surgeStopLabel(tgt);
-    if (lbl && lbl.textContent !== txt) lbl.textContent = txt;
+    setText(sst.querySelector('span'), txt);
     sst.classList.toggle('confirm', txt === CONFIRM_TEXT);
   }
   // 搶巨物
   const kgo = el.querySelector('.fwSkyGo') as HTMLButtonElement | null;
   if (kgo) {
     kgo.disabled = surgeBusy;
-    const lbl = kgo.querySelector('span');
-    if (lbl) lbl.textContent = `叫出搶巨物（${pick.skyMin} 分鐘）`;
+    setText(kgo.querySelector('span'), `叫出搶巨物（${pick.skyMin} 分鐘）`);
   }
   const kst = el.querySelector('.fwSkyStop') as HTMLButtonElement | null;
   if (kst) {
     const on = surgeOk && skyActive(sky, now);
     kst.disabled = surgeBusy || !on;
     if (!on && confirm.key === 'sky') resetConfirm();
-    const lbl = kst.querySelector('span');
-    const txt = on ? (confirmActive(confirm, 'sky', now) ? CONFIRM_TEXT : '結束搶巨物') : '目前沒有搶巨物';
-    if (lbl && lbl.textContent !== txt) lbl.textContent = txt;
+    const txt = on && confirmActive(confirm, 'sky', now) ? CONFIRM_TEXT : '結束搶巨物';
+    setText(kst.querySelector('span'), txt);
     kst.classList.toggle('confirm', txt === CONFIRM_TEXT);
   }
+}
+
+// ---- 點導演台外面收合：只算「點一下」（拖鏡頭、搖桿不會收）；Esc 也收 ----
+let downAt: { x: number; y: number; t: number } | null = null;
+const inDock = (t: EventTarget | null) => t instanceof Element && !!t.closest('#fwPick,#fwBtn,#joy');
+function onDocDown(e: PointerEvent) { downAt = inDock(e.target) ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; }
+function onDocUp(e: PointerEvent) {
+  const d = downAt; downAt = null;
+  if (!d || inDock(e.target)) return;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12 || performance.now() - d.t > 450) return;
+  closePick();
+}
+function onDocKey(e: KeyboardEvent) { if (e.key === 'Escape') closePick(); }
+let outsideArmed = false;
+function armOutside(on: boolean) {
+  if (on === outsideArmed) return;
+  outsideArmed = on; downAt = null;
+  if (on) {
+    document.addEventListener('pointerdown', onDocDown, true);
+    document.addEventListener('pointerup', onDocUp, true);
+    document.addEventListener('keydown', onDocKey, true);
+  } else {
+    document.removeEventListener('pointerdown', onDocDown, true);
+    document.removeEventListener('pointerup', onDocUp, true);
+    document.removeEventListener('keydown', onDocKey, true);
+  }
+}
+function markBtn(open: boolean) {
+  const b = document.getElementById('fwBtn');
+  if (!b) return;
+  b.classList.toggle('act', open);
+  b.setAttribute('aria-expanded', String(open));
 }
 
 function togglePick() {
@@ -662,8 +663,10 @@ function togglePick() {
   p.classList.add('open');
   resetConfirm();
   syncPick();
+  markBtn(true);
+  armOutside(true);
   if (tickTimer) clearInterval(tickTimer);
-  // 面板開著時每秒更新狀態與冷卻倒數
+  // 導演台開著時每秒更新狀態與冷卻倒數
   tickTimer = setInterval(() => { if (!p.classList.contains('open')) { stopTick(); return; } syncPick(); }, 1000);
   void fetchState();
 }
@@ -672,6 +675,8 @@ function closePick() {
   document.getElementById('fwPick')?.classList.remove('open');
   stopTick();
   resetConfirm();
+  armOutside(false);
+  markBtn(false);
 }
 
 function boom(big: boolean) {
