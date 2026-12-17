@@ -5844,3 +5844,33 @@ body:is(.plazaMode,.plazaRoam) #top #fwBtn.on.act{background:rgba(42,90,134,.95)
 body:is(.plazaMode,.plazaRoam) #top #fwBtn.on.act .ic{color:#ffe3a6;background-color:#ffe3a6}
 /* 釣魚、拉魚時導演台本來就收起來，入口也跟著藏，免得按了沒反應 */
 body:is(.plazaFishing,.fishFight) #top #fwBtn.on{display:none!important}
+
+/* 頂列多了天空表演入口（第 5 顆圓鈕）：手機直式本來就快排不下，數字變大或螢幕較窄時右側圓鈕會掉到第二列。
+   只在入口出現時（#top:has(#fwBtn.on)）稍微收緊：圓鈕 32px、圓鈕間距 4px、計數器間距與字級略小、左右內距縮小；並禁止換列。
+   沒有入口的玩家完全不受影響 */
+@media (pointer:coarse) and (orientation:portrait){
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on){flex-wrap:nowrap;gap:3px 5px;padding-left:6px;padding-right:3px}
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) #pzCamCluster{gap:4px}
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) :is(#pzPlayersBtn,#lookBtn.hudLook,#camBtn.hudCam,#fwBtn,#hudMenuBtn){
+  width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important
+ }
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) :is(#pzPlayersBtn,#hudMenuBtn) svg,
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) :is(#lookBtn.hudLook,#camBtn.hudCam,#fwBtn) .ic,
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) #camBtn.hudCam svg{width:17px;height:17px}
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) .hudItem{flex-shrink:0}
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) .hudV{font-size:13px}
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) .hudV .ic{width:1.05em;height:1.05em}
+}
+@media (pointer:coarse) and (orientation:portrait) and (max-width:400px){
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on){gap:3px 4px;padding-left:4px;padding-right:3px}
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) #pzCamCluster{gap:3px}
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) .hudV{font-size:12.5px}
+}
+/* 360～375 這類窄直式：四個計數都到三位數時還要同一列，圓鈕再縮到 32px、間距再收一點 */
+@media (pointer:coarse) and (orientation:portrait) and (max-width:380px){
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on){gap:3px;padding-left:3px;padding-right:2px}
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) #pzCamCluster{gap:2px}
+ body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) :is(#pzPlayersBtn,#lookBtn.hudLook,#camBtn.hudCam,#fwBtn,#hudMenuBtn){
+  width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important
+ }
+}
