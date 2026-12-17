@@ -300,10 +300,10 @@ describe('黃金時段把手動場切掉', () => {
 describe('魚群湧現分頁只給 #5636，下一波資訊不佔固定畫面', () => {
   it('煙火面板：魚群湧現分頁依伺服器 allowed 顯示，叫出／結束前再檢查；煙火白名單不動', () => {
     const fw = read('../fireworks/plazaFireworks.ts');
-    expect(fw).toContain("import { surgeAllowed } from '../boats/surgeView'");
+    expect(fw).toContain("import { surgeAllowed, surgeNowAll } from '../boats/surgeView'");
     expect(fw).toMatch(/if \(!allowed \|\| !surgeAllowed\(\) \|\| surgeBusy\) return/);
     expect(fw).toMatch(/b\.hidden = !surgeOk/);
-    expect(fw).toContain("pick.tab === 'surge') pick.tab = 'single'");
+    expect(fw).toContain("(pick.tab === 'surge' || pick.tab === 'sky')) pick.tab = 'single'");
     const bn = read('./boatNet.ts');
     expect(bn).toContain('ev.surgeState?.(normSurge(r.surge) ?? all?.[0] ?? null, !!r.allowed');
   });

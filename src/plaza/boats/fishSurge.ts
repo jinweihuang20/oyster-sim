@@ -302,8 +302,19 @@ export function nextStripSeg(n: SurgeNext | null, now: number): SurgeHudSeg | nu
 /** 在範圍內（用餌的位置；這裡用船／人的位置當近似，給提示用） */
 export const inSurge = (s: SurgeState | null, x: number, z: number) => !!s && Math.hypot(x - s.x, z - s.z) <= s.r;
 
-export function surgeWarnMsg(s: SurgeState) {
-  return `魚群湧現預告：「${SURGE_KIND_NAME[s.kind]}」約 1 分鐘後在${s.place || '海上'}出現${s.near ? '（岸上也拋得到）' : ''}，雷達上有標記`;
+/**
+ * 預告公告：照實際離開始的時間講。排程預告 1 分鐘 →「約 1 分鐘後」；
+ * 手動叫出只預告 5 秒 →「約 5 秒後」；不到 3 秒 →「即將開始」。
+ */
+export function surgeWarnLeadText(leadMs: number) {
+  const sec = Math.ceil(leadMs / 1000);
+  if (sec < 3) return '即將開始';
+  if (sec <= 15) return `約 ${sec} 秒後`;
+  if (sec < 90) return '約 1 分鐘後';
+  return `約 ${Math.round(sec / 60)} 分鐘後`;
+}
+export function surgeWarnMsg(s: SurgeState, now = Date.now()) {
+  return `魚群湧現預告：「${SURGE_KIND_NAME[s.kind]}」${surgeWarnLeadText(s.startAt - now)}在${s.place || '海上'}出現${s.near ? '（岸上也拋得到）' : ''}，雷達上有標記`;
 }
 export function surgeStartMsg(s: SurgeState) {
   return `魚群湧現開始：「${SURGE_KIND_NAME[s.kind]}」（${SURGE_KIND_EFFECT[s.kind]}），在${s.place || '海上'}，全服共 ${s.max} 條，釣完就結束`;

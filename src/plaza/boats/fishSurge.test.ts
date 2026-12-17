@@ -59,7 +59,7 @@ describe('魚群湧現：倒數與剩餘數量', () => {
     const big = s({ kind: 3, place: '南側外海', near: false, max: 15 });
     const pred = s({ kind: 2, place: '南側外海', near: false, max: 25 });
     const msgs = [surgeWarnMsg(s()), surgeStartMsg(big), surgeEndMsg(big, 'empty'), surgeEndMsg(big, 'time'), surgeEndMsg(big, 'admin')];
-    expect(msgs[0]).toContain('約 1 分鐘後'); expect(msgs[0]).toContain('碼頭棧橋外'); expect(msgs[0]).toContain('岸上也拋得到');
+    expect(surgeWarnMsg(s({ phase: 'warn', startAt: Date.now() + 60_000 }))).toContain('約 1 分鐘後'); expect(surgeWarnMsg(s({ phase: 'warn', startAt: Date.now() + 5_000, manual: true }))).toContain('約 5 秒後'); expect(msgs[0]).toContain('碼頭棧橋外'); expect(msgs[0]).toContain('岸上也拋得到');
     expect(msgs[1]).toBe('魚群湧現開始：「巨物出沒」（巨物現身），在南側外海，全服共 15 條，釣完就結束');
     expect(surgeStartMsg(pred)).toBe('魚群湧現開始：「大魚覓食」（稀有、傳說魚變多），在南側外海，全服共 25 條，釣完就結束');
     expect(surgeStartMsg(s())).toContain('（咬餌超快）');
@@ -206,7 +206,7 @@ describe('魚群湧現畫面：靜態、不加毛玻璃', () => {
     const fw = read('../fireworks/plazaFireworks.ts');
     expect(fw).toContain("call('FishSurgeTrigger'");
     expect(fw).toContain("call('FishSurgeStop')");
-    expect(fw).toContain("'大魚覓食'");
+    expect(fw + read('../fireworks/fwPanelUi.ts')).toContain("'大魚覓食'");
     expect(fw).not.toContain('掠食者');
   });
 });
