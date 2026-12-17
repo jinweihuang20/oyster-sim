@@ -5341,31 +5341,6 @@ html body #overlay.gate.panel.show #locPick .loc.cur:not(.locPlaza) .lm{color:#8
 }
 /* 回主畫面／進工寮的轉場（--z-loading）要蓋過廣場所有 UI 與提示條，拆場景時才不會露出來 */
 #menuLoad.on,#shedLoad.on{z-index:var(--z-loading)!important}
-/* 外海煙火（白名單號碼才有）：收進「動作」，展開後排在插旗／收旗上面；選單不用毛玻璃 */
-#fwBtn{display:none}
-body:not(.poseOpen) #fwBtn.on{display:none!important}
-body.poseOpen #fwBtn.on{
-  position:fixed!important;right:calc(var(--sa-right,0px) + 116px)!important;left:auto!important;top:auto!important;
-  bottom:calc(var(--sa-bottom,0px) + 244px)!important;
-  min-width:96px!important;height:48px!important;min-height:48px!important;padding:0 14px!important;margin:0!important;
-  border-radius:12px!important;display:flex!important;align-items:center;justify-content:center;gap:6px;
-  font-size:16px!important;font-weight:700;color:#fff!important;
-  background:rgba(28,32,38,.72)!important;border:1px solid rgba(255,214,122,.55)!important;box-shadow:0 2px 8px rgba(0,0,0,.2);
-  z-index:var(--z-hud-act);pointer-events:auto
-}
-body.poseOpen #fwBtn.on:active{background:rgba(28,32,38,.88)!important}
-#fwBtn .ic{flex:0 0 auto;width:18px;height:18px;color:#ffd27a}
-@media (pointer:fine){
-  #fwBtn.on{min-width:160px!important;padding:0 16px!important}
-  body.plazaRoam.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 186px)!important;right:calc(var(--sa-right,0px) + 180px)!important}
-}
-@media (pointer:coarse){
-  body.plazaRoam.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 184px)!important}
-}
-@media (pointer:coarse) and (orientation:landscape){
-  body.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 214px)!important}
-  body.plazaRoam.poseOpen #fwBtn.on{bottom:calc(var(--sa-bottom,0px) + 166px)!important}
-}
 body.uiCovered #fwBtn,body.uiCovered #fwPick,body.fishReplayOn #fwBtn,body.fishReplayOn #fwPick{visibility:hidden!important;pointer-events:none!important}
 
 /* ===== 方案 C：餌／假魚共用分區與短標籤（baitCatalog.ts） ===== */
@@ -5468,7 +5443,7 @@ body.plazaRoam :is(#poseBtn,#jumpBtn,#crouchBtn,#lieBtn,#medBtn,#standBtn,#giveU
 body.plazaRoam.plazaMgSit:not(.plazaBoating) :is(#mgFireBtn,#mgReloadBtn),
 body.plazaRoam.plazaSmokeSit:not(.plazaBoating) #puffBtn.on,
 body.plazaBoating.plazaBoatSmoke #puffBtn.on,
-body.poseOpen :is(#flagBtn,#flagPullBtn,#fwBtn).on{
+body.poseOpen :is(#flagBtn,#flagPullBtn).on{
   box-sizing:border-box!important;
   height:var(--pz-act-h)!important;min-height:var(--pz-act-h)!important;
   min-width:max(var(--pz-act-w),96px)!important;
@@ -5737,28 +5712,9 @@ body.poseOpen :is(#flagBtn,#flagPullBtn).on{
 #hallSee .hsDeals,#aquaPanel .aqDeals{touch-action:manipulation!important;pointer-events:auto!important}
 #hallSee .hsDeals .aqDealX,#aquaPanel .aqDeals .aqDealX{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;pointer-events:auto!important;touch-action:manipulation!important;cursor:pointer!important}
 
-/* ===== 天空表演與魚群：獨立入口＋面板改版 =====
    入口不再收在「動作」裡：白名單號碼在廣場（岸上、船上）右上都看得到；釣魚時右上是釣魚操作列，先收起來。不用毛玻璃、沒有動畫 */
-body #fwBtn.on{
-  position:fixed!important;right:calc(var(--sa-right,0px) + 10px)!important;left:auto!important;
-  top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px))!important;bottom:auto!important;
-  min-width:0!important;width:auto!important;height:40px!important;min-height:40px!important;padding:0 12px!important;margin:0!important;
-  border-radius:12px!important;display:flex!important;align-items:center;justify-content:center;gap:6px;
-  font-size:14px!important;font-weight:700;color:#fff!important;white-space:nowrap!important;
-  background:rgba(28,32,38,.82)!important;border:1px solid rgba(255,214,122,.6)!important;box-shadow:0 2px 8px rgba(0,0,0,.25);
-  z-index:var(--z-hud-act);pointer-events:auto
-}
-body #fwBtn.on:active{background:rgba(28,32,38,.92)!important}
-body.plazaFishing #fwBtn.on,body.fishFight #fwBtn.on,body.fishPanelOpen #fwBtn.on,body.rackPanelOpen #fwBtn.on{display:none!important}
 body.plazaFishing #fwPick,body.fishFight #fwPick{display:none!important}
-@media (pointer:fine){body #fwBtn.on{min-width:0!important;padding:0 14px!important}}
-@media (max-height:500px){body #fwBtn.on{height:36px!important;min-height:36px!important;font-size:13px!important;padding:0 10px!important}}
 
-/* 蓋過舊的「只在動作選單展開時顯示」 */
-body:not(.poseOpen) #fwBtn.on,body.poseOpen #fwBtn.on{display:flex!important;right:calc(var(--sa-right,0px) + 10px)!important;top:var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px))!important;bottom:auto!important;min-width:0!important}
-body.plazaRoam:not(.poseOpen) #fwBtn.on,body.plazaRoam.poseOpen #fwBtn.on{right:calc(var(--sa-right,0px) + 10px)!important;bottom:auto!important}
-body.plazaFishing #fwBtn.on,body.fishFight #fwBtn.on,body.fishPanelOpen #fwBtn.on,body.rackPanelOpen #fwBtn.on,
-body.plazaFishing:not(.poseOpen) #fwBtn.on,body.fishFight:not(.poseOpen) #fwBtn.on{display:none!important}
 
 /* ===== 天空表演導演台（#fwPick）=====
    直式：貼底整排的抽屜，最高 46dvh，上半畫面留給天空；橫式與電腦：靠右的側欄，左邊留給畫面。
@@ -5867,7 +5823,24 @@ body #fwPick .fwFt button.confirm{background:#8e2a1c!important;border-color:#ffd
 body #fwPick .fwFt .fwSkyStop{font-size:13px;white-space:normal;text-align:center}
 @media (orientation:landscape) and (max-height:500px){body #fwPick .fwFt button{height:44px;font-size:14px}}
 
-/* 入口按鈕：導演台開著時亮起，再按一次收合 */
-body #fwBtn.on.act{background:#ffd27a!important;color:#2a1d08!important;border-color:#ffd27a!important}
-/* 橫式側欄會蓋在入口按鈕上：開著時先藏起來，用側欄的收合鈕關 */
-@media (orientation:landscape){body #fwBtn.on.act{visibility:hidden}}
+
+/* ===== 天空表演與魚群入口 #fwBtn：頂列右側的圓形圖示鈕 =====
+   住在 #top 右側那組（玩家／環視／視角／≡ 選單）裡，排在 ≡ 左邊；外觀同旁邊的圓鈕（36px、圓形、深色底、淡白框）。
+   只有白名單號碼有（沒有 .on 就不顯示）；岸上、船上、自動駕駛時都跟著頂列顯示。不用毛玻璃、沒有動畫 */
+#top #fwBtn{display:none!important}
+body:is(.plazaMode,.plazaRoam) #top #fwBtn.on{
+  width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;
+  padding:0!important;margin:0!important;gap:0!important;flex:none;
+  border-radius:50%!important;border:1px solid rgba(255,255,255,.28)!important;
+  background:rgba(22,28,36,.55)!important;color:#f2f4f7!important;
+  box-shadow:0 2px 8px rgba(0,0,0,.22)!important;
+  display:inline-flex!important;align-items:center;justify-content:center;
+  position:static!important;font-size:0!important;line-height:0;cursor:pointer;pointer-events:auto
+}
+#top #fwBtn .ic{width:18px;height:18px;flex:none;color:#ffd27a;background-color:#ffd27a}
+/* 按下去、或導演台開著：同旁邊圓鈕的亮起樣式，圖示改亮色 */
+body:is(.plazaMode,.plazaRoam) #top #fwBtn.on:active,
+body:is(.plazaMode,.plazaRoam) #top #fwBtn.on.act{background:rgba(42,90,134,.95)!important;border-color:rgba(255,215,106,.7)!important}
+body:is(.plazaMode,.plazaRoam) #top #fwBtn.on.act .ic{color:#ffe3a6;background-color:#ffe3a6}
+/* 釣魚、拉魚時導演台本來就收起來，入口也跟著藏，免得按了沒反應 */
+body:is(.plazaFishing,.fishFight) #top #fwBtn.on{display:none!important}

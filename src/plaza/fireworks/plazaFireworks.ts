@@ -12,7 +12,7 @@ import { skyDropNow } from '../boats/skyDropView';
 import {
   type FwTab, FW_TABS, isFwTab, splitSecs, loadSurgePick, loadSkyMin, loadLastShot, SKY_MIN_PRESETS, SKY_MIN_DEFAULT,
   SURGE_KIND_OPTS, SURGE_NEAR_OPTS, surgeKindOptLabel, surgeNearOptLabel, SURGE_PRESETS, surgePresetLabel, SURGE_NOTE, surgeCalledText,
-  fwEntryLabel, fwPanelTitle, skyShowShort, surgeShort, skyDropShort, dockStatusLine, surgeStopTarget, surgeStopLabel, skyActive,
+  fwPanelTitle, skyShowShort, surgeShort, skyDropShort, dockStatusLine, surgeStopTarget, surgeStopLabel, skyActive,
   confirmTap, confirmActive, CONFIRM_TEXT, type ConfirmState,
 } from './fwPanelUi';
 import { noise, tone } from '../../audio';
@@ -325,26 +325,40 @@ function setAllowed(v: boolean) {
 }
 
 function syncEntryLabel() {
-  const surgeOk = surgeAllowed();
+  const title = fwPanelTitle(surgeAllowed());
   const b = document.getElementById('fwBtn');
   if (b) {
-    const lbl = fwEntryLabel(surgeOk);
-    const sp = b.querySelector('span');
-    if (sp && sp.textContent !== lbl) sp.textContent = lbl;
-    b.setAttribute('aria-label', fwPanelTitle(surgeOk));
+    placeBtn(b);
+    if (b.getAttribute('aria-label') !== title) { b.setAttribute('aria-label', title); b.title = title; }
   }
   const h = document.querySelector('#fwPick .fwHd b');
-  if (h && h.textContent !== fwPanelTitle(surgeOk)) h.textContent = fwPanelTitle(surgeOk);
+  if (h && h.textContent !== title) h.textContent = title;
+}
+
+/** 入口放在頂列右側那組圓鈕裡，排在 ≡ 選單左邊（選單永遠最右）；那組還沒建立就先放進 #top */
+function placeBtn(b: HTMLElement) {
+  const cluster = document.getElementById('pzCamCluster');
+  const top = document.getElementById('top');
+  const host = cluster ?? top;
+  if (!host) return;
+  const menu = document.getElementById('hudMenuBtn');
+  const before = menu && menu.parentElement === host ? menu : null;
+  if (b.parentElement === host && (before ? b.nextElementSibling === before : host.lastElementChild === b)) return;
+  if (before) host.insertBefore(b, before); else host.appendChild(b);
 }
 
 function ensureBtn() {
-  if (document.getElementById('fwBtn')) return;
+  const old = document.getElementById('fwBtn');
+  if (old) { placeBtn(old); return; }
   const b = document.createElement('button');
   b.id = 'fwBtn'; b.type = 'button';
-  b.innerHTML = `${fwIcon('btn')}<span>${fwEntryLabel(surgeAllowed())}</span>`;
+  // 頂列圓形圖示鈕：只有煙火圖示，名稱放 aria-label／title
+  b.innerHTML = fwIcon('btn');
+  const title = fwPanelTitle(surgeAllowed());
+  b.setAttribute('aria-label', title); b.title = title;
+  b.setAttribute('aria-expanded', 'false');
   b.addEventListener('click', e => { e.stopPropagation(); togglePick(); });
-  // 獨立入口：直接掛在 body，不受右下按鈕區排列影響；岸上、船上都看得到
-  document.body.appendChild(b);
+  placeBtn(b);
 }
 
 const secsHtml = (cls: string, attr: string) => FW_SHOW_SECS.filter(x => x <= showMaxSec)

@@ -104,7 +104,7 @@ describe('層級表', () => {
 describe('元件實際用的層級', () => {
   it('HUD 元件（成就視窗被它們壓住的那批）全在背板之下', () => {
     const hud = ['top', 'stats', 'boatUi', 'puffBtn', 'joy', 'pauseTag', 'feed', 'medList', 'medAct', 'medBtn',
-      'stealBtn', 'throwBtn', 'poseBtn', 'jumpBtn', 'crouchBtn', 'lieBtn', 'flagBtn', 'flagPullBtn', 'fwBtn', 'fwPick', 'tidePill',
+      'stealBtn', 'throwBtn', 'poseBtn', 'jumpBtn', 'crouchBtn', 'lieBtn', 'flagBtn', 'flagPullBtn', 'fwPick', 'tidePill',
       'seatCard', 'plazaTags', 'pzPlayersDrop', 'mgHud', 'raceHud', 'partyHud', 'roomLayer', 'raceCount', 'shedDoor', 'tut',
       'calTip', 'rotTip', 'lookTip', 'moonAim', 'hurt'];
     for (const id of hud) {
@@ -215,3 +215,19 @@ describe('天空表演導演台', () => {
   });
 });
 
+
+describe('天空表演入口 #fwBtn 住在頂列 #top 裡', () => {
+  it('#fwBtn 放進 #top 右側圓鈕組、排在 ≡ 選單左邊，跟著頂列的層級（低於背板）', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const fw = readFileSync(join(SRC, 'plaza/fireworks/plazaFireworks.ts'), 'utf8');
+    expect(fw).toContain("document.getElementById('pzCamCluster')");
+    expect(fw).toContain("host.insertBefore(b, before)");
+    expect(fw).not.toContain('document.body.appendChild(b)');
+    // 不再是浮在右上的 fixed 鈕，也不自己設層級
+    const fwRules = rules.filter(r => r.sels.some(s => /#fwBtn(?![\w-])/.test(s)));
+    expect(fwRules).toEqual([]);
+    expect(css).not.toMatch(/#fwBtn[^{]*\{[^}]*position:\s*fixed/);
+    for (const v of levelsOf('top')) expect(v).toBeLessThan(z('backdrop'));
+  });
+});
