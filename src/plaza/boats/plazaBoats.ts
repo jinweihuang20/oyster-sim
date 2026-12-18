@@ -18,6 +18,7 @@ import {
   stackActs, ACT_STACK_IDS, actStackSkipLeft,
 } from './boatLogic';
 import { onIsletWalk, isletDiveSpot, isletFogDist } from '../islet';
+import { boatDiveLocked } from './boatDiveLock';
 import { TOILET_MARK, toiletFogDist, toiletNear, onToiletWalk, toiletDiveSpot } from '../toiletMark';
 import { fogCullHidden, beyondFogFar, fogDrawRange } from '../fogCull';
 import { plazaSfxAudible } from '../sfxHear';
@@ -243,7 +244,7 @@ function buildUi() {
   dock.innerHTML = `<i class="dockArrow"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M13 8.5l3.5 3.5-3.5 3.5"/></svg></i><span class="dockLbl"></span>`;
   root.appendChild(dock);
   const tap = (b: HTMLButtonElement, f: () => void) => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); f(); });
-  tap(act, () => doPrompt()); tap(shell, () => throwFromBoat()); tap(dive, () => { if (mode === 'walk') void diveFromIslet(); else void jumpIn(); });
+  tap(act, () => doPrompt()); tap(shell, () => throwFromBoat()); tap(dive, () => { if (boatDiveLocked()) return; if (mode === 'walk') void diveFromIslet(); else void jumpIn(); });
   for (const b of [act, shell, dive]) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
   document.body.appendChild(root);
   ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip, ap: apEl };
@@ -300,6 +301,7 @@ function syncUi() {
   ui.shell.classList.toggle('on', mode === 'boat');
   const landDive = mode === 'walk' && !!D && (onIsletWalk(D.walkPos.x, D.walkPos.z) || onToiletWalk(D.walkPos.x, D.walkPos.z));
   ui.dive.classList.toggle('on', mode === 'boat' || landDive);
+  ui.dive.classList.toggle('locked', boatDiveLocked());
   // 站在沙洲／水泥塊上：跳水排進右下那一疊（藥品上面），蚵棚／釣魚那一欄再往上
   document.body.classList.toggle('plazaLandDive', landDive);
   { const n = performance.now(); if (n - actStackT > 120) { actStackT = n; layoutActStack(); } }
@@ -866,7 +868,7 @@ export function plazaBoatsKey(code: string): boolean {
   if (code === 'KeyX' && mode === 'walk' && (onIsletWalk(D.walkPos.x, D.walkPos.z) || onToiletWalk(D.walkPos.x, D.walkPos.z))) { void diveFromIslet(); return true; }
   if (mode === 'walk') return false;
   if (code === 'KeyF' && mode === 'boat') { throwFromBoat(); return true; }
-  if (code === 'KeyX' && mode === 'boat') { void jumpIn(); return true; }
+  if (code === 'KeyX' && mode === 'boat') { if (!boatDiveLocked()) void jumpIn(); return true; }
   if (code === 'KeyR' && mode === 'boat') { rackKey(code); return true; }
   // B＝搶巨物按住「拉」（放開由 plazaBoatsKeyUp 處理）
   if (code === 'KeyB' && mode === 'boat' && skyPullKey(true)) return true;

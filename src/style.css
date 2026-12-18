@@ -4601,6 +4601,8 @@ body.tideOn #tidePill{display:flex}
 #boatUi .boatBtn .lbl,#boatUi .boatBtn .key{white-space:nowrap}
 #boatUi .boatBtn.on{display:flex}
 #boatUi .boatBtn.dis{opacity:.55}
+/* 釣魚／搶巨物拉魚剛結束：跳水鈕短暫鎖住（變淡、不接受按下），避免手指還在原收線鈕位置誤觸跳水 */
+#boatUi #boatDive.locked{opacity:.45!important;pointer-events:none!important}
 #boatUi .boatBtn:active{transform:scale(.96)}
 #boatUi .boatIc{display:inline-flex;width:22px;height:22px;font-style:normal}
 #boatUi .boatIc svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

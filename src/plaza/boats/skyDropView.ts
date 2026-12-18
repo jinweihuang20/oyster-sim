@@ -12,9 +12,9 @@ import { toast, toastTop } from '../../ui/dom';
 import { PB } from './boatLogic';
 import type { BoatNet, SkyDropEvt } from './boatNet';
 import { fishGeometry, isPhotoFish, makeFishMesh } from './fishModel';
-import { fishSkyCatch, skyFightActive, skyFightBegin, skyFightBusy, skyFightEnd, skyFightFish, skyFightInput, skyFightSync, skyReelKey } from './plazaFish';
+import { fishSkyCatch, skyFightActive, skyFightBegin, skyFightBusy, skyFightEnd, skyFightFish, skyFightInput, skyFightSync, skyFightNoteRtt, skyReelKey } from './plazaFish';
 import {
-  SKY_DROP, SKY_SHORE_HINT, SKY_FAR_HINT, SKY_FAST_HINT, applySkyEvt, skyCanPull, skyPullBlock, skyFightOn, skyMyPull, skySharedRun, skyFishRunPose, skyReconcile, skyInputDue, skyFightEndMsg, skyDeliveredMsg, skyEndMsg, skyFallFishOf, skyFallPose, skyFishAirborne, skyFishScale,
+  SKY_DROP, SKY_SHORE_HINT, SKY_FAR_HINT, SKY_FAST_HINT, applySkyEvt, skyCanPull, skyPullBlock, skyFightOn, skyMyPull, skySharedRun, skyFishRunPose, skyInputDue, skyFightEndMsg, skyDeliveredMsg, skyEndMsg, skyFallFishOf, skyFallPose, skyFishAirborne, skyFishScale,
   skyHudSeg, skyIsFar, skyMyProgress, skyOtherPulls, skyPhaseAt, skyPullBtnVisible, skyPullErrText, skyRadarMarks, skyShadow, skyShadowInView, skyShadowSize,
   skyStartMsg, skyStruggleText, skyUpdMsg, skyWarnMsg, type SkyDropState, type SkyPull, type SkyFallFish, type SkyRadarMark,
 } from './skyDrop';
@@ -265,7 +265,9 @@ function startFight() {
   C.syncPos?.();
   fightBusy = true;
   const d = cur;
+  const t0 = performance.now();
   void n.skyDropPull(true, SKY_DROP.ver).then(r => {
+    skyFightNoteRtt(performance.now() - t0);
     fightBusy = false;
     if (!C || !cur || cur.id !== d.id || cur.stage !== 'float') return;
     if (!r.ok) { const m = skyPullErrText(r.err); if (m) toast(m, '#ffb08a', 1.8); return; }
@@ -277,7 +279,7 @@ function startFight() {
     if (!ok) { void n.skyDropPull(false, SKY_DROP.ver); toast(skyPullErrText('busy'), '#ffb08a', 1.6); return; }
     fighting = true; lastIn = null;
     const mine = skyMyPull(cur, me());
-    if (mine?.holding) skyFightSync(sharedFight(cur, mine), Date.now(), skyReconcile);
+    if (mine?.holding) skyFightSync(sharedFight(cur, mine), Date.now());
   });
 }
 /** 拉扯結束（本機）：kind＝伺服器說的原因；tellServer＝要不要送放開 */
@@ -298,9 +300,13 @@ function tickFight(d: SkyDropState, b: SkyBoat | null, now: number) {
   if (skyInputDue(lastIn, inp, now)) {
     lastIn = { ...inp, at: now };
     const n = C?.net();
-    if (n) void n.skyDropReel(inp.reel, inp.dir, SKY_DROP.ver).then(r => {
-      if (!r.ok && (r.err === 'not_hooked' || r.err === 'gone') && fighting) stopFight('off', false);
-    });
+    if (n) {
+      const t0 = performance.now();
+      void n.skyDropReel(inp.reel, inp.dir, SKY_DROP.ver).then(r => {
+        skyFightNoteRtt(performance.now() - t0);
+        if (!r.ok && (r.err === 'not_hooked' || r.err === 'gone') && fighting) stopFight('off', false);
+      });
+    }
   }
 }
 /** 收到伺服器狀態：自己的拉扯資料拿來對帳；線不掛著了就結束 */
@@ -310,7 +316,7 @@ function syncFight(e: { kind: string; connId: string } | null) {
   if (cur.stage !== 'float') { stopFight(cur.carryConn && cur.carryConn === me() ? 'landed' : 'off', false); return; }
   const mine = skyMyPull(cur, me());
   if (!mine || !mine.holding) { stopFight('off', false); return; }
-  skyFightSync(sharedFight(cur, mine), Date.now(), skyReconcile);
+  skyFightSync(sharedFight(cur, mine), Date.now());
 }
 /** 自己的進度／張力＋整輪共用的魚衝方向（所有拉的人同一串） */
 function sharedFight(d: SkyDropState, mine: SkyPull) {

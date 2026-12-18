@@ -15,6 +15,8 @@ import { toiletSellNear } from '../toiletMark';
 import type { BoatNet } from './boatNet';
 import { FISH_MOUSE_IDLE, fishMouseStep, type FishMouseEv, type FishMouseState } from './fishMouse';
 import { stepFight } from './fishLogic';
+import { skyForwardSim, skyHistPush, skyReconcileSmooth, skyCorrStep, skyRttMs, skyOneWayMs, type SkyHistSample, type SkyCorr } from './skyFightSync';
+import { lockBoatDive } from './boatDiveLock';
 import { FISH, FishSM, ITEM_NAME, LURE_TIP, TROLL_LURES, castAimYaw, isLure, isSquidSp, lureDepthZone, inDepthZone, castPoint, castDist, castRange, castFlyDur, fishDistNow, fmtDistM, fmtFightLbl, fightDistM, hookFightMs, hookPower, yawOf, trollOk, driverMayCast, driverMustReel, TROLL_WAIT_TIP, FISH_ERR, fishErr, fishNetErr, canFishAt, newNoRodHint, stepNoRodHint, NO_ROD_HINT, loadCastHintN, bumpCastHintN, castHintOn, type Gear, type ItemKey, type BaitKey, type LureKey, type NoRodHintSt } from './fishLogic';
 import { makeRod, makeFishLineMat, type Rod } from './fishRod';
 import { castFlyPoint, castLine, CAST_LINE_SEGS, CAST_RELEASE_S, CAST_SETTLE_S, type CastLineOpt } from './castArc';
@@ -482,6 +484,8 @@ function enterFish() {
 }
 export function exitFish(why = '') {
   if (!C || sm.phase === 'off') return;
+  // 在船上收竿回到船上畫面：同一個位置會出現「跳水」，短暫鎖住避免誤觸
+  if (C.mode() === 'boat') lockBoatDive();
   // 搶巨物拉扯中收竿／離開：通知搶巨物那邊放開
   if (skyF) { const cb = skyEndCb; skyF = null; skyEndCb = null; cb?.('off'); }
   const n = C.net();
@@ -900,11 +904,22 @@ function bindPanelTap(el: HTMLButtonElement, onTap: () => void) {
  * 搶巨物的拉扯用一般釣魚的同一套畫面、操作、動作（拉扯 HUD、張力條、收線鈕／空白鍵、搖桿或 A／D、方向鍵反拉、竿子彎、捲線、線拉到魚）。
  * 伺服器權威：魚往哪衝（Run／NextRun／RunIn）與結果（拉到、線斷、脫鉤）都聽伺服器；這裡用同一個 stepFight 做本機預測，再跟伺服器對帳。
  */
-type SkyFightSt = { entered: boolean; nextRun: number; switchAt: number; runAt: number; graceMs: number; fishX: number; fishZ: number };
+type SkyFightSt = { entered: boolean; nextRun: number; switchAt: number; runAt: number; graceMs: number; fishX: number; fishZ: number;
+  fightMs: number;
+  /** 最近的本機操作與方向（對帳時把伺服器的舊值往前推算到現在用） */ hist: SkyHistSample[]; /** 還沒補完的平滑修正量 */ corr: SkyCorr };
 let skyF: SkyFightSt | null = null;
 let skyEndCb: ((why: string) => void) | null = null;
-/** 伺服器狀態平均晚到多久（毫秒）：換方向時間往前抓一點 */
-const SKY_LAT_MS = 60;
+/** 拉扯請求（SkyDropPull／SkyDropReel）量到的來回時間平滑值（毫秒）；還沒量到＝null，用預設 100 */
+let skyRttEma: number | null = null;
+/** 記一次拉扯請求的來回時間 */
+export function skyFightNoteRtt(ms: number) {
+  if (!(ms > 0) || ms >= 3000) return;
+  skyRttEma = skyRttEma == null ? ms : skyRttEma * 0.7 + ms * 0.3;
+}
+/** 目前估計的來回時間（毫秒） */
+export function skyFightRtt(): number {
+  return skyRttMs(skyRttEma);
+}
 export const skyFightActive = () => !!skyF;
 /** 正在一般釣魚（拋竿、等魚、拉扯）就不能同時拉巨物 */
 export function skyFightBusy() { return !skyF && (sm.phase === 'fight' || sm.phase === 'land' || sm.phase === 'hook' || sm.phase === 'charge' || sm.phase === 'cast'); }
@@ -932,21 +947,28 @@ export function skyFightBegin(cfg: { power: number; fightMs: number; graceMs: nu
   anchorNow();
   fightWStart(fw, cfg.fishX, cfg.fishZ, ancX, ancZ, fightD0); runS = 0;
   reelHeld = false; reelFeel?.release();
-  skyF = { entered, nextRun: 0, switchAt: 0, runAt: Date.now(), graceMs: Math.max(0, cfg.graceMs), fishX: cfg.fishX, fishZ: cfg.fishZ };
+  skyF = { entered, nextRun: 0, switchAt: 0, runAt: Date.now(), graceMs: Math.max(0, cfg.graceMs), fightMs: cfg.fightMs, fishX: cfg.fishX, fishZ: cfg.fishZ, hist: [], corr: { ten: 0, prog: 0 } };
   skyEndCb = onEnd;
   document.body.classList.add('fishFight');
   return true;
 }
 /** 每幀：巨物現在的位置（伺服器的，會漂） */
 export function skyFightFish(x: number, z: number) { if (skyF) { skyF.fishX = x; skyF.fishZ = z; } }
-/** 收到伺服器的拉扯狀態：方向照伺服器排的時間換；進度／張力跟本機預測對帳（skyReconcile） */
-export function skyFightSync(srv: { prog: number; ten: number; run: number; nextRun: number; runIn: number }, recvAt: number, blend: (local: { prog: number; ten: number }, srv: { prog: number; ten: number }) => { prog: number; ten: number }) {
+/** 收到伺服器的拉扯狀態：方向照伺服器排的時間換；進度／張力先把伺服器的舊值往前推算到現在，再跟本機預測對帳 */
+export function skyFightSync(srv: { prog: number; ten: number; run: number; nextRun: number; runIn: number }, recvAt: number) {
   const f = sm.fight; if (!skyF || !f) return;
-  if (srv.run !== f.run) { f.run = srv.run; skyF.runAt = recvAt - SKY_LAT_MS; }
+  const rtt = skyFightRtt();
+  const lat = skyOneWayMs(rtt);
+  if (srv.run !== f.run) { f.run = srv.run; skyF.runAt = recvAt - lat; }
   skyF.nextRun = srv.nextRun;
-  skyF.switchAt = srv.runIn > 0 ? recvAt + srv.runIn - SKY_LAT_MS : 0;
-  const b = blend({ prog: f.prog, ten: f.ten }, { prog: srv.prog, ten: srv.ten });
-  f.prog = b.prog; f.ten = b.ten;
+  skyF.switchAt = srv.runIn > 0 ? recvAt + srv.runIn - lat : 0;
+  // 伺服器的值是約一個來回之前的：用這段時間的本機操作往前推算到現在再比
+  const est = skyForwardSim({ prog: srv.prog, ten: srv.ten }, skyF.hist, recvAt, rtt, f.power, skyF.fightMs);
+  const r = skyReconcileSmooth({ prog: f.prog, ten: f.ten }, est, skyF.corr);
+  if (r.kind === 'snap') {
+    f.ten = Math.max(0, Math.min(1, f.ten + r.ten));
+    f.prog = Math.max(-0.44, Math.min(0.995, f.prog + r.prog));
+  }
 }
 function skyFightTick(dt: number, dir: number) {
   const f = sm.fight; if (!skyF || !f) return;
@@ -957,8 +979,15 @@ function skyFightTick(dt: number, dir: number) {
   const late = run !== 0 && dir * run >= -0.3 && now - skyF.runAt < skyF.graceMs;
   if (late) f.run = 0;
   f.runT = 1e9;
+  skyHistPush(skyF.hist, { t: now, reel: reelHeld, dir, run: f.run, offT: f.offT ?? 0, fightT: f.t });
   stepFight(f, reelHeld, dir, dt, () => 0.5);
   f.run = run; f.runT = 1e9;
+  // 平滑修正：把對帳排好的修正量分到接下來約 200 毫秒
+  const c = skyCorrStep(skyF.corr, dt);
+  if (c.ten || c.prog) {
+    f.ten = Math.max(0, Math.min(1, f.ten + c.ten));
+    f.prog = Math.max(-0.44, Math.min(0.995, f.prog + c.prog));
+  }
   // 結果聽伺服器：本機不先判定拉到／斷線／脫鉤
   f.prog = Math.min(f.prog, 0.995); f.hiT = Math.min(f.hiT, FISH.snapS * 0.9); f.loT = Math.min(f.loT, FISH.slackS * 0.9);
 }
@@ -975,6 +1004,8 @@ export function skyReelKey(down: boolean) {
 /** 拉扯結束（伺服器說的）：landed＝撈到（之後走搶巨物的護送）；snap／unhook／off＝線離開魚。原本沒在釣魚就把竿子收起來 */
 export function skyFightEnd(kind: 'landed' | 'snap' | 'unhook' | 'off', msg = '') {
   if (!skyF || !C) return;
+  // 收線鈕收起後，同一個位置會出現「跳水」：短暫鎖住避免誤觸
+  lockBoatDive();
   const entered = skyF.entered;
   skyF = null; skyEndCb = null;
   document.body.classList.remove('fishFight');
