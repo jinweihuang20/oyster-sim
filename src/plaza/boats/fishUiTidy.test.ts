@@ -28,9 +28,9 @@ describe('船速框只在拖釣時顯示', () => {
 });
 
 describe('自動駕駛列：一整列、釣魚時自動收合、之後還點得開', () => {
-  it('沒在釣、準備好 → 整列', () => {
-    expect(apPanelCat('off')).toBe('full');
-    expect(apPanelCat('idle')).toBe('full');
+  it('沒在釣、準備好 → 預設收成小鈕（點了再展開）', () => {
+    expect(apPanelCat('off')).toBe('chip');
+    expect(apPanelCat('idle')).toBe('chip');
   });
   it('線在水裡等魚（wait／nibble／sink）→ 縮成小鈕', () => {
     for (const p of ['wait', 'nibble', 'sink']) expect(apPanelCat(p)).toBe('chip');

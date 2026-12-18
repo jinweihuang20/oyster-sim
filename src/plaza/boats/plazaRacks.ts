@@ -103,10 +103,12 @@ export function openRacks(ctx: RackCtx, root: HTMLElement) {
   const haul = mk('boatHaul', ICON.haul, '拉蚵串', 'R');
   const sell = mk('boatSell', ICON.sell, '卸貨賣錢');
   const place = mk('boatPlace', ICON.place, '放蚵棚');
-  // 放不了的原因：貼在「放蚵棚」鈕正上方的小字（絕對定位，不會推動其他按鈕）
+  // 放蚵棚收進「船務」抽屜，放不了的原因改排在鈕正下方（一般文件流，絕不壓到釣魚鈕）
   const placeWhy = document.createElement('div'); placeWhy.id = 'rackPlaceWhy';
   const placeWrap = document.createElement('div'); placeWrap.className = 'rackPlaceWrap';
-  place.replaceWith(placeWrap); placeWrap.append(placeWhy, place);
+  const menuGrid = root.querySelector('#boatMenuGrid');
+  if (menuGrid) { place.remove(); placeWrap.append(place, placeWhy); menuGrid.prepend(placeWrap); }
+  else { place.replaceWith(placeWrap); placeWrap.append(placeWhy, place); }
   const up = mk('boatRackUp', ICON.up, '升級蚵棚');
   const cargoEl = document.createElement('div'); cargoEl.id = 'boatCargo';
   const tag = document.createElement('div'); tag.id = 'rackTag';
@@ -124,7 +126,7 @@ export function openRacks(ctx: RackCtx, root: HTMLElement) {
   ui = { bar, haul, sell, place, up, placeWhy, placeWrap, cargo: cargoEl, tag, panel, radar, radarCv };
 }
 export function closeRacks() {
-  ui?.bar.remove(); ui?.placeWhy.remove(); ui?.cargo.remove(); ui?.tag.remove(); ui?.panel.remove(); ui?.radar.remove(); ui = null;
+  ui?.bar.remove(); ui?.placeWrap.remove(); ui?.placeWhy.remove(); ui?.cargo.remove(); ui?.tag.remove(); ui?.panel.remove(); ui?.radar.remove(); ui = null;
   document.body.classList.remove('rackPanelOpen');
   C = null; racks = []; holding = false; radarT = 0; clearUpQ();
 }

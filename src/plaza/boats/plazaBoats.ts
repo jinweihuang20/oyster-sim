@@ -28,7 +28,7 @@ import { openRacks, closeRacks, onRackSnap, onRackUpd, onRackGone, onRackStolen,
 import {
   loadBoatAp, saveBoatAp, stepBoatAutopilot, boatApManualInterrupt,
   boatStaticNavObs, boatPeerNavObs, boatRackNavObs, newBoatApRuntime,
-  BOAT_AP_ROUTE_LABEL, BOAT_AP_SPEED_LABEL,
+  BOAT_AP_ROUTE_LABEL, BOAT_AP_SPEED_LABEL, boatApChipLabel,
   type BoatApSettings, type BoatApRuntime, type BoatApRoute, type BoatApSpeed,
 } from './boatAutopilot';
 import type { RadarPlayer } from './rackRadar';
@@ -112,6 +112,7 @@ const ICON = {
   dive: '<svg viewBox="0 0 24 24"><path d="M12 3v9M8 8l4 4 4-4"/><path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 17 21 17M3 21c2 0 2-1.5 4.5-1.5S10 21 12 21s2-1.5 4.5-1.5S19 21 21 21"/></svg>',
   shell: '<svg viewBox="0 0 24 24"><path d="M4 14c0-5 4-9 8-9s8 4 8 9c-3 2-13 2-16 0z"/><path d="M12 5v10M8 7l2 8M16 7l-2 8"/></svg>',
   climb: '<svg viewBox="0 0 24 24"><path d="M6 21V9M18 21V9M6 12h12M6 17h12"/><path d="M9 6l3-3 3 3"/></svg>',
+  menu: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="13" width="7" height="7" rx="1.5"/><rect x="14" y="13" width="7" height="7" rx="1.5"/></svg>',
 };
 
 let D: PlazaBoatDeps | null = null;
@@ -138,7 +139,11 @@ let ui: {
   dock: HTMLDivElement; dockArrow: HTMLElement; dockLbl: HTMLSpanElement;
   spd: HTMLDivElement; spdV: HTMLElement; spdZ: HTMLElement; spdTip: HTMLElement;
   ap: HTMLDivElement;
+  menuBtn: HTMLButtonElement; menu: HTMLDivElement; menuGrid: HTMLDivElement; menuClose: HTMLButtonElement;
 } | null = null;
+let boatMenuOpen = false;
+let puffHome: HTMLElement | null = null;
+let docTapBound = false;
 let ap: BoatApSettings = loadBoatAp();
 let apRt: BoatApRuntime = newBoatApRuntime();
 const staticNavObs = boatStaticNavObs();
@@ -184,6 +189,20 @@ function buildUi() {
   const act = mk('boatAct', ICON.boat, '上船', 'E');
   const shell = mk('boatShell', ICON.shell, '丟殼', 'F');
   const dive = mk('boatDive', ICON.dive, '跳水', 'X');
+  const menuBtn = document.createElement('button'); menuBtn.id = 'boatMenuBtn'; menuBtn.type = 'button'; menuBtn.className = 'boatBtn boatMenuBtn';
+  menuBtn.setAttribute('aria-expanded', 'false'); menuBtn.setAttribute('aria-controls', 'boatMenu'); menuBtn.setAttribute('aria-label', '船務功能');
+  menuBtn.innerHTML = `<i class="boatIc">${ICON.menu}</i><span class="lbl">船務</span>`;
+  root.appendChild(menuBtn);
+  const menu = document.createElement('div'); menu.id = 'boatMenu'; menu.setAttribute('role', 'region'); menu.setAttribute('aria-label', '船務功能');
+  const menuHead = document.createElement('div'); menuHead.className = 'bmHead';
+  menuHead.innerHTML = '<span class="bmTitle">船務</span><button type="button" class="bmClose" aria-label="收合船務">×</button>';
+  const menuClose = menuHead.querySelector('.bmClose') as HTMLButtonElement;
+  const menuGrid = document.createElement('div'); menuGrid.id = 'boatMenuGrid'; menuGrid.className = 'bmGrid';
+  menuGrid.appendChild(shell);
+  menu.append(menuHead, menuGrid);
+  menu.addEventListener('pointerdown', e => e.stopPropagation());
+  menu.addEventListener('click', e => e.stopPropagation());
+  root.appendChild(menu);
   const note = document.createElement('div'); note.id = 'boatNote'; root.appendChild(note);
   const spd = document.createElement('div'); spd.id = 'boatSpd'; spd.setAttribute('role', 'status'); spd.setAttribute('aria-live', 'polite'); spd.setAttribute('aria-label', '船速');
   const spdRow = document.createElement('div'); spdRow.className = 'bspRow';
@@ -194,9 +213,9 @@ function buildUi() {
   const spdTip = document.createElement('div'); spdTip.className = 'bspTip';
   spd.append(spdRow, spdTip); root.appendChild(spd);
   const apEl = document.createElement('div'); apEl.id = 'boatAp'; apEl.setAttribute('role', 'group'); apEl.setAttribute('aria-label', '自動駕駛');
-  apEl.dataset.st = 'full';
-  // 一整列：開關、路線、船速；釣魚中縮成最左邊那顆小鈕（.bapOpen，點了展開）。沒有說明小字
-  apEl.innerHTML = `<button type="button" class="bapOpen" data-ap="open" aria-label="自動駕駛設定">自駕：關</button>`
+  apEl.dataset.st = 'chip';
+  // 預設收合成一顆狀態膠囊（.bapOpen），點了才展開選開關／路線／船速，點外面或按收合就縮回去
+  apEl.innerHTML = `<button type="button" class="bapOpen" data-ap="open" aria-expanded="false" aria-label="自動駕駛設定">自駕：關</button>`
     + `<button type="button" class="bapToggle" data-ap="tog" aria-label="自動駕駛開關">自駕：關</button>`
     + `<span class="bapGrp bapRt" role="group" aria-label="路線">`
     + `<button type="button" class="bapChip" data-ap="route" data-v="wander">${BOAT_AP_ROUTE_LABEL.wander}</button>`
@@ -204,7 +223,8 @@ function buildUi() {
     + `<span class="bapGrp bapSp" role="group" aria-label="船速">`
     + `<button type="button" class="bapChip" data-ap="spd" data-v="slow" aria-label="船速慢">${BOAT_AP_SPEED_LABEL.slow}</button>`
     + `<button type="button" class="bapChip" data-ap="spd" data-v="mid" aria-label="船速中">${BOAT_AP_SPEED_LABEL.mid}</button>`
-    + `<button type="button" class="bapChip" data-ap="spd" data-v="fast" aria-label="船速快">${BOAT_AP_SPEED_LABEL.fast}</button></span>`;
+    + `<button type="button" class="bapChip" data-ap="spd" data-v="fast" aria-label="船速快">${BOAT_AP_SPEED_LABEL.fast}</button></span>`
+    + `<button type="button" class="bapClose" data-ap="close" aria-label="收合自動駕駛">收合</button>`;
   apEl.addEventListener('pointerdown', e => e.stopPropagation());
   apEl.addEventListener('click', e => {
     e.stopPropagation();
@@ -212,6 +232,7 @@ function buildUi() {
     if (!t) return;
     const kind = t.dataset.ap;
     if (kind === 'open') { apOpen = !apOpen; syncApUi(); return; }
+    if (kind === 'close') { apOpen = false; syncApUi(); return; }
     if (kind === 'tog') {
       ap.on = !ap.on;
       if (ap.on) {
@@ -245,9 +266,12 @@ function buildUi() {
   root.appendChild(dock);
   const tap = (b: HTMLButtonElement, f: () => void) => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); f(); });
   tap(act, () => doPrompt()); tap(shell, () => throwFromBoat()); tap(dive, () => { if (boatDiveLocked()) return; if (mode === 'walk') void diveFromIslet(); else void jumpIn(); });
-  for (const b of [act, shell, dive]) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+  tap(menuBtn, () => setBoatMenuOpen(!boatMenuOpen));
+  tap(menuClose, () => setBoatMenuOpen(false));
+  for (const b of [act, shell, dive, menuBtn, menuClose]) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+  if (!docTapBound) { document.addEventListener('pointerdown', onDocPointerDown, true); docTapBound = true; }
   document.body.appendChild(root);
-  ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip, ap: apEl };
+  ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip, ap: apEl, menuBtn, menu, menuGrid, menuClose };
   syncApUi();
 }
 function stopAutopilot(msg?: string) {
@@ -258,7 +282,38 @@ function stopAutopilot(msg?: string) {
 }
 /** 自動駕駛列目前被點開（釣魚等魚時縮成小鈕，點了才展開）；換釣魚階段類別就收回去 */
 let apOpen = false;
-let apCat: ApPanelCat = 'full';
+let apCat: ApPanelCat = 'chip';
+function onDocPointerDown(e: PointerEvent) {
+  if (!ui) return;
+  const t = e.target as Node | null;
+  if (boatMenuOpen && (!t || (!ui.menu.contains(t) && !ui.menuBtn.contains(t)))) setBoatMenuOpen(false);
+  if (apOpen && (!t || !ui.ap.contains(t))) { apOpen = false; syncApUi(); }
+}
+function syncBoatMenuPos() {
+  if (!ui || !boatMenuOpen) return;
+  if (innerHeight <= 420) { ui.menu.style.removeProperty('bottom'); return; }
+  const sa = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sa-bottom')) || 0;
+  let minTop = innerHeight - (sa + 60);
+  for (const el of [ui.menuBtn, document.getElementById('boatRackBar')]) {
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.top < minTop) minTop = r.top;
+  }
+  const b = Math.max(Math.round(sa + 68), Math.round(innerHeight - minTop + 10));
+  ui.menu.style.bottom = b + 'px';
+}
+function setBoatMenuOpen(v: boolean) {
+  if (!ui) return;
+  const cl = document.body.classList;
+  const allow = mode === 'boat' && !cl.contains('plazaFishing') && !cl.contains('rackPanelOpen') && !cl.contains('fishPanelOpen') && !cl.contains('uiCovered');
+  const next = v && allow;
+  if (next === boatMenuOpen && ui.menu.classList.contains('on') === next) return;
+  boatMenuOpen = next;
+  ui.menu.classList.toggle('on', next);
+  ui.menuBtn.classList.toggle('open', next);
+  ui.menuBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
+  if (next) syncBoatMenuPos();
+}
 function syncApUi() {
   if (!ui) return;
   const own = !!D?.hasAutoHelm?.();
@@ -269,13 +324,19 @@ function syncApUi() {
   if (cat !== apCat) { apCat = cat; apOpen = false; }
   const st = apPanelShown(cat, apOpen);
   if (ui.ap.dataset.st !== st) { ui.ap.dataset.st = st; syncTopStackVars(); }
-  const label = ap.on ? '自駕：開' : '自駕：關';
-  for (const sel of ['.bapToggle', '.bapOpen']) {
-    const b = ui.ap.querySelector(sel) as HTMLButtonElement | null;
-    if (!b) continue;
-    if (b.textContent !== label) b.textContent = label;
-    b.classList.toggle('sel', ap.on);
-    b.setAttribute('aria-pressed', ap.on ? 'true' : 'false');
+  const chipLabel = boatApChipLabel(ap);
+  const openBtn = ui.ap.querySelector('.bapOpen') as HTMLButtonElement | null;
+  if (openBtn) {
+    if (openBtn.textContent !== chipLabel) openBtn.textContent = chipLabel;
+    openBtn.classList.toggle('sel', ap.on);
+    openBtn.setAttribute('aria-expanded', st === 'full' ? 'true' : 'false');
+  }
+  const togLabel = ap.on ? '自駕：開' : '自駕：關';
+  const togBtn = ui.ap.querySelector('.bapToggle') as HTMLButtonElement | null;
+  if (togBtn) {
+    if (togBtn.textContent !== togLabel) togBtn.textContent = togLabel;
+    togBtn.classList.toggle('sel', ap.on);
+    togBtn.setAttribute('aria-pressed', ap.on ? 'true' : 'false');
   }
   ui.ap.querySelectorAll<HTMLButtonElement>('.bapChip[data-ap="route"]').forEach(b => {
     const on = b.dataset.v === ap.route;
@@ -298,13 +359,34 @@ function syncUi() {
     if (lbl.textContent !== p.label) { lbl.textContent = p.label; (ui.act.querySelector('.boatIc') as HTMLElement).innerHTML = ic; }
     ui.act.classList.toggle('dis', p.kind === 'full' || busy);
   }
-  ui.shell.classList.toggle('on', mode === 'boat');
+  const onBoat = mode === 'boat';
+  ui.menuBtn.classList.toggle('on', onBoat);
+  ui.shell.classList.toggle('on', onBoat);
   const landDive = mode === 'walk' && !!D && (onIsletWalk(D.walkPos.x, D.walkPos.z) || onToiletWalk(D.walkPos.x, D.walkPos.z));
-  ui.dive.classList.toggle('on', mode === 'boat' || landDive);
+  // 船上：跳水、抽一口收進船務抽屜（保留 900ms 鎖定與熱鍵）；岸上沙洲跳水回到原右欄
+  if (onBoat) {
+    if (ui.dive.parentElement !== ui.menuGrid) { ui.menuGrid.appendChild(ui.dive); ui.dive.style.removeProperty('bottom'); }
+  } else if (ui.dive.parentElement !== ui.root) {
+    ui.root.appendChild(ui.dive);
+  }
+  const puff = document.getElementById('puffBtn');
+  if (puff) {
+    if (!puffHome && puff.parentElement && puff.parentElement !== ui.menuGrid) puffHome = puff.parentElement;
+    if (onBoat) {
+      if (puff.parentElement !== ui.menuGrid) { ui.menuGrid.appendChild(puff); puff.style.removeProperty('bottom'); }
+    } else if (puffHome && puff.parentElement === ui.menuGrid) {
+      puffHome.appendChild(puff);
+    }
+  }
+  ui.dive.classList.toggle('on', onBoat || landDive);
   ui.dive.classList.toggle('locked', boatDiveLocked());
+  const cl = document.body.classList;
+  if (boatMenuOpen && (!onBoat || cl.contains('plazaFishing') || cl.contains('rackPanelOpen') || cl.contains('fishPanelOpen') || cl.contains('uiCovered'))) {
+    setBoatMenuOpen(false);
+  }
   // 站在沙洲／水泥塊上：跳水排進右下那一疊（藥品上面），蚵棚／釣魚那一欄再往上
   document.body.classList.toggle('plazaLandDive', landDive);
-  { const n = performance.now(); if (n - actStackT > 120) { actStackT = n; layoutActStack(); } }
+  { const n = performance.now(); if (n - actStackT > 120) { actStackT = n; layoutActStack(); if (boatMenuOpen) syncBoatMenuPos(); } }
   document.body.classList.toggle('plazaBoating', mode !== 'walk');
   document.body.classList.toggle('plazaSwimming', mode === 'swim');
   refreshTopStackPos();
@@ -444,6 +526,10 @@ export function closePlazaBoats() {
   stand.on = false;
   net?.close(); net = null;
   sea?.dispose(); sea = null; own = null; ownAnchors = []; ownRaft = ownBig = null; ownRaftAnchors = []; ownBigAnchors = []; rpRaft = null;
+  if (docTapBound) { document.removeEventListener('pointerdown', onDocPointerDown, true); docTapBound = false; }
+  const puff = document.getElementById('puffBtn');
+  if (puff && puffHome && puff.parentElement === ui?.menuGrid) puffHome.appendChild(puff);
+  boatMenuOpen = false; apOpen = false;
   ui?.root.remove(); ui = null;
   document.body.classList.remove('plazaBoating', 'plazaSwimming', 'plazaLandDive'); clearActStack();
   mode = 'walk'; myBoat = mySeat = -1; boats = []; swimmers.clear(); drifts = [];
@@ -863,6 +949,10 @@ function doPrompt() {
 export function plazaBoatsKeyUp(code: string) { if (code === 'KeyB') skyPullKey(false); }
 export function plazaBoatsKey(code: string): boolean {
   if (!D) return false;
+  if (code === 'Escape') {
+    if (boatMenuOpen) { setBoatMenuOpen(false); return true; }
+    if (apOpen) { apOpen = false; syncApUi(); return true; }
+  }
   if (fishKey(code)) return true;
   if (code === 'KeyE' && prompt && D.canAct()) { doPrompt(); return true; }
   if (code === 'KeyX' && mode === 'walk' && (onIsletWalk(D.walkPos.x, D.walkPos.z) || onToiletWalk(D.walkPos.x, D.walkPos.z))) { void diveFromIslet(); return true; }
@@ -1234,7 +1324,7 @@ let btnBoxes: ScreenBox[] = [], btnBoxT = -99;
 function measureBtns() {
   if (t - btnBoxT < 0.3) return btnBoxes;
   btnBoxT = t; btnBoxes = [];
-  for (const el of Array.from(document.querySelectorAll<HTMLElement>('#boatUi .boatBtn, #puffBtn, #boatCargo'))) {
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('#boatUi .boatBtn, #puffBtn, #boatCargo, #boatMenu.on'))) {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) btnBoxes.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
   }

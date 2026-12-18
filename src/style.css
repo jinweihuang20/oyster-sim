@@ -2206,7 +2206,7 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
    切換晶片（圖鑑篩選 .fdxFiltChip、後台 .adminChip／.adminTabs）必須排除，否則選中與未選會被刷成同一種米色，看不出誰有選。
    排除：死鬥 #dmRoot、廣場 #plazaRoot、遊戲中 HUD/觸控（#hud #btns #btnsL .mb #rotL #rotR #camBtn #joy）、Discord .dcBtn、BMC .bmcBtn、導覽 #hg
    角色：data-key=primary 綠／預設 港口藍／danger 紅／x 紅方鍵／disabled 灰（data-key 由 main.ts 依按鈕文字自動標記） */
-:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,#shedDoor *,.fdxFiltChip,.adminChip,.adminTabs button,#boatAp *)){
+:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,#shedDoor *,.fdxFiltChip,.adminChip,.adminTabs button,#boatAp *,#boatMenu *)){
   --k:#3d7fb8;--kd:#215582;--kb:#1b4466;
   background:linear-gradient(180deg,color-mix(in srgb,var(--k) 70%,#fff) 0%,var(--k) 55%,color-mix(in srgb,var(--k) 85%,#000) 100%)!important;
   color:#fff!important;border:1.5px solid var(--kb)!important;border-radius:8px!important;
@@ -2214,7 +2214,7 @@ html.iosApp,html.standaloneApp{--sa-top:max(env(safe-area-inset-top,0px),47px)}
   text-shadow:0 1px 0 rgba(0,0,0,.35),0 0 1px rgba(0,0,0,.5)!important;font-weight:900;
   transform:none;transition:transform .08s cubic-bezier(.3,1.6,.5,1),box-shadow .08s!important;
 }
-:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,#shedDoor *,.fdxFiltChip,.adminChip,.adminTabs button,#boatAp *)):active:not(:disabled){
+:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,#shedDoor *,.fdxFiltChip,.adminChip,.adminTabs button,#boatAp *,#boatMenu *)):active:not(:disabled){
   transform:translateY(3px)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 var(--kd),0 1px 3px rgba(0,0,0,.15)!important;
 }
 body button#start,body button#again,body button.dcGo,body button[data-key="primary"]{--k:#3fae4a;--kd:#23752c;--kb:#1d5f25}
@@ -2225,7 +2225,7 @@ body button:disabled,body button.done{--k:#9a968e;--kd:#6e6a63;--kb:#5e5a54}
 body button#start.plazaGo{--k:#2f7fc0;--kd:#1c5585;--kb:#174870}
 
 /* ===== 米白紙卡（取代藍色漸層預設鍵）===== */
-:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,.loc,#start,#again,.dcGo,[data-key],:disabled,.fdxFiltChip,.adminChip,.adminTabs button,#boatAp *)){
+:where(body) button:not(:where(#dmRoot *,#plazaRoot *,#seaRoot *,#hud *,#btns *,#btnsL *,#hg *,.mb,#rotL,#rotR,#camBtn,#joy *,.dcBtn,.bmcBtn,.calBtn,.noticeBtn,.eqHit,.eqCard,.eqTile,.eqInfoGo,.loc,#start,#again,.dcGo,[data-key],:disabled,.fdxFiltChip,.adminChip,.adminTabs button,#boatAp *,#boatMenu *)){
   --kd:#cdbb94;
   background:#f6efdf!important;color:#3b2a1a!important;border:1.5px solid #d6c49c!important;border-radius:10px!important;
   box-shadow:inset 0 1px 0 #fffaf0,0 3px 0 #cdbb94,0 4px 8px rgba(60,40,10,.12)!important;text-shadow:none!important;
@@ -4634,12 +4634,18 @@ body.tideOn #tidePill{display:flex}
 #boatAp .bapGrp{display:flex;flex-wrap:nowrap;align-items:center;gap:3px;min-width:0}
 #boatAp .bapOpen{display:none}
 #boatAp[data-st="chip"] :is(.bapToggle,.bapGrp){display:none}
-#boatAp[data-st="chip"] .bapOpen{display:block}
-#boatAp .bapToggle,#boatAp .bapOpen{appearance:none;-webkit-appearance:none;flex:none;border:1.5px solid rgba(200,210,220,.4)!important;background:rgba(90,104,120,.45)!important;color:#c5ced8!important;font:inherit;font-weight:800;border-radius:9px!important;padding:5px 8px;min-height:30px;cursor:pointer;text-align:center;white-space:nowrap;box-shadow:none!important;text-shadow:none!important}
+#boatAp[data-st="chip"] .bapClose{display:none}
+#boatAp[data-st="chip"] .bapOpen{display:inline-flex;align-items:center;gap:5px}
+#boatAp[data-st="chip"]{padding:2px 3px;border-radius:999px;background:rgba(15,24,38,.86)!important}
+#boatAp[data-st="full"]{flex-wrap:wrap;justify-content:center;gap:5px;padding:6px 8px;max-width:min(420px,calc(100vw - 20px))}
+#boatAp .bapToggle,#boatAp .bapOpen,#boatAp .bapClose{appearance:none;-webkit-appearance:none;flex:none;border:1.5px solid rgba(200,210,220,.4)!important;background:rgba(90,104,120,.45)!important;color:#c5ced8!important;font:inherit;font-weight:800;border-radius:9px!important;padding:5px 9px;min-height:30px;cursor:pointer;text-align:center;white-space:nowrap;box-shadow:none!important;text-shadow:none!important}
+#boatAp .bapOpen{border-radius:999px!important;padding:4px 11px;min-height:28px;color:#e8f2ff!important}
+#boatAp .bapClose{border-color:rgba(255,255,255,.22)!important;background:rgba(255,255,255,.08)!important;color:#c5ced8!important;font-weight:700;padding:5px 8px}
 #boatAp .bapToggle.sel,#boatAp .bapOpen.sel{background:#2a5a86!important;border-color:#4a8ac0!important;color:#fff!important}
 #boatAp .bapChip{appearance:none;-webkit-appearance:none;flex:0 1 auto;border:1.5px solid rgba(200,210,220,.38)!important;background:rgba(90,104,120,.4)!important;color:#b8c2ce!important;font:inherit;font-weight:700;border-radius:8px!important;padding:5px 7px;min-height:30px;cursor:pointer;box-shadow:none!important;text-shadow:none!important;white-space:nowrap;min-width:0}
 #boatAp .bapChip.sel{background:#2a5a86!important;border-color:#4a8ac0!important;color:#fff!important;font-weight:800}
-@media (max-width:380px){#boatAp{gap:3px;padding:3px 4px;font-size:11px}#boatAp .bapToggle,#boatAp .bapChip{padding:5px 5px}#boatAp .bapGrp{gap:2px}}
+@media (max-width:420px){#boatAp[data-st="full"]{max-width:calc(100vw - 20px);gap:4px;padding:6px}#boatAp .bapToggle,#boatAp .bapChip,#boatAp .bapClose{min-height:34px;padding:5px 8px;font-size:12px}}
+@media (max-width:380px){#boatAp{gap:3px;padding:3px 4px;font-size:11px}#boatAp .bapToggle,#boatAp .bapChip,#boatAp .bapClose{padding:5px 6px}#boatAp .bapGrp{gap:3px}}
 body.plazaBoating #boatRadar{top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 118px)}
 /* 開船時船貨跟離開／地圖同一排置中；游泳提示在離開鈕下方；雷達在船速框下面留出間距 */
 body.plazaBoating #boatNote{top:max(calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 58px)) + 48px),calc(var(--stk-b,0px) + 6px))}
@@ -4938,7 +4944,7 @@ body.fishFight #boatRadar,body.rackPanelOpen #boatRadar,body.fishPanelOpen #boat
 #fishPanel .fdxHost .fdxDet>*{grid-column:auto}
 #fishPanel .fdxHost .fdxCv,#fishPanel .fdxHost .fdxViewImg{aspect-ratio:16/10;height:auto}
 /* 釣魚中：右下換成釣魚按鈕，其他按鈕（丟殼／跳水／蚵棚／抽一口／走路的跳蹲躺）先收起來；面板打開時連釣魚按鈕也收起來 */
-body.plazaFishing #boatShell,body.plazaFishing #boatDive,body.plazaFishing #boatRackBar,body.plazaFishing #boatCargo,body.plazaFishing #boatAct,body.plazaFishing #rackTag,body.plazaFishing #boatDockInd,body.plazaFishing #boatRadar{display:none!important}
+body.plazaFishing #boatMenuBtn,body.plazaFishing #boatMenu,body.plazaFishing #boatShell,body.plazaFishing #boatDive,body.plazaFishing #boatRackBar,body.plazaFishing #boatCargo,body.plazaFishing #boatAct,body.plazaFishing #rackTag,body.plazaFishing #boatDockInd,body.plazaFishing #boatRadar{display:none!important}
 body.plazaFishing #jumpBtn,body.plazaFishing #crouchBtn,body.plazaFishing #lieBtn,body.plazaFishing #poseBtn,body.plazaFishing #standBtn,body.plazaFishing #throwBtn,body.plazaFishing #stealBtn,body.plazaFishing #umbBtn,body.plazaFishing #puffBtn,body.plazaFishing #seatCard{display:none!important}
 body.plazaFishing.plazaBoating.plazaBoatSmoke #puffBtn.on,body.plazaFishing.plazaRoam.plazaSmokeSit #puffBtn.on{display:none!important}
 body.fishPanelOpen #fishBar,body.fishPanelOpen #fishMeter,body.fishPanelOpen #fishHud,body.fishPanelOpen #fishActs,body.fishPanelOpen #boatSpd,body.rackPanelOpen #boatSpd{display:none!important}
@@ -5067,7 +5073,7 @@ body.plazaFishing #bcBanner,body.plazaFishing #rewardToasts{
 }
 /* 蚵棚升級面板打開：面板最上層；動作按鈕、碼頭箭頭、船貨條、名牌先收起來；面板放在頂列和「離開／地圖」那排下面 */
 body.rackPanelOpen #boatUi{z-index:var(--z-hud-panel)}
-body.rackPanelOpen #boatRackBar,body.rackPanelOpen #boatUi>.boatBtn,body.rackPanelOpen #boatDockInd,body.rackPanelOpen #boatCargo,body.rackPanelOpen #rackTag,body.plazaBoating.rackPanelOpen #puffBtn.on,body.rackPanelOpen #puffBtn,body.rackPanelOpen #boatNote,body.rackPanelOpen #boatRadar{display:none!important}
+body.rackPanelOpen #boatMenuBtn,body.rackPanelOpen #boatMenu,body.rackPanelOpen #boatRackBar,body.rackPanelOpen #boatUi>.boatBtn,body.rackPanelOpen #boatDockInd,body.rackPanelOpen #boatCargo,body.rackPanelOpen #rackTag,body.plazaBoating.rackPanelOpen #puffBtn.on,body.rackPanelOpen #puffBtn,body.rackPanelOpen #boatNote,body.rackPanelOpen #boatRadar{display:none!important}
 #rackUpPanel{top:calc(var(--sa-top,0px) + 102px);max-height:calc(100vh - var(--sa-top,0px) - var(--sa-bottom,0px) - 112px);max-height:calc(100dvh - var(--sa-top,0px) - var(--sa-bottom,0px) - 112px);box-sizing:border-box;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #rackUpPanel .rkTx{min-width:0}
 #rackUpPanel .rkTx small{overflow-wrap:anywhere;line-height:1.35}
@@ -5078,7 +5084,7 @@ body.rackPanelOpen #boatRackBar,body.rackPanelOpen #boatUi>.boatBtn,body.rackPan
 }
 /* 釣具／圖鑑面板：跟蚵棚面板一樣放最上層，放在頂列和「離開／地圖」那排下面 */
 body.fishPanelOpen #boatUi{z-index:var(--z-hud-panel)}
-body.fishPanelOpen #boatUi>.boatBtn,body.fishPanelOpen #boatRackBar,body.fishPanelOpen #boatDockInd,body.fishPanelOpen #boatCargo,body.fishPanelOpen #rackTag,body.fishPanelOpen #puffBtn,body.plazaBoating.plazaBoatSmoke.fishPanelOpen #puffBtn.on,body.fishPanelOpen #boatRadar{display:none!important}
+body.fishPanelOpen #boatMenuBtn,body.fishPanelOpen #boatMenu,body.fishPanelOpen #boatUi>.boatBtn,body.fishPanelOpen #boatRackBar,body.fishPanelOpen #boatDockInd,body.fishPanelOpen #boatCargo,body.fishPanelOpen #rackTag,body.fishPanelOpen #puffBtn,body.plazaBoating.plazaBoatSmoke.fishPanelOpen #puffBtn.on,body.fishPanelOpen #boatRadar{display:none!important}
 #fishPanel{top:calc(var(--sa-top,0px) + 102px);max-height:calc(100vh - var(--sa-top,0px) - var(--sa-bottom,0px) - 112px);max-height:calc(100dvh - var(--sa-top,0px) - var(--sa-bottom,0px) - 112px);box-sizing:border-box;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 @media (max-height:500px){
   #fishPanel{top:calc(var(--sa-top,0px) + 54px);max-height:calc(100vh - var(--sa-top,0px) - var(--sa-bottom,0px) - 62px);max-height:calc(100dvh - var(--sa-top,0px) - var(--sa-bottom,0px) - 62px);width:min(380px,calc(100vw - 140px))}
@@ -5875,4 +5881,36 @@ body:is(.plazaFishing,.fishFight) #top #fwBtn.on{display:none!important}
  body:is(.plazaMode,.plazaRoam) #top:has(#fwBtn.on) :is(#pzPlayersBtn,#lookBtn.hudLook,#camBtn.hudCam,#fwBtn,#hudMenuBtn){
   width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important
  }
+}
+
+
+/* ---------- 船上操作介面主次分層（#boatMenuBtn 船務開關＋#boatMenu 抽屜） ---------- */
+#boatUi #boatMenuBtn{right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 16px);background:#142231!important;border-color:rgba(255,255,255,.38)!important;color:#e8f2ff!important;height:40px!important;min-height:40px!important;min-width:88px!important;padding:0 14px!important;font-size:14px;border-radius:14px!important}
+#boatUi #boatMenuBtn.open{background:#2a5a86!important;border-color:#ffd76a!important;color:#fff!important}
+body.plazaBoating #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 64px)}
+body.plazaBoating.plazaBoatSmoke #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 64px)}
+#boatMenu{position:absolute;z-index:6;right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 126px);display:none;flex-direction:column;gap:8px;box-sizing:border-box;width:min(236px,calc(100vw - 120px));padding:10px;border-radius:14px;background:#0f1826;border:1.5px solid rgba(255,255,255,.24);box-shadow:0 6px 20px rgba(0,0,0,.42);color:#e8f2ff;pointer-events:auto}
+#boatMenu.on{display:flex}
+#boatMenu .bmHead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px}
+#boatMenu .bmTitle{font-size:13px;font-weight:800;color:#cfe4fa;letter-spacing:.04em}
+#boatMenu .bmClose{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#e8f2ff;font-size:18px;font-weight:700;line-height:1;cursor:pointer;padding:0}
+#boatMenuGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}
+#boatMenu .rackPlaceWrap{grid-column:1 / -1;width:100%;align-items:stretch;gap:6px}
+#boatMenu #rackPlaceWhy{position:static;right:auto;bottom:auto;top:auto;white-space:normal;text-align:center;padding:5px 8px;border-radius:9px;line-height:1.35}
+#boatUi #boatMenu .boatBtn,body.plazaBoating.plazaBoatSmoke #boatMenu #puffBtn.on{position:static!important;right:auto!important;bottom:auto!important;left:auto!important;top:auto!important;width:100%!important;min-width:0!important;height:42px!important;min-height:42px!important;padding:0 10px!important;border-radius:12px!important;font-size:14px!important;justify-content:center;box-sizing:border-box}
+#boatUi #boatMenu #boatDive{background:#1e4266!important}
+#boatUi #boatMenu #boatDive.locked{opacity:.45!important;pointer-events:none!important}
+body.plazaBoating.plazaBoatSmoke #boatMenu #puffBtn.on{display:flex!important;align-items:center;gap:4px}
+body.plazaBoating.plazaBoatSmoke #puffBtn:not(#boatMenu #puffBtn){display:none!important}
+@media (max-height:420px){
+  #boatUi #boatMenuBtn{height:36px!important;min-height:36px!important;bottom:calc(var(--sa-bottom,0px) + 14px)}
+  body.plazaBoating #boatRackBar,body.plazaBoating.plazaBoatSmoke #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 14px)}
+  body.plazaBoating:has(#boatAct.on) #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 14px)}
+  #boatMenu{right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 64px);padding:6px 8px;gap:5px;width:min(232px,calc(100vw - 36px))}
+  #boatMenu .bmClose{width:24px;height:24px;font-size:15px}
+  #boatMenuGrid{gap:5px}
+  #boatMenu .rackPlaceWrap{gap:4px}
+  #boatMenu #rackPlaceWhy{padding:3px 6px;font-size:11px;line-height:1.25}
+  #boatUi #boatMenu .boatBtn,body.plazaBoating.plazaBoatSmoke #boatMenu #puffBtn.on{height:34px!important;min-height:34px!important;font-size:12px!important;padding:0 8px!important}
+  body.plazaBoating #boatRadar{width:76px;height:76px;top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 90px)}
 }

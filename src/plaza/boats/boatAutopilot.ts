@@ -37,6 +37,12 @@ const LS_KEY = 'oyBoatAp';
 const THR: Record<BoatApSpeed, number> = { slow: 0.48, mid: 0.68, fast: 0.9 };
 export const BOAT_AP_SPEED_LABEL: Record<BoatApSpeed, string> = { slow: '慢', mid: '中', fast: '快' };
 export const BOAT_AP_ROUTE_LABEL: Record<BoatApRoute, string> = { wander: '隨機巡航', loop: '外圍繞圈' };
+export const BOAT_AP_ROUTE_SHORT: Record<BoatApRoute, string> = { wander: '巡航', loop: '繞圈' };
+/** 收合狀態的自駕膠囊字樣：關＝「自駕：關」、開＝「自駕：巡航・慢」 */
+export function boatApChipLabel(s: BoatApSettings): string {
+  if (!s.on) return '自駕：關';
+  return `自駕：${BOAT_AP_ROUTE_SHORT[s.route]}・${BOAT_AP_SPEED_LABEL[s.speed]}`;
+}
 
 export function defaultBoatAp(): BoatApSettings {
   return { on: false, route: 'loop', speed: 'mid' };

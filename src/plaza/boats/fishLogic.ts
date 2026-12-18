@@ -728,8 +728,7 @@ export type ApPanelCat = 'full' | 'chip' | 'hide';
  * 線已經在水裡等魚（wait／nibble／sink）＝縮成小鈕，要調再點開；蓄力、甩竿、飛線、咬鉤、拉魚＝藏起來。
  */
 export function apPanelCat(phase: string): ApPanelCat {
-  if (phase === 'off' || phase === 'idle') return 'full';
-  if (phase === 'wait' || phase === 'nibble' || phase === 'sink') return 'chip';
+  if (phase === 'off' || phase === 'idle' || phase === 'wait' || phase === 'nibble' || phase === 'sink') return 'chip';
   return 'hide';
 }
 /** 小鈕被點開（open）時暫時當成整列；階段換類別時呼叫端會把 open 清掉 */
