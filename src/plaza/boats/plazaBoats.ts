@@ -139,7 +139,7 @@ let ui: {
   dock: HTMLDivElement; dockArrow: HTMLElement; dockLbl: HTMLSpanElement;
   spd: HTMLDivElement; spdV: HTMLElement; spdZ: HTMLElement; spdTip: HTMLElement;
   ap: HTMLDivElement;
-  menuBtn: HTMLButtonElement; menu: HTMLDivElement; menuGrid: HTMLDivElement; menuClose: HTMLButtonElement;
+  menuBtn: HTMLButtonElement; menu: HTMLDivElement; menuGrid: HTMLDivElement; menuClose: HTMLButtonElement; quick: HTMLDivElement;
 } | null = null;
 let boatMenuOpen = false;
 let puffHome: HTMLElement | null = null;
@@ -192,13 +192,15 @@ function buildUi() {
   const menuBtn = document.createElement('button'); menuBtn.id = 'boatMenuBtn'; menuBtn.type = 'button'; menuBtn.className = 'boatBtn boatMenuBtn';
   menuBtn.setAttribute('aria-expanded', 'false'); menuBtn.setAttribute('aria-controls', 'boatMenu'); menuBtn.setAttribute('aria-label', '船務功能');
   menuBtn.innerHTML = `<i class="boatIc">${ICON.menu}</i><span class="lbl">船務</span>`;
-  root.appendChild(menuBtn);
+  // 右下一排快捷列：[丟殼][抽一口][船務]，邊開船邊能丟殼、抽一口
+  const quick = document.createElement('div'); quick.id = 'boatQuickRow';
+  quick.append(shell, menuBtn);
+  root.appendChild(quick);
   const menu = document.createElement('div'); menu.id = 'boatMenu'; menu.setAttribute('role', 'region'); menu.setAttribute('aria-label', '船務功能');
   const menuHead = document.createElement('div'); menuHead.className = 'bmHead';
   menuHead.innerHTML = '<span class="bmTitle">船務</span><button type="button" class="bmClose" aria-label="收合船務">×</button>';
   const menuClose = menuHead.querySelector('.bmClose') as HTMLButtonElement;
   const menuGrid = document.createElement('div'); menuGrid.id = 'boatMenuGrid'; menuGrid.className = 'bmGrid';
-  menuGrid.appendChild(shell);
   menu.append(menuHead, menuGrid);
   menu.addEventListener('pointerdown', e => e.stopPropagation());
   menu.addEventListener('click', e => e.stopPropagation());
@@ -271,7 +273,7 @@ function buildUi() {
   for (const b of [act, shell, dive, menuBtn, menuClose]) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
   if (!docTapBound) { document.addEventListener('pointerdown', onDocPointerDown, true); docTapBound = true; }
   document.body.appendChild(root);
-  ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip, ap: apEl, menuBtn, menu, menuGrid, menuClose };
+  ui = { root, act, shell, dive, note, dock, dockArrow: dock.querySelector('.dockArrow') as HTMLElement, dockLbl: dock.querySelector('.dockLbl') as HTMLSpanElement, spd, spdV, spdZ, spdTip, ap: apEl, menuBtn, menu, menuGrid, menuClose, quick };
   syncApUi();
 }
 function stopAutopilot(msg?: string) {
@@ -286,15 +288,16 @@ let apCat: ApPanelCat = 'chip';
 function onDocPointerDown(e: PointerEvent) {
   if (!ui) return;
   const t = e.target as Node | null;
-  if (boatMenuOpen && (!t || (!ui.menu.contains(t) && !ui.menuBtn.contains(t)))) setBoatMenuOpen(false);
+  const joy = t instanceof Element ? t.closest('#joy') : null;
+  // 船務開著時操作左搖桿（開船移動）不收合，方便邊開船邊看放蚵棚距離
+  if (boatMenuOpen && !joy && (!t || (!ui.menu.contains(t) && !ui.menuBtn.contains(t)))) setBoatMenuOpen(false);
   if (apOpen && (!t || !ui.ap.contains(t))) { apOpen = false; syncApUi(); }
 }
 function syncBoatMenuPos() {
   if (!ui || !boatMenuOpen) return;
-  if (innerHeight <= 420) { ui.menu.style.removeProperty('bottom'); return; }
   const sa = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sa-bottom')) || 0;
   let minTop = innerHeight - (sa + 60);
-  for (const el of [ui.menuBtn, document.getElementById('boatRackBar')]) {
+  for (const el of [ui.quick, document.getElementById('boatRackBar')]) {
     if (!el) continue;
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0 && r.top < minTop) minTop = r.top;
@@ -371,10 +374,11 @@ function syncUi() {
   }
   const puff = document.getElementById('puffBtn');
   if (puff) {
-    if (!puffHome && puff.parentElement && puff.parentElement !== ui.menuGrid) puffHome = puff.parentElement;
+    if (!puffHome && puff.parentElement && puff.parentElement !== ui.quick) puffHome = puff.parentElement;
     if (onBoat) {
-      if (puff.parentElement !== ui.menuGrid) { ui.menuGrid.appendChild(puff); puff.style.removeProperty('bottom'); }
-    } else if (puffHome && puff.parentElement === ui.menuGrid) {
+      // 抽一口排在快捷列：丟殼與船務之間
+      if (puff.parentElement !== ui.quick) { ui.quick.insertBefore(puff, ui.menuBtn); puff.style.removeProperty('bottom'); }
+    } else if (puffHome && puff.parentElement === ui.quick) {
       puffHome.appendChild(puff);
     }
   }
@@ -528,7 +532,7 @@ export function closePlazaBoats() {
   sea?.dispose(); sea = null; own = null; ownAnchors = []; ownRaft = ownBig = null; ownRaftAnchors = []; ownBigAnchors = []; rpRaft = null;
   if (docTapBound) { document.removeEventListener('pointerdown', onDocPointerDown, true); docTapBound = false; }
   const puff = document.getElementById('puffBtn');
-  if (puff && puffHome && puff.parentElement === ui?.menuGrid) puffHome.appendChild(puff);
+  if (puff && puffHome && puff.parentElement === ui?.quick) puffHome.appendChild(puff);
   boatMenuOpen = false; apOpen = false;
   ui?.root.remove(); ui = null;
   document.body.classList.remove('plazaBoating', 'plazaSwimming', 'plazaLandDive'); clearActStack();

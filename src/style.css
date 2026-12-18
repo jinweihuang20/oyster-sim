@@ -5884,33 +5884,51 @@ body:is(.plazaFishing,.fishFight) #top #fwBtn.on{display:none!important}
 }
 
 
-/* ---------- 船上操作介面主次分層（#boatMenuBtn 船務開關＋#boatMenu 抽屜） ---------- */
-#boatUi #boatMenuBtn{right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 16px);background:#142231!important;border-color:rgba(255,255,255,.38)!important;color:#e8f2ff!important;height:40px!important;min-height:40px!important;min-width:88px!important;padding:0 14px!important;font-size:14px;border-radius:14px!important}
+/* ---------- 船上操作介面主次分層（右下快捷列 [丟殼][抽一口][船務]＋#boatMenu 抽屜） ---------- */
+#boatQuickRow{position:absolute;z-index:3;right:calc(var(--sa-right,0px) + 12px);bottom:calc(var(--sa-bottom,0px) + 16px);display:none;flex-direction:row;align-items:center;justify-content:flex-end;gap:6px;pointer-events:none}
+body.plazaBoating #boatQuickRow{display:flex}
+#boatUi #boatQuickRow .boatBtn{position:static!important;right:auto!important;bottom:auto!important;height:42px!important;min-height:42px!important;min-width:0!important;padding:0 11px!important;font-size:14px;border-radius:13px!important;gap:5px}
+#boatUi #boatQuickRow .boatIc,#boatUi #boatQuickRow .boatIc svg{width:18px;height:18px}
+#boatUi #boatMenuBtn{background:#142231!important;border-color:rgba(255,255,255,.38)!important;color:#e8f2ff!important}
 #boatUi #boatMenuBtn.open{background:#2a5a86!important;border-color:#ffd76a!important;color:#fff!important}
-body.plazaBoating #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 64px)}
-body.plazaBoating.plazaBoatSmoke #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 64px)}
-#boatMenu{position:absolute;z-index:6;right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 126px);display:none;flex-direction:column;gap:8px;box-sizing:border-box;width:min(236px,calc(100vw - 120px));padding:10px;border-radius:14px;background:#0f1826;border:1.5px solid rgba(255,255,255,.24);box-shadow:0 6px 20px rgba(0,0,0,.42);color:#e8f2ff;pointer-events:auto}
+body.plazaBoating.plazaBoatSmoke #boatQuickRow #puffBtn.on{display:inline-flex!important;align-items:center;justify-content:center;visibility:visible!important;pointer-events:auto!important;position:static!important;right:auto!important;bottom:auto!important;z-index:auto;width:auto!important;height:42px!important;min-height:42px!important;min-width:0!important;padding:0 11px!important;font-size:14px;border-radius:13px!important;gap:5px!important;box-sizing:border-box}
+body.plazaBoating.plazaBoatSmoke #boatQuickRow #puffBtn .ic{width:18px;height:18px}
+body.plazaBoating #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 66px)}
+body.plazaBoating.plazaBoatSmoke #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 66px)}
+#boatMenu{position:absolute;z-index:6;right:calc(var(--sa-right,0px) + 12px);bottom:calc(var(--sa-bottom,0px) + 126px);display:none;flex-direction:column;gap:8px;box-sizing:border-box;width:min(220px,calc(100vw - 120px));padding:10px;border-radius:14px;background:#0f1826;border:1.5px solid rgba(255,255,255,.24);box-shadow:0 6px 20px rgba(0,0,0,.42);color:#e8f2ff;pointer-events:auto}
 #boatMenu.on{display:flex}
 #boatMenu .bmHead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px}
 #boatMenu .bmTitle{font-size:13px;font-weight:800;color:#cfe4fa;letter-spacing:.04em}
 #boatMenu .bmClose{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#e8f2ff;font-size:18px;font-weight:700;line-height:1;cursor:pointer;padding:0}
-#boatMenuGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}
-#boatMenu .rackPlaceWrap{grid-column:1 / -1;width:100%;align-items:stretch;gap:6px}
+#boatMenuGrid{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#boatMenu .rackPlaceWrap{width:100%;align-items:stretch;gap:6px}
 #boatMenu #rackPlaceWhy{position:static;right:auto;bottom:auto;top:auto;white-space:normal;text-align:center;padding:5px 8px;border-radius:9px;line-height:1.35}
-#boatUi #boatMenu .boatBtn,body.plazaBoating.plazaBoatSmoke #boatMenu #puffBtn.on{position:static!important;right:auto!important;bottom:auto!important;left:auto!important;top:auto!important;width:100%!important;min-width:0!important;height:42px!important;min-height:42px!important;padding:0 10px!important;border-radius:12px!important;font-size:14px!important;justify-content:center;box-sizing:border-box}
+#boatUi #boatMenu .boatBtn{position:static!important;right:auto!important;bottom:auto!important;left:auto!important;top:auto!important;width:100%!important;min-width:0!important;height:42px!important;min-height:42px!important;padding:0 10px!important;border-radius:12px!important;font-size:14px!important;justify-content:center;box-sizing:border-box}
 #boatUi #boatMenu #boatDive{background:#1e4266!important}
 #boatUi #boatMenu #boatDive.locked{opacity:.45!important;pointer-events:none!important}
-body.plazaBoating.plazaBoatSmoke #boatMenu #puffBtn.on{display:flex!important;align-items:center;gap:4px}
-body.plazaBoating.plazaBoatSmoke #puffBtn:not(#boatMenu #puffBtn){display:none!important}
+/* 窄直式（360～400）：快捷列三顆改成上下排（圖示在上、字在下），整排寬度壓在約 200px 內，不碰到左邊搖桿 */
+@media (pointer:coarse) and (orientation:portrait) and (max-width:400px){
+  #boatUi #boatQuickRow .boatBtn,body.plazaBoating.plazaBoatSmoke #boatQuickRow #puffBtn.on{flex-direction:column;justify-content:center;gap:1px!important;padding:3px 6px!important;font-size:12px!important;min-width:54px!important;height:46px!important;min-height:46px!important}
+}
 @media (max-height:420px){
-  #boatUi #boatMenuBtn{height:36px!important;min-height:36px!important;bottom:calc(var(--sa-bottom,0px) + 14px)}
-  body.plazaBoating #boatRackBar,body.plazaBoating.plazaBoatSmoke #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 14px)}
-  body.plazaBoating:has(#boatAct.on) #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 14px)}
-  #boatMenu{right:calc(var(--sa-right,0px) + 18px);bottom:calc(var(--sa-bottom,0px) + 64px);padding:6px 8px;gap:5px;width:min(232px,calc(100vw - 36px))}
-  #boatMenu .bmClose{width:24px;height:24px;font-size:15px}
-  #boatMenuGrid{gap:5px}
+  #boatQuickRow{bottom:calc(var(--sa-bottom,0px) + 12px);gap:5px}
+  #boatUi #boatQuickRow .boatBtn,body.plazaBoating.plazaBoatSmoke #boatQuickRow #puffBtn.on{height:36px!important;min-height:36px!important;padding:0 9px!important;font-size:13px!important}
+  /* 橫放矮螢幕：釣魚／情境鈕在快捷列上方排成一列、靠右，省下高度讓船務抽屜不撞到上方湧現條／自駕列 */
+  body.plazaBoating #boatRackBar{flex-direction:row-reverse;align-items:center;right:calc(var(--sa-right,0px) + 12px)}
+  body.plazaBoating #boatRackBar,body.plazaBoating.plazaBoatSmoke #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 54px)}
+  body.plazaBoating:has(#boatAct.on) #boatRackBar{bottom:calc(var(--sa-bottom,0px) + 54px)}
+  #boatMenu{right:calc(var(--sa-right,0px) + 12px);bottom:calc(var(--sa-bottom,0px) + 56px);padding:6px 8px;gap:5px;width:min(260px,calc(100vw - 36px))}
+  #boatMenu .bmClose{width:20px;height:20px;font-size:15px}
+  #boatMenu .bmHead{line-height:20px}
+  #boatMenuGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:start}
+  /* 距離原因改排在兩顆鈕下方一整列，只佔一行高度 */
+  #boatMenu .rackPlaceWrap{display:contents}
+  #boatMenu #boatPlace{order:1}
+  #boatMenu #boatDive{order:2}
+  #boatMenu #rackPlaceWhy{order:3;grid-column:1 / -1;white-space:nowrap}
   #boatMenu .rackPlaceWrap{gap:4px}
   #boatMenu #rackPlaceWhy{padding:3px 6px;font-size:11px;line-height:1.25}
-  #boatUi #boatMenu .boatBtn,body.plazaBoating.plazaBoatSmoke #boatMenu #puffBtn.on{height:34px!important;min-height:34px!important;font-size:12px!important;padding:0 8px!important}
+  #boatUi #boatMenu .boatBtn{height:34px!important;min-height:34px!important;font-size:12px!important;padding:0 8px!important}
   body.plazaBoating #boatRadar{width:76px;height:76px;top:calc(var(--pz-fabs-top, calc(var(--sa-top,0px) + 52px)) + 90px)}
 }
+body.plazaFishing #boatQuickRow,body.rackPanelOpen #boatQuickRow,body.fishPanelOpen #boatQuickRow,body.fishReplayOn #boatQuickRow{display:none!important}

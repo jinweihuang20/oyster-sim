@@ -40,15 +40,34 @@ describe('船上手機介面整套重整（主次分層＋自駕收合＋防重�
   });
 
   describe('右側主次分層與船務抽屜', () => {
-    it('ACT_STACK_IDS 含 boatMenuBtn，且船務抽屜內的按鈕不參與右欄堆疊', () => {
-      expect(ACT_STACK_IDS).toContain('boatMenuBtn');
+    it('右欄以快捷列 #boatQuickRow 為底，抽屜與快捷列裡的按鈕不參與右欄堆疊', () => {
+      expect(ACT_STACK_IDS).toContain('boatQuickRow');
+      expect(actStackSkipLeft('boatMenuBtn', 'boatQuickRow', false)).toBe(true);
+      expect(actStackSkipLeft('boatShell', 'boatQuickRow', false)).toBe(true);
+      expect(actStackSkipLeft('puffBtn', 'boatQuickRow', false)).toBe(true);
       expect(actStackSkipLeft('boatDive', 'boatMenuGrid', false)).toBe(true);
-      expect(actStackSkipLeft('boatShell', 'boatMenuGrid', false)).toBe(true);
-      expect(actStackSkipLeft('puffBtn', 'boatMenuGrid', false)).toBe(true);
       expect(actStackSkipLeft('boatDive', 'boatUi', false)).toBe(false);
-      const bs = stackActs([0, 0, 0, 0, 40, 0, 0, 0, 0, 0, 0, 50], 16, 8);
-      expect(bs[4]).toBe(16);
-      expect(bs[11]).toBe(64);
+      // [0..4]=岸上鈕, 5=boatQuickRow, ... 最後=boatRackBar
+      const hs = new Array(ACT_STACK_IDS.length).fill(0);
+      hs[ACT_STACK_IDS.indexOf('boatQuickRow')] = 42;
+      hs[ACT_STACK_IDS.indexOf('boatRackBar')] = 50;
+      const bs = stackActs(hs, 16, 8);
+      expect(bs[ACT_STACK_IDS.indexOf('boatQuickRow')]).toBe(16);
+      expect(bs[ACT_STACK_IDS.indexOf('boatRackBar')]).toBe(66);
+    });
+
+    it('丟殼、抽一口排在快捷列（丟殼、抽一口、船務），不在船務抽屜裡；船務只留放蚵棚與跳水', () => {
+      expect(boatsTs).toContain('quick.append(shell, menuBtn)');
+      expect(boatsTs).toContain('ui.quick.insertBefore(puff, ui.menuBtn)');
+      expect(boatsTs).not.toContain('menuGrid.appendChild(shell)');
+      expect(boatsTs).not.toContain('ui.menuGrid.appendChild(puff)');
+      expect(css).toContain('#boatQuickRow{');
+      expect(css).toContain('body.plazaBoating.plazaBoatSmoke #boatQuickRow #puffBtn.on{');
+    });
+
+    it('船務開著時按左搖桿不收合', () => {
+      expect(boatsTs).toContain("t.closest('#joy')");
+      expect(boatsTs).toContain('boatMenuOpen && !joy &&');
     });
 
     it('放蚵棚與放不了原因掛進 #boatMenuGrid，且 #rackPlaceWhy 在抽屜內採一般文件流不重疊', () => {
@@ -77,7 +96,7 @@ describe('船上手機介面整套重整（主次分層＋自駕收合＋防重�
 
   describe('天氣條避讓船務開關、抽屜與頂端堆疊', () => {
     it('WX_HUD_OBS_IDS 包含 boatMenuBtn、boatMenu、pzTopStack、surgeHud、boatAp', () => {
-      for (const id of ['boatMenuBtn', 'boatMenu', 'pzTopStack', 'surgeHud', 'boatAp']) {
+      for (const id of ['boatMenuBtn', 'boatQuickRow', 'boatMenu', 'pzTopStack', 'surgeHud', 'boatAp']) {
         expect(WX_HUD_OBS_IDS).toContain(id);
       }
     });
